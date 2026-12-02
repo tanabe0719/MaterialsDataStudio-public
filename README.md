@@ -5,9 +5,9 @@
 A desktop application for importing, comparing and analyzing XRD, MPMS
 and PPMS measurements, and preparing publication figures in an independent Graph Editor.
 
-**Current version: 0.18.0 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
+**Current version: 0.18.1 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
 
-Version 0.18.0 adds sequential Le Bail refinement for diffraction series, condition trends, and diffraction maps with multiple HKL overlays. Maps and fits can be sent to Graph Editor. Dataset controls, analysis dialogs, and the periodic-table property views have been updated. Windows continues to support in-app updates. The Apple Silicon DMG is distributed without a Developer ID signature or Apple notarization.
+Version 0.18.1 adds sequential Le Bail refinement for diffraction series, condition trends, and diffraction maps with multiple HKL overlays. Maps and fits can be sent to Graph Editor. Dataset controls, analysis dialogs, and the periodic-table property views have been updated. Windows continues to support in-app updates. The Apple Silicon DMG is distributed without a Developer ID signature or Apple notarization.
 
 Newly saved sessions require v0.15.2 or another version supporting the newer
 session format; keep an original copy when continuing to use an older version.
