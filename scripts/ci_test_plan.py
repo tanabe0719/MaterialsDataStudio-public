@@ -70,7 +70,7 @@ def tag_has_pr_evidence(repository: str) -> bool:
             if (run["head_sha"] != head or run["event"] != "pull_request" or run["conclusion"] != "success"
                     or run["head_repository"]["full_name"] != repository
                     or run["path"].split("@")[0] != ".github/workflows/ci.yml"
-                    or not any(item["number"] == pr["number"] for item in run["pull_requests"])):
+                    or (run["pull_requests"] and not any(item["number"] == pr["number"] for item in run["pull_requests"]))):
                 continue
             jobs = api(repository, f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs")["jobs"]
             passed = {job["name"] for job in jobs if job["conclusion"] == "success"}

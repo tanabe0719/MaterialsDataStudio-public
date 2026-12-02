@@ -12,7 +12,11 @@
 
 ### Changes in v{{VERSION}}
 
-- Added a DMG for macOS 15 and later on Apple Silicon. Copy the app to Applications and update manually with a newer DMG.
+- Use **XRD → Analysis → Sequential Le Bail…** to refine diffraction series, inspect fit quality, and send trends or diffraction maps to Graph Editor.
+- Overlay several indexed reflections on diffraction maps and transfer the map and labeled tracks to Graph Editor. Transferred fit curves retain their colors and line styles.
+- Dataset controls now offer bulk visibility, reordering, and palette previews. Shannon Radii can color the periodic table by atomic radius, covalent radius, or Pauling electronegativity.
+- Improve the responsiveness of dataset selection and diffraction maps for larger series.
+- The Apple Silicon DMG supports macOS 15 and later. Copy the app to Applications and update manually with a newer DMG.
 - Windows continues to use the existing installer and in-app update channel. Linux x86_64 is distributed as an archive.
 
 **Session compatibility.** Sessions saved with v0.15.2 or newer require a version that supports this format. Keep original copies when working with versions before v0.15.2.
@@ -53,7 +57,11 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 
 ### v{{VERSION}}の変更点
 
-- macOS 15以降のApple Silicon向けDMGを追加しました。アプリケーションにコピーして使用し、更新時は新しいDMGから置き換えます。
+- **XRD → Analysis → Sequential Le Bail…** で回折パターンを逐次精密化し、品質、条件依存性、回折マップを確認できます。結果はGraph Editorへ転送できます。
+- 回折マップに複数のHKLを重ね描きし、凡例付きの軌跡とマップをGraph Editorへ送れます。転送したフィットは曲線の色と線種を保持します。
+- データセットの一括表示切り替え、並べ替え、配色見本を追加しました。Shannon Radiiでは、周期表を原子半径・共有結合半径・ポーリングの電気陰性度で色分けできます。
+- データセットの選択と、大きな系列の回折マップ操作を軽量化しました。
+- Apple Silicon用DMGはmacOS 15以降に対応します。アプリケーションにコピーして使用し、更新時は新しいDMGから置き換えます。
 - Windowsのインストーラとアプリ内更新の配布先は従来のものを使用します。Linux x86_64版はアーカイブで配布します。
 
 **セッションの互換性。** v0.15.2以降で保存したセッションは、この形式に対応する版で開いてください。v0.15.2より前の版を併用する場合は、元ファイルを保管してください。

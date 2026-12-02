@@ -70,7 +70,12 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     render_plot,
     update_rendered_plot_data,
 )
-from materials_data_studio.ui.action_layout import ActionBar, button_role
+from materials_data_studio.ui.action_layout import (
+    ActionBar,
+    action_row,
+    button_role,
+    compact_action,
+)
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import StatusLabel, tr
@@ -120,6 +125,7 @@ class PhaseSearchWindow(QDialog):
         self.dataset_combo = QComboBox()
         self.form = SearchForm(1.540598)
         self.tabs = QTabWidget()
+        self.tabs.setProperty("flatTabs", True)
         self.peak_table = table(["Use", "2θ (deg)", "Intensity", "Width (deg)", "Origin"])
         peak_page = QWidget()
         peak_layout = QVBoxLayout(peak_page)
@@ -146,13 +152,18 @@ class PhaseSearchWindow(QDialog):
         library_page = QWidget()
         library_layout = QVBoxLayout(library_page)
         library_layout.addWidget(QLabel("Registered CIFs are local snapshots. Originals are never changed or uploaded."))
-        library_layout.addWidget(self._button("Register CIF files…", self.register_files))
-        library_layout.addWidget(self._button("Register CIF folder…", self.register_folder))
+        library_layout.addWidget(action_row([
+            self._button("Register CIF files…", self.register_files),
+            self._button("Register CIF folder…", self.register_folder),
+        ]))
         self.library_table = table(["Filename", "Formula", "Space group", "Identity"])
         library_layout.addWidget(self.library_table)
-        library_layout.addWidget(self._button("Remove selected registrations", self.remove_local))
+        remove = self._button("Remove selected registrations", self.remove_local)
+        button_role(remove, "stop")
+        library_layout.addWidget(remove)
         self.tabs.addTab(library_page, "Local library")
         left = QWidget()
+        left.setProperty("sidebarPanel", True)
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(QLabel("Experimental dataset"))
         left_layout.addWidget(self.dataset_combo)
@@ -243,6 +254,11 @@ class PhaseSearchWindow(QDialog):
     @staticmethod
     def _button(label, callback) -> QPushButton:
         button = QPushButton(label)
+        icon = {
+            "Register CIF files…": "import", "Register CIF folder…": "folder",
+        }.get(label)
+        if icon:
+            compact_action(button, icon)
         button.clicked.connect(callback)
         return button
 
@@ -250,6 +266,7 @@ class PhaseSearchWindow(QDialog):
     def _scroll(widget: QWidget) -> QScrollArea:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(widget)
         return scroll
 
@@ -934,6 +951,7 @@ class PhaseSearchWindow(QDialog):
                                      "mp_details": result.get("mp_details", {}), "lattice_scale": result.get("lattice_scale", 1),
                                      "scale_penalty": result.get("scale_penalty", 0), "cif_provenance": result.get("cif_provenance", {})}, indent=2, ensure_ascii=False) + "\n\n" + result["cif"])
         export = QPushButton("Export selected CIF…")
+        compact_action(export, "export")
         def save_cif():
             name, _ = QFileDialog.getSaveFileName(dialog, "Export CIF", result["candidate"]["identity"] + ".cif", "CIF (*.cif)")
             if name:

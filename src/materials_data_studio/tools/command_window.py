@@ -398,15 +398,33 @@ class CommandWorkspace:
         row.addWidget(label)
         row.addStretch(1)
         row.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        from materials_data_studio.ui.icons import interface_icon
+        from materials_data_studio.ui.localization import tr
+
         toggle = QToolButton(title)
         toggle.setProperty("mdsDockToggle", True)
-        toggle.setText("↗ Separate window")
-        toggle.setToolTip("Open as a movable, resizable window. Use Dock back to return; you can also drag this title bar.")
+        toggle.setProperty("sectionToggle", True)
+        toggle.setAutoRaise(True)
+        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+
+        def update_toggle(floating: bool) -> None:
+            caption = "Dock back" if floating else "Separate window"
+            toggle.setText(caption)
+            toggle.setIcon(interface_icon("dock" if floating else "external"))
+            for name, setter in (("toolTip", toggle.setToolTip), ("accessibleName", toggle.setAccessibleName)):
+                setter(tr(caption))
+                toggle.setProperty("mds" + name + "Source", caption)
+                toggle.setProperty("mds" + name + "Rendered", tr(caption))
+
+        update_toggle(dock.isFloating())
         toggle.clicked.connect(lambda: self.dock_back(dock) if dock.isFloating() else self.float_dock(dock))
-        dock.topLevelChanged.connect(lambda floating: toggle.setText("↙ Dock back" if floating else "↗ Separate window"))
+        dock.topLevelChanged.connect(update_toggle)
         row.addWidget(toggle)
         close = QToolButton(title)
-        close.setText("×")
+        close.setProperty("sectionToggle", True)
+        close.setAutoRaise(True)
+        close.setIcon(interface_icon("status_cross"))
+        close.setAccessibleName("Hide window (reopen from View)")
         close.setToolTip("Hide window (reopen from View)")
         close.clicked.connect(dock.hide)
         row.addWidget(close)

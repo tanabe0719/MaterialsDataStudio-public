@@ -323,6 +323,8 @@ Igor Pro 10を明示的に指定する場合は、`Applications`で`Igor64.exe`�
 
 ## 3. XRD
 
+Datasetsの検索欄の下に、全選択・全解除、選択行を上・下へ移動するアイコンがあります。表示切り替えのアイコンからCompactまたはDetailedを選べます。Series colorsでは色見本を確認し、矢印アイコンで色順を反転できます。
+
 ### 3.1 測定データを読み込む
 
 1. 上部で `XRD` を選ぶ。
@@ -497,6 +499,33 @@ BackgroundはStep 1で適用したarPLS背景を使用し、Step 2で別の背�
 **現行の制限:** 単相のみ、対称 pseudo-Voigt のみです。原子座標、占有率、温度因子、
 選択配向、異方的広がり、微視的ひずみ、相分率は精密化しません。Pawley および Rietveld
 精密化として結果を報告しないでください。
+
+### 逐次Le Bail精密化
+
+**XRD → Analysis → Sequential Le Bail…** を開くと、角度分散型の回折パターンを
+CIF相に対して連続して精密化できます。**Datasets…** で解析対象と順序を選び、
+圧力や温度などの条件を設定します。条件は貼り付け、CSVの読込、または
+`scan_10p3GPa.xy` のようなファイル名から抽出できます。抽出値は実行前に確認してください。
+
+相、放射線、初期値の引き継ぎ方法を選び、**Edit Strategy…** で背景、精密化の段階、
+品質の判定基準を設定します。**Preflight check** の後に **Run Sequence** を実行してください。
+要確認のパターンは残差とフィットログを確認し、再精密化、棄却、または残りの解析の再開を選択できます。
+後続の初期値に使用されるのは採用済みの結果です。
+
+![3つの合成回折パターンを用いた逐次Le Bail精密化](screenshots/105_sequential_le_bail.png)
+
+**Trends** では格子定数などの条件依存性、**Results** では精密化した値と品質、
+**Diffraction Map** では共通の回折軸で揃えたパターンを確認できます。
+`1 0 0; 1 1 0` のようにセミコロンで区切ると、回折マップに複数のHKLを凡例付きで表示できます。Graph Editorにもマップと軌跡をまとめて送れます。
+Patterns一覧の上のチェック付き／空欄のアイコンで、全パターンのチェックをまとめて変更できます。
+解析結果はセッションに保存されます。エクスポートのアイコンまたは **Send to Graph Editor** のグラフアイコンから結果を利用できます。
+**Pattern** を送ると、観測・計算・背景の色と線種が引き継がれ、残差はフィットの下に表示されます。Graph EditorのWaveにはオフセット前の残差が入ります。
+
+![合成回折パターンの系列から得た格子定数の変化](screenshots/106_sequential_trends.png)
+
+![複数のHKLを凡例付きで重ねた回折マップ](screenshots/107_sequential_diffraction_map.png)
+
+![初期値の引き継ぎを行ごとに設定する精密化戦略](screenshots/108_sequential_strategy.png)
 
 ### 3.6 Phase Search–Match：参照DBから既知相を探す
 
@@ -918,6 +947,8 @@ Mott VRH は次元 `d = 1, 2, 3` に対し `p = 1/(d+1)` として
 任意の変数は扱わないため、エラー表示時は式を通常の元素記号と係数へ直してください。
 
 ### 8.2 Shannon Radii
+
+周期表の切り替えから、元素ブロック、原子半径、共有結合半径、ポーリングの電気陰性度を選べます。グラデーションの凡例は表示範囲と単位を示し、値のない元素は灰色で表示します。Selected elementには各値を表示します。共有結合半径にはpymatgen収録の [Corderoら（2008年）](https://doi.org/10.1039/B801115J) の値を使います。
 
 ![元素周期表から Fe を選択した Shannon Radii](screenshots/25_shannon_radii.png)
 

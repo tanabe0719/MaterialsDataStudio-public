@@ -207,6 +207,8 @@ the complete path. Scope captions distinguish plot-wide, branch-specific and sha
 sample settings. Scroll within the selected category. Use a section's arrow to fold
 its body; hidden optional controls remain hidden when you expand it again.
 
+Below the Datasets filter, use the check and uncheck icons to change all checkboxes, and the up and down icons to reorder the selected item. The display icon opens the Compact and Detailed choices. Series colors shows a palette preview and an icon to reverse its order.
+
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
 The short diagnostic has a **Details…** button for the complete message. Import remains
@@ -456,6 +458,37 @@ Current limitations are one phase and symmetric pseudo-Voigt profiles. Atomic
 coordinates, occupancy, displacement parameters, preferred orientation,
 anisotropic broadening, microstrain, and phase fractions are not refined. Do not
 report the result as Pawley or Rietveld refinement.
+
+### Sequential Le Bail
+
+In **XRD → Analysis**, open **Sequential Le Bail…** to refine a series of
+angle-dispersive patterns using a CIF phase. Use **Datasets…** to
+check patterns, set their order, and enter conditions such as pressure or
+temperature. Conditions can be pasted, imported from CSV or extracted from names
+such as `scan_10p3GPa.xy`. Review the extracted values before running.
+
+Choose the phase, radiation and initialization mode. Use **Edit Strategy…** to
+select the background, refinement stages and quality limits. Run **Preflight
+check**, then **Run Sequence**. When a pattern needs review, inspect the residual
+and fit log. You can reject it, adjust its settings and refit it, or continue
+with the remaining patterns. Only accepted results seed subsequent fits.
+
+![Sequential Le Bail fitting of three synthetic diffraction scans](screenshots/105_sequential_le_bail.png)
+
+**Trends** plots cell and fit metrics against the condition. **Results** lists
+values and fit quality. **Diffraction Map** aligns patterns on a common
+diffraction axis. Enter semicolon-separated HKLs such as `1 0 0; 1 1 0` to overlay named reflection tracks. **Send to Graph Editor** transfers the map and tracks together. The checked and unchecked list icons above **Patterns**
+select or clear all patterns. The sequence is saved with the session.
+Use the export icon or the **Send to Graph Editor** graph icon to use the
+results elsewhere. Sending **Pattern** preserves the colors and line styles.
+Graph Editor displays the residual below the fit and keeps its original
+values in the Wave.
+
+![Lattice trend for the synthetic diffraction series](screenshots/106_sequential_trends.png)
+
+![Diffraction map with two labeled HKL tracks](screenshots/107_sequential_diffraction_map.png)
+
+![Refinement strategy with per-parameter initialization controls](screenshots/108_sequential_strategy.png)
 
 ### 3.6 Phase Search–Match with an offline reference database
 
@@ -805,6 +838,8 @@ window. Parentheses, decimal stoichiometry, and middle-dot adducts such as
 `CuSO4·5H2O` are supported.
 
 ### 8.2 Shannon Radii
+
+The periodic table can display element blocks, atomic radius, covalent radius, or Pauling electronegativity. The scale shows the range and units, and gray indicates a missing value. Selected element shows the three tabulated properties. Covalent radii use [Cordero et al. (2008)](https://doi.org/10.1039/B801115J) values from pymatgen.
 
 ![Shannon Radii with Fe selected in the periodic table](screenshots/25_shannon_radii.png)
 

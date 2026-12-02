@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QMenu,
     QPushButton,
     QSizePolicy,
     QStyle,
@@ -40,6 +41,53 @@ def dataset_density(parent: QWidget) -> QComboBox:
     combo.setAccessibleName(tr("Dataset display"))
     return combo
 
+
+
+def action_row(buttons: list[QWidget]) -> QWidget:
+    host = QWidget()
+    row = QHBoxLayout(host)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(4)
+    for button in buttons:
+        row.addWidget(button)
+    row.addStretch()
+    return host
+
+
+def icon_action(label, icon, callback) -> QPushButton:
+    button = QPushButton(label)
+    compact_action(button, icon)
+    button.clicked.connect(callback)
+    return button
+
+
+def dataset_toolbar(density, set_visible, move) -> QWidget:
+    mode = QToolButton()
+    mode.setProperty("sectionToggle", True)
+    mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    menu = QMenu(mode)
+    for index, (label, icon) in enumerate((("Compact", "compact"), ("Detailed", "detailed"))):
+        action = menu.addAction(interface_icon(icon), label)
+        action.setCheckable(True)
+        action.triggered.connect(lambda _checked=False, value=index: density.setCurrentIndex(value))
+    mode.setMenu(menu)
+    mode.setAccessibleName("Dataset display")
+    mode.setToolTip("Dataset display")
+
+    def sync(index):
+        mode.setIcon(interface_icon("detailed" if index == 1 else "compact"))
+        for i, action in enumerate(menu.actions()):
+            action.setChecked(i == index)
+
+    density.currentIndexChanged.connect(sync)
+    density.hide()
+    sync(density.currentIndex())
+    return action_row([
+        icon_action("Check all", "check_all", lambda: set_visible(True)),
+        icon_action("Uncheck all", "uncheck_all", lambda: set_visible(False)),
+        icon_action("Move up", "up", lambda: move(-1)),
+        icon_action("Move down", "down", lambda: move(1)), mode,
+    ])
 
 
 DATASET_SUBTITLE = Qt.ItemDataRole.UserRole + 1
@@ -150,15 +198,21 @@ def button_role(button: QPushButton, role: str) -> None:
 
 
 
-def dataset_action(button: QPushButton, name: str) -> None:
+def compact_action(button: QPushButton, name: str, *, role: str = "tertiary") -> None:
+    """Use the shared line icon while retaining the action's localized name."""
     label = button.text()
-    button.setIcon(interface_icon(name))
+    button.setIcon(interface_icon(name, tone="danger" if role == "stop" else "text_muted"))
     button.setIconSize(QSize(16, 16))
     button.setProperty("sidebarIcon", True)
     button.setToolTip(label)
     button.setAccessibleName(label)
     button.setText("")
-    button_role(button, "tertiary")
+    button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+    button_role(button, role)
+
+
+def dataset_action(button: QPushButton, name: str) -> None:
+    compact_action(button, name)
     if name == "remove":
         button.setProperty("removeDataset", True)
 
@@ -289,7 +343,7 @@ def diagnostic_row(label: DiagnosticLabel, owner: QWidget, actions: list[QPushBu
     return row
 
 
-def palette_section(combo: QWidget, buttons: list[QWidget], key: str) -> QWidget:
+def palette_section(combo: QWidget, buttons: list[QWidget], key: str, preview: QWidget) -> QWidget:
     """Keep optional color tools accessible without crowding the dataset list."""
     from materials_data_studio.core.settings import create_settings
     host = QWidget()
@@ -318,6 +372,7 @@ def palette_section(combo: QWidget, buttons: list[QWidget], key: str) -> QWidget
     fields.setContentsMargins(0, 0, 0, 0)
     fields.setSpacing(4)
     fields.addWidget(combo)
+    fields.addWidget(preview)
     fields.addWidget(ActionBar([buttons]))
     def expand(shown):
         body.setVisible(shown)

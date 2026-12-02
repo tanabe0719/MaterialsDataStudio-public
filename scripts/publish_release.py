@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -117,18 +118,22 @@ def release_desktop(selected: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def assemble(*, desktop: tuple[str, ...] = (), retained: tuple[str, ...] = ()) -> Path:
+    from scripts.restore_reference_assets import reference_packages
+
     desktop = release_desktop(desktop)
     version, commit = identity()
     folder = ROOT / "release_assets"
     folder.mkdir(exist_ok=True)
-    references = json.loads((ROOT / "packaging/reference_assets.json").read_text(encoding="utf-8"))
+    references = reference_packages(policy())
     for item in references:
-        if item["name"].startswith("MaterialsProject-") and not policy().get("distribute_materials_project", False):
-            continue
         path = folder / item["name"]
         if Path(item["name"]).name != item["name"] or path.stat().st_size != item["size"] or "sha256:" + digest(path) != item["digest"]:
             raise ValueError("Reference asset differs from the reviewed source manifest")
     validate_feed(folder, version)
+    notices = {"REFERENCE_DATABASE_NOTICES.txt": "reference_databases.md",
+               "REFERENCE_DATABASE_NOTICES_ja.txt": "reference_databases_ja.md"}
+    for name, guide in notices.items():
+        (folder / name).write_bytes((ROOT / "docs" / guide).read_bytes())
     app_source = folder / f"MaterialsDataStudio-v{version}-ApplicationSource.zip"
     subprocess.run(["git", "archive", "--format=zip", "--output=" + str(app_source), "HEAD"], cwd=ROOT, check=True)
     manual_archive = folder / f"MaterialsDataStudio-v{version}-Manuals.zip"
@@ -151,21 +156,18 @@ def assemble(*, desktop: tuple[str, ...] = (), retained: tuple[str, ...] = ()) -
             page = re.sub(r"<title>.*?</title>", lambda _m, title=title: "<title>" + html.escape(title) + "</title>", page)
             name = output_names.get(source.resolve(), source.relative_to(ROOT / "docs").with_suffix(".html").as_posix())
             archive.writestr(zipfile.ZipInfo(name), page, compress_type=zipfile.ZIP_DEFLATED)
-    names = [f"MaterialsDataStudio-v{version}-Setup.exe", f"MaterialsDataStudio-v{version}-Setup.exe.sha256",
+    names = [f"MaterialsDataStudio-v{version}-Setup.exe",
              f"MaterialsDataStudio-{version}-full.nupkg", "releases.win.json", app_source.name, manual_archive.name,
-             f"MaterialsDataStudio-v{version}-CorrespondingSources.zip", "COD-Inorganic-2026-07.zip", "COD-Inorganic-2026-07.zip.sha256",
-             "MaterialsProject-2026-09-28-part1-of2.zip", "MaterialsProject-2026-09-28-part1-of2.zip.sha256",
-             "MaterialsProject-2026-09-28-part2-of2.zip", "MaterialsProject-2026-09-28-part2-of2.zip.sha256",
-             "REFERENCE_DATABASE_NOTICES.txt", "REFERENCE_DATABASE_NOTICES_ja.txt", "reference-payload-verification.json"]
+             f"MaterialsDataStudio-v{version}-CorrespondingSources.zip",
+             *notices, *(item["name"] for item in references)]
     # Retain versioned corresponding/application source previously offered with
     # binaries when using a latest-only release listing.
     names.extend(retained)
-    names = [name for name in names if not name.startswith("MaterialsProject-") or policy().get("distribute_materials_project", False)]
     if desktop:
         packages = desktop_package_names(version)
         for platform in desktop:
             name = packages[platform]
-            names.extend((name, name + ".sha256"))
+            names.append(name)
     items = []
     for name in sorted(set(names)):
         path = folder / name
@@ -189,8 +191,8 @@ def assemble(*, desktop: tuple[str, ...] = (), retained: tuple[str, ...] = ()) -
 
 def validate_checksum_pair(folder: Path, sums: dict[str, str], name: str) -> None:
     checksum = name + ".sha256"
-    if (name not in sums or checksum not in sums
-            or (folder / checksum).read_text(encoding="ascii").split() != [sums[name], name]):
+    path = folder / checksum
+    if name not in sums or not path.is_file() or path.read_text(encoding="ascii").split() != [sums[name], name]:
         raise ValueError("Release checksum pair mismatch: " + name)
 
 
@@ -218,7 +220,7 @@ def verify_local(*, desktop: tuple[str, ...] = ()) -> dict:
     validate_feed(folder, version)
     validate_checksum_pair(folder, sums, f"MaterialsDataStudio-v{version}-Setup.exe")
     for platform, name in desktop_package_names(version).items():
-        if platform in desktop or name in sums or name + ".sha256" in sums:
+        if platform in desktop or name in sums:
             validate_checksum_pair(folder, sums, name)
     print(f"Verified {len(expected) + 1} local release assets", flush=True)
     return manifest
@@ -264,11 +266,11 @@ def render_release_notes(template: str, version: str, repository: str, desktop: 
         ),
         "macos": (
             "macOS 15+ (Apple Silicon, .dmg)",
-            "This build has no Developer ID signature or Apple notarization. Check SHA256SUMS, "
+            "This build has no Developer ID signature or Apple notarization. Check the Release manifest, "
             "then copy the app from the DMG to Applications. See the [macOS installation guide]"
             f"(https://github.com/{repository}/blob/v{version}/docs/installation.md#macos-apple-silicon) for first launch.",
             "macOS 15以降（Apple Silicon、.dmg）",
-            "Developer ID署名・Appleの公証なし。SHA256SUMSを照合したうえで、DMGからアプリケーションへコピーしてください。"
+            "Developer ID署名・Appleの公証なし。ReleaseマニフェストのSHA-256を照合し、DMGからアプリケーションへコピーしてください。"
             f"初回起動は[macOSの導入手順](https://github.com/{repository}/blob/v{version}/docs/installation_ja.md#macos-apple-silicon)を参照してください。",
         ),
     }
@@ -278,7 +280,7 @@ def render_release_notes(template: str, version: str, repository: str, desktop: 
             title, guidance = instructions[platform][offset:offset + 2]
             rows.append(f"- **[{title}]({release}/{packages[platform]})**  {guidance}")
         template = template.replace("{{" + marker + "}}\n\n", "\n".join(rows) + "\n\n" if rows else "")
-    return template.replace("{{VERSION}}", version).replace("{{REPOSITORY}}", repository).replace("{{CHECKSUMS}}", "SHA256SUMS")
+    return template.replace("{{VERSION}}", version).replace("{{REPOSITORY}}", repository).replace("{{CHECKSUMS}}", "release-manifest.json")
 
 
 def release_context() -> tuple[dict, str, str, list[dict], dict | None]:
@@ -298,27 +300,82 @@ def release_context() -> tuple[dict, str, str, list[dict], dict | None]:
     return repository_info, version, commit, prior, current
 
 
-def verify_build_record(repository: str, commit: str, version: str, desktop: tuple[str, ...]) -> dict[str, str]:
+def ci_package_files(version: str, desktop: tuple[str, ...]) -> set[str]:
+    packages = desktop_package_names(version)
+    installers = {f"MaterialsDataStudio-v{version}-Setup.exe", *(packages[key] for key in desktop)}
+    names = {*installers, *(name + ".sha256" for name in installers),
+             "signature.json", "releases.win.json", f"MaterialsDataStudio-{version}-full.nupkg",
+             f"MaterialsDataStudio-v{version}-CorrespondingSources.zip"}
+    if "macos" in desktop:
+        names.add(packages["macos"] + ".audit.tar.gz")
+    return names
+
+
+def record_ci_build(desktop: tuple[str, ...]) -> None:
+    """Verify the packages produced by the platform smoke jobs and enumerate the upload."""
+    config = policy()
+    version = config["version"]
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    if (os.environ["GITHUB_REPOSITORY"] != config["repository"]
+            or int(os.environ["GITHUB_REPOSITORY_ID"]) != config["repository_id"]
+            or os.environ["GITHUB_SHA"] != commit):
+        raise ValueError("Build record must come from the approved GitHub Actions source")
     folder = ROOT / "release_assets"
-    record = json.loads((folder / "build-record.json").read_text(encoding="utf-8-sig"))
+    names = ci_package_files(version, desktop)
+    if {path.name for path in folder.iterdir()} != names:
+        raise ValueError("Build upload contains missing or unexpected files")
+    files = {}
+    for name in sorted(names):
+        path = folder / name
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size < 2 * 1024**3:
+            raise ValueError("Invalid build upload file: " + name)
+        files[name] = digest(path)
+    setup = f"MaterialsDataStudio-v{version}-Setup.exe"
+    for name in (setup, *(desktop_package_names(version)[key] for key in desktop)):
+        validate_checksum_pair(folder, files, name)
+    validate_feed(folder, version)
+    signature = json.loads((folder / "signature.json").read_text(encoding="utf-8-sig"))
+    if signature["sha256"] != files[setup]:
+        raise ValueError("Signature record belongs to another installer")
+    validate_signature(signature["authenticode"], config)
+    if not zipfile.is_zipfile(folder / f"MaterialsDataStudio-v{version}-CorrespondingSources.zip"):
+        raise ValueError("Missing valid corresponding-source archive")
+    record = {"repository_id": config["repository_id"], "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "source_commit": commit, "files": files}
+    (folder / "build-record.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as outputs:
+        print("paths<<MDS_RELEASE_FILES", file=outputs)
+        for name in sorted(names | {"build-record.json"}):
+            print(f"release_assets/{name}", file=outputs)
+        print("MDS_RELEASE_FILES", file=outputs)
+
+
+def verify_build_record(repository: str, commit: str, version: str, desktop: tuple[str, ...], *,
+                        build_archive: Path) -> dict[str, str]:
+    folder = ROOT / "release_assets"
+    record_bytes = (folder / "build-record.json").read_bytes()
+    record = json.loads(record_bytes.decode("utf-8-sig"))
     if (record["repository_id"] != policy()["repository_id"] or record["source_commit"] != commit
             or type(record["run_id"]) is not int or record["run_id"] <= 0):
         raise ValueError("Build record does not match the audited release source")
-    run = api(f"repos/{repository}/actions/runs/{record['run_id']}")
+    route = f"repos/{repository}/actions/runs/{record['run_id']}"
+    run = api(route)
     if (run["conclusion"] != "success" or run["event"] != "workflow_dispatch"
             or run["path"].split("@")[0] != ".github/workflows/release.yml"
-            or run["head_sha"] != commit):
+            or run["head_sha"] != commit or run["head_branch"] != "main"
+            or run["repository"]["id"] != record["repository_id"]):
         raise ValueError("The release build did not pass on the exact main commit")
-    required = {"signature.json", "releases.win.json", f"MaterialsDataStudio-v{version}-Setup.exe",
-                f"MaterialsDataStudio-v{version}-Setup.exe.sha256", f"MaterialsDataStudio-{version}-full.nupkg",
-                f"MaterialsDataStudio-v{version}-CorrespondingSources.zip"}
-    packages = desktop_package_names(version)
-    for platform in desktop:
-        required.update((packages[platform], packages[platform] + ".sha256"))
-    if "macos" in desktop:
-        required.add(packages["macos"] + ".audit.tar.gz")
-    if not required <= record["files"].keys():
-        raise ValueError("The official build record is missing a required package")
+    artifacts = api(route + "/artifacts")["artifacts"]
+    expected = [a["digest"] for a in artifacts if a["name"] == "official-release-build" and not a["expired"]]
+    if expected != ["sha256:" + digest(build_archive)]:
+        raise ValueError("The CI ZIP differs from the official workflow artifact")
+    required = ci_package_files(version, desktop)
+    if required != record["files"].keys():
+        raise ValueError("The official build record contains missing or unexpected files")
+    with zipfile.ZipFile(build_archive) as archive:
+        if (sorted(archive.namelist()) != sorted(required | {"build-record.json"})
+                or archive.read("build-record.json") != record_bytes):
+            raise ValueError("The local build record or file list differs from the official CI archive")
     for name, sha in record["files"].items():
         if Path(name).name != name or digest(folder / name) != sha:
             raise ValueError("Release inputs differ from the official build record")
@@ -332,16 +389,21 @@ def checked_assets(desktop: tuple[str, ...], *, build_files: dict[str, str] | No
     manifest = verify_local(desktop=desktop)
     validate_signature(manifest["signature"], policy())
     expected = {i["name"]: {"size": i["bytes"], "digest": "sha256:" + i["sha256"]} for i in manifest["assets"]}
-    for name in ("release-manifest.json", "SHA256SUMS"):
-        path = folder / name
-        expected[name] = {"size": path.stat().st_size, "digest": "sha256:" + digest(path)}
+    if any(name.endswith(".sha256") or name == "SHA256SUMS" for name in expected):
+        raise ValueError("Standalone checksum files are kept outside Release assets")
+    manifest_path = folder / "release-manifest.json"
+    expected[manifest_path.name] = {"size": manifest_path.stat().st_size, "digest": "sha256:" + digest(manifest_path)}
+    if build_files is not None and any(
+        expected[name]["digest"] != "sha256:" + build_files[name] for name in expected.keys() & build_files.keys()
+    ):
+        raise ValueError("Release assets differ from the verified CI build")
     audit = PrivacyAudit.local(ROOT)
     if "macos" in desktop:
         name = desktop_package_names(manifest["version"])["macos"]
         audit_name = name + ".audit.tar.gz"
         if (build_files is None or build_files.get(audit_name) is None or audit_name in expected
                 or expected[name]["digest"].removeprefix("sha256:") != build_files.get(name)):
-            raise ValueError("The macOS release requires its private audit archive and verified DMG")
+            raise ValueError("The macOS release requires its mounted-contents archive and verified DMG")
         with (folder / audit_name).open("rb") as archive:
             audit.scan(audit_name, archive)
         if digest(folder / audit_name) != build_files[audit_name]:
@@ -355,14 +417,12 @@ def checked_assets(desktop: tuple[str, ...], *, build_files: dict[str, str] | No
     return expected
 
 
-def draft(*, desktop: tuple[str, ...] = ()) -> None:
+def draft(*, desktop: tuple[str, ...] = (), build_archive: Path) -> None:
     desktop = release_desktop(desktop)
     repository_info, version, commit, prior, current = release_context()
-    if not repository_info["private"]:
-        raise ValueError("This draft procedure requires private visibility before upload")
     repository = repository_info["full_name"]
     tag = "v" + version
-    build_files = verify_build_record(repository, commit, version, desktop)
+    build_files = verify_build_record(repository, commit, version, desktop, build_archive=build_archive)
     retained = retain_sources(repository, prior)
     folder = ROOT / "release_assets"
     if not current or not (folder / "release-manifest.json").is_file():
@@ -377,13 +437,15 @@ def draft(*, desktop: tuple[str, ...] = ()) -> None:
     )
     if "## English" not in notes or "## 日本語" not in notes:
         raise ValueError("Both release-note languages are required")
-    if not target_repository()["private"]:
-        raise ValueError("The repository must remain private for draft upload")
+    if target_repository()["private"] != repository_info["private"]:
+        raise ValueError("The repository visibility changed during draft preparation")
     if current is None:
         current = api(f"repos/{repository}/releases", method="POST", payload={"tag_name": tag, "target_commitish": commit,
                        "name": "Materials Data Studio " + tag, "body": notes, "draft": True, "prerelease": False})
     for name, identity_data in expected.items():
         current = api(f"repos/{repository}/releases/{current['id']}")
+        if not current["draft"] or current["tag_name"] != tag:
+            raise ValueError("Uploads require the original versioned draft")
         found = next((a for a in current["assets"] if a["name"] == name), None)
         if found:
             if any(found[k] != v for k, v in identity_data.items()):
@@ -392,17 +454,18 @@ def draft(*, desktop: tuple[str, ...] = ()) -> None:
         print(f"Uploading {name} ({identity_data['size']:,} bytes)", flush=True)
         gh("release", "upload", tag, str(ROOT / "release_assets" / name), "--repo", repository)
     verify_remote(repository, current["id"], expected)
-    print("Verified private draft: " + current["html_url"], flush=True)
+    print("Verified draft: " + current["html_url"], flush=True)
     print("Manifest SHA-256: " + expected["release-manifest.json"]["digest"].removeprefix("sha256:"), flush=True)
 
 
-def promote(approved_manifest: str, *, keep_previous: bool = False, desktop: tuple[str, ...] = ()) -> None:
+def promote(approved_manifest: str, *, keep_previous: bool = False, desktop: tuple[str, ...] = (),
+            build_archive: Path) -> None:
     desktop = release_desktop(desktop)
     repository_info, version, commit, prior, current = release_context()
     if repository_info["private"] or current is None:
         raise ValueError("Promotion requires an existing audited draft and approved public visibility")
     repository = repository_info["full_name"]
-    build_files = verify_build_record(repository, commit, version, desktop) if "macos" in desktop else None
+    build_files = verify_build_record(repository, commit, version, desktop, build_archive=build_archive)
     expected = checked_assets(desktop, build_files=build_files)
     if expected["release-manifest.json"]["digest"] != "sha256:" + approved_manifest:
         raise ValueError("Draft manifest differs from the explicitly approved digest")
@@ -430,20 +493,26 @@ def verify_remote(repository: str, release_id: int, expected: dict) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("assemble", "verify", "draft", "promote"))
+    parser.add_argument("action", choices=("assemble", "verify", "draft", "promote", "record-build"))
     parser.add_argument("--keep-previous", action="store_true")
     parser.add_argument("--manifest-sha256", help="Explicitly approved manifest digest for promotion")
+    parser.add_argument("--build-archive", type=Path, help="Original official-release-build artifact ZIP")
     parser.add_argument("--desktop", action="append", choices=DESKTOP_PLATFORMS.values(), default=[],
                         help="Include an additional native package alongside the platforms required by publication policy")
     args = parser.parse_args()
     desktop = tuple(args.desktop)
-    if args.action == "assemble":
+    if args.action in {"draft", "promote"} and args.build_archive is None:
+        parser.error("Draft and promotion require --build-archive from the approved workflow.")
+    if args.action == "record-build":
+        record_ci_build(release_desktop(desktop))
+    elif args.action == "assemble":
         assemble(desktop=desktop)
     elif args.action == "verify":
         verify_local(desktop=desktop)
     elif args.action == "draft":
-        draft(desktop=desktop)
+        draft(desktop=desktop, build_archive=args.build_archive)
     else:
         if not args.manifest_sha256 or not re.fullmatch(r"[0-9a-f]{64}", args.manifest_sha256):
             parser.error("Promotion requires --manifest-sha256 with the explicitly approved digest.")
-        promote(args.manifest_sha256, keep_previous=args.keep_previous, desktop=desktop)
+        promote(args.manifest_sha256, keep_previous=args.keep_previous, desktop=desktop,
+                build_archive=args.build_archive)
