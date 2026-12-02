@@ -58,6 +58,18 @@ def test_readme_versions_match_publication_version(tmp_path, monkeypatch, stale_
     guard.check_readme_versions("0.19.0")
 
 
+def test_release_workflow_cannot_use_a_different_pin_of_the_same_action():
+    action = "actions/setup-python"
+    pinned = "0" * 40
+    workflows = {
+        "ci.yml": f"    - uses: {action}@{pinned}\n",
+        "release.yml": f"    uses: ./.github/workflows/ci.yml\n    - uses: {action}@{pinned}\n",
+    }
+    assert guard.workflow_errors(workflows) == []
+    workflows["release.yml"] = workflows["release.yml"].replace(pinned, "1" + pinned[1:])
+    assert guard.workflow_errors(workflows) == [f"Inconsistent action pin across workflows: {action}"]
+
+
 def test_local_ignored_fixture_cannot_hide_incomplete_checkout(tmp_path, monkeypatch):
     (tmp_path / "fixture.h5xp").write_bytes(b"local-only")
     monkeypatch.setattr(guard, "ROOT", tmp_path)
