@@ -486,6 +486,10 @@ values in the Wave.
 
 ![Lattice trend for the synthetic diffraction series](screenshots/106_sequential_trends.png)
 
+![Diffraction map with two labeled HKL tracks](screenshots/107_sequential_diffraction_map.png)
+
+![Refinement strategy with per-parameter initialization controls](screenshots/108_sequential_strategy.png)
+
 ### 3.6 Phase Search–Match with an offline reference database
 
 ![Offline phase search using a generated NaCl reference and diffraction pattern](screenshots/90_xrd_phase_search.png)

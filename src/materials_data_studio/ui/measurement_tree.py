@@ -356,8 +356,12 @@ class MeasurementTree(QWidget):
                 self.state.axis_settings[
                     f"measurement_selection/{self.module_filter.value}/{self.kind or ''}"
                 ] = dataset.dataset_id
-            self.current_dataset_changed.emit(self.current_dataset())
-            self.refresh_diagnostics()
+            self.current_dataset_changed.emit(dataset)
+            active = self.current_dataset()
+            if active is not None and (item := self._items.get(active.dataset_id)) is not None:
+                with QSignalBlocker(self.list_widget):
+                    self._refresh_row_diagnostics(item, active)
+            self._refresh_current_diagnostics()
 
     def _filter(self) -> None:
         text = self.search.text().casefold()
@@ -422,6 +426,23 @@ class MeasurementTree(QWidget):
         self.datasets_changed.emit()
 
     def refresh_diagnostics(self) -> None:
+        with QSignalBlocker(self.list_widget):
+            for dataset in self.datasets():
+                item = self._items.get(dataset.dataset_id)
+                if item is not None:
+                    self._refresh_row_diagnostics(item, dataset)
+        self._refresh_current_diagnostics()
+
+    def _refresh_row_diagnostics(self, item: QTreeWidgetItem, dataset: Dataset) -> None:
+        subtitle = dataset_subtitle(dataset, self.density.currentIndex() == 1)
+        if item.data(0, DATASET_SUBTITLE) != subtitle:
+            item.setData(0, DATASET_SUBTITLE, subtitle)
+        summary = " · ".join(filter(None, subtitle or ()))
+        tooltip = "\n".join(filter(None, (dataset.source_filename, summary, dataset.plot_warning, *dataset.warnings)))
+        if item.toolTip(0) != tooltip:
+            item.setToolTip(0, tooltip)
+
+    def _refresh_current_diagnostics(self) -> None:
         dataset = self.current_dataset()
         self.details.setText(
             (dataset.plot_warning or dataset.display_name)
@@ -430,17 +451,6 @@ class MeasurementTree(QWidget):
         )
         if dataset is not None and self.density.currentIndex():
             self.details.setText(self.details.text() + "\n" + dataset_detail_text(dataset))
-        for value in self.datasets():
-            item = self._items.get(value.dataset_id)
-            if item:
-                subtitle = dataset_subtitle(value, self.density.currentIndex() == 1)
-                if item.data(0, DATASET_SUBTITLE) != subtitle:
-                    with QSignalBlocker(self.list_widget):
-                        item.setData(0, DATASET_SUBTITLE, subtitle)
-                summary = " · ".join(filter(None, subtitle or ()))
-                item.setToolTip(
-                    0, "\n".join(filter(None, (value.source_filename, summary, value.plot_warning, *value.warnings)))
-                )
 
     def refresh_style_indicators(self) -> None:
         for dataset in self.datasets():

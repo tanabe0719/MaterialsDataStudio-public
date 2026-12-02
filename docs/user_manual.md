@@ -523,6 +523,10 @@ Patterns一覧の上のチェック付き／空欄のアイコンで、全パタ
 
 ![合成回折パターンの系列から得た格子定数の変化](screenshots/106_sequential_trends.png)
 
+![複数のHKLを凡例付きで重ねた回折マップ](screenshots/107_sequential_diffraction_map.png)
+
+![初期値の引き継ぎを行ごとに設定する精密化戦略](screenshots/108_sequential_strategy.png)
+
 ### 3.6 Phase Search–Match：参照DBから既知相を探す
 
 ![合成NaClの参照CIFと回折パターンを使った相検索](screenshots/90_xrd_phase_search.png)

@@ -181,7 +181,7 @@ class SequentialLeBailWindow(QMainWindow):
         self.patterns.setProperty("sidebarNavigation", True)
         self.patterns.setItemDelegate(_PatternDelegate(self.patterns))
         self.patterns.setIconSize(QSize(15, 15))
-        self.patterns.currentItemChanged.connect(self.update_view)
+        self.patterns.currentItemChanged.connect(self._pattern_selection_changed)
         self.patterns.itemChanged.connect(self.toggle_pattern)
         self.patterns.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.patterns.customContextMenuRequested.connect(self.pattern_menu)
@@ -289,7 +289,7 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_hkl = QLineEdit()
         self.map_hkl.setPlaceholderText("HKL overlays (h k l; h k l)")
         self.map_hkl.setToolTip("Separate HKL triples with semicolons.")
-        self.map_hkl.editingFinished.connect(self.update_view)
+        self.map_hkl.editingFinished.connect(self.refresh_reflection_tracks)
         self.map_step.editingFinished.connect(self.update_view)
         self.map_axis.currentIndexChanged.connect(self.update_view)
         self.map_branch = QComboBox()
@@ -305,6 +305,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_plot = create_plot_widget(cursor=False)
         self.map_legend = self.map_plot.addLegend()
         self.map_tracks: list[CurveSpec] = []
+        self.map_track_items: list[Any] = []
+        self.map_summary = ""
         cast(Any, self.map_plot.scene()).sigMouseClicked.connect(self.on_map_click)
         layout.addWidget(self.map_plot, 1)
         self.tabs.addTab(map_page, "Diffraction Map")
@@ -956,6 +958,10 @@ class SequentialLeBailWindow(QMainWindow):
             self.import_paths(paths)
             event.acceptProposedAction()
 
+    def _pattern_selection_changed(self):
+        if self.tabs.currentIndex() == 0:
+            self.update_view()
+
     def update_view(self, *_args):
         if not self.rendering:
             (self.draw_pattern, self.draw_trends, self.draw_results, self.draw_map)[self.tabs.currentIndex()]()
@@ -1058,6 +1064,7 @@ class SequentialLeBailWindow(QMainWindow):
     def draw_map(self):
         self.map_plot.clear()
         self.map_tracks = []
+        self.map_track_items.clear()
         self.map_legend.hide()
         if self.colorbar is not None:
             cast(Any, self.map_plot.getPlotItem()).layout.removeItem(self.colorbar)
@@ -1092,8 +1099,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_plot.setLabel("left", tr("Order") if self.map_order.isChecked() else self.sequence.variable,
                                units=None if self.map_order.isChecked() else self.sequence.unit)
         description = tr("Interpolated for display only") if step is not None else tr("Measured patterns")
-        self.map_message.setText(f"{tr(field)} · {len(y)} · {description}")
-        self.draw_reflection_track(axis)
+        self.map_summary = f"{tr(field)} · {len(y)} · {description}"
+        self.refresh_reflection_tracks()
 
     def map_rows(self):
         branch = str(self.map_branch.currentData() or "")
@@ -1103,7 +1110,15 @@ class SequentialLeBailWindow(QMainWindow):
                 if coordinate is not None:
                     yield row, coordinate
 
-    def draw_reflection_track(self, axis):
+    def refresh_reflection_tracks(self):
+        if self.map_data is None:
+            return
+        for item in self.map_track_items:
+            self.map_plot.removeItem(item)
+        self.map_track_items.clear()
+        self.map_tracks = []
+        self.map_legend.hide()
+        self.map_message.setText(self.map_summary)
         try:
             requested = parse_hkl_overlays(self.map_hkl.text())
         except ValueError as exc:
@@ -1111,14 +1126,16 @@ class SequentialLeBailWindow(QMainWindow):
             return
         if not requested:
             return
+        axis = str(self.map_axis.currentData())
         self.map_tracks = reflection_tracks(requested, self.map_rows(), self.sequence.results, axis)
         self.map_legend.setVisible(bool(self.map_tracks))
         for curve in self.map_tracks:
             pen_style = {"--": Qt.PenStyle.DashLine, ":": Qt.PenStyle.DotLine,
                          "-.": Qt.PenStyle.DashDotLine}.get(curve.style.line_style, Qt.PenStyle.SolidLine)
-            self.map_plot.plot(curve.x, curve.y, name=curve.label,
-                               pen=pg.mkPen(curve.style.color, width=1.5, style=pen_style),
-                               symbol="o", symbolSize=4, symbolBrush=curve.style.color, connect="finite")
+            item = self.map_plot.plot(curve.x, curve.y, name=curve.label,
+                                      pen=pg.mkPen(curve.style.color, width=1.5, style=pen_style),
+                                      symbol="o", symbolSize=4, symbolBrush=curve.style.color, connect="finite")
+            self.map_track_items.append(item)
         if len(self.map_tracks) < len(requested):
             self.map_message.setText(self.map_message.text() + " · " + tr("Some HKL tracks have no fitted reflections."))
 

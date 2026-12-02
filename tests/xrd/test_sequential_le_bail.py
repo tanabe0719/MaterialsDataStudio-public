@@ -93,6 +93,14 @@ def test_sequence_matches_optimizer_and_recovers_lattice(tmp_path):
     grid, conditions, matrix = diffraction_map(restored, by_id, "Observed", "")
     assert conditions.tolist() == [0., 2., 7.]
     assert matrix.shape == (3, len(grid))
+    for field in ("Calculated", "Residual", "Background"):
+        fitted_grid, fitted_conditions, fitted_matrix = diffraction_map(restored, by_id, field, "")
+        np.testing.assert_array_equal(fitted_conditions, conditions)
+        for row, pattern in zip(fitted_matrix, restored.patterns, strict=True):
+            fit = read_fit(restored.results[pattern.dataset_id])
+            assert fit is not None
+            expected = np.interp(fitted_grid, fit.x, np.where(fit.fit_mask, getattr(fit, field.lower()), np.nan))
+            np.testing.assert_array_equal(row, expected)
     assert restored.results[datasets[0].dataset_id]["values"]["Volume"] == pytest.approx(4.1**3, rel=1e-3)
     assert restored.results[datasets[0].dataset_id]["values"]["b"] == pytest.approx(4.1, rel=1e-3)
     d, sampled, interpolated = diffraction_map(restored, by_id, "Observed", "", axis="d (Å)", condition_step=1.0)

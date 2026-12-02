@@ -13,7 +13,12 @@ from typing import Any
 import numpy as np
 
 from materials_data_studio.core.models import Dataset, PlotStyle
-from materials_data_studio.modules.xrd.sequential import CELL, MAX_MAP_CELLS, Sequence, read_fit
+from materials_data_studio.modules.xrd.sequential import (
+    CELL,
+    MAX_MAP_CELLS,
+    Sequence,
+    decode_fit_array,
+)
 from materials_data_studio.modules.xrd.transforms import two_theta_to_d
 from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 
@@ -145,7 +150,7 @@ def diffraction_map(sequence: Sequence, datasets: dict[str, Dataset], field: str
     if condition_step is not None and (not measured_conditions or len({row.branch for _, row in rows}) > 1
                                         or not math.isfinite(condition_step) or condition_step <= 0):
         raise ValueError("Interpolation requires a positive step and one branch with measured conditions.")
-    spectra: list[tuple[float, np.ndarray, np.ndarray]] = []
+    spectra: list[tuple[float, np.ndarray, np.ndarray, bool]] = []
     ranges: list[tuple[float, float]] = []
     for i, row in rows:
         if measured_conditions and row.condition is None:
@@ -158,10 +163,13 @@ def diffraction_map(sequence: Sequence, datasets: dict[str, Dataset], field: str
                 continue
             x, values = (np.asarray(dataset.raw_data[key], dtype=float) for key in ("x", "intensity"))
         else:
-            fit = read_fit(record)
-            if fit is None or record is None or record["status"] not in ("Accepted", "Review required"):
+            if not record or not record.get("fit") or record["status"] not in ("Accepted", "Review required"):
                 continue
-            x, values = fit.x, np.where(fit.fit_mask, getattr(fit, field.lower()), np.nan)
+            arrays = record["fit"]["arrays"]
+            name = field.lower()
+            x = decode_fit_array("x", arrays["x"])
+            values = np.where(decode_fit_array("fit_mask", arrays["fit_mask"]),
+                              decode_fit_array(name, arrays[name]), np.nan)
         if axis != MAP_AXES[0]:
             value = record.get("values", {}).get("wavelength") if record and record["status"] in ("Accepted", "Review required") else None
             if value is None and dataset is not None:
@@ -171,9 +179,12 @@ def diffraction_map(sequence: Sequence, datasets: dict[str, Dataset], field: str
             d = two_theta_to_d(x, float(value))
             x = d if axis == MAP_AXES[1] else 2 * np.pi / d
         finite = np.isfinite(x)
-        if np.count_nonzero(finite) >= 2:
-            ranges.append((float(np.min(x[finite])), float(np.max(x[finite]))))
-            spectra.append((coordinate, x, values))
+        count = np.count_nonzero(finite)
+        if count >= 2:
+            complete = count == x.size
+            finite_x = x if complete else x[finite]
+            ranges.append((float(np.min(finite_x)), float(np.max(finite_x))))
+            spectra.append((coordinate, x, values, complete))
     if not spectra:
         raise ValueError("No compatible patterns are available for this map.")
     spectra.sort(key=lambda row: row[0])
@@ -192,10 +203,16 @@ def diffraction_map(sequence: Sequence, datasets: dict[str, Dataset], field: str
     width = max(2, min(2048, MAX_MAP_CELLS // max(len(spectra), grid_count)))
     grid = np.linspace(lo, hi, width)
     matrix = np.empty((len(spectra), width))
-    for i, (_coordinate, x, values) in enumerate(spectra):
-        order = np.argsort(x)
-        finite_x = np.isfinite(x[order])
-        matrix[i] = np.interp(grid, x[order][finite_x], values[order][finite_x], left=np.nan, right=np.nan)
+    for i, (_coordinate, x, values, complete) in enumerate(spectra):
+        if complete and np.all(x[1:] > x[:-1]):
+            ordered_x, ordered_values = x, values
+        elif complete and np.all(x[1:] < x[:-1]):
+            ordered_x, ordered_values = x[::-1], values[::-1]
+        else:
+            order = np.argsort(x)
+            order = order[np.isfinite(x[order])]
+            ordered_x, ordered_values = x[order], values[order]
+        matrix[i] = np.interp(grid, ordered_x, ordered_values, left=np.nan, right=np.nan)
     if condition_step is not None and len(coordinates) > 1:
         samples = coordinates[0] + condition_step * np.arange(grid_count)
         matrix = np.column_stack([np.interp(samples, coordinates, col, left=np.nan, right=np.nan) for col in matrix.T])

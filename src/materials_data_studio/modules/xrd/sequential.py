@@ -461,12 +461,15 @@ def fit_record(result: PeakFitResult) -> dict[str, Any]:
     return state
 
 
+def decode_fit_array(name: str, data: str) -> np.ndarray:
+    return np.frombuffer(base64.b64decode(data, validate=True), dtype="?" if name.endswith("_mask") else "<f8")
+
+
 def read_fit(record: dict[str, Any] | None) -> PeakFitResult | None:
     if not record or not record.get("fit"):
         return None
     state = record["fit"]
-    arrays = {name: np.frombuffer(base64.b64decode(data, validate=True), dtype="?" if name.endswith("_mask") else "<f8")
-              for name, data in state["arrays"].items()}
+    arrays = {name: decode_fit_array(name, data) for name, data in state["arrays"].items()}
     return result_from_state({**state, **arrays})
 
 

@@ -120,26 +120,27 @@ class DatasetList(QWidget):
             item.setHidden(text not in (item.text() + " " + tags).casefold())
 
     def refresh_diagnostics(self) -> None:
-        active = self.current_dataset()
         by_id = {dataset.dataset_id: dataset for dataset in self.state.datasets}
-        for index in range(self.list_widget.count()):
-            item = self.list_widget.item(index)
-            dataset = by_id.get(item.data(Qt.ItemDataRole.UserRole))
-            if dataset is not None:
-                subtitle = dataset_subtitle(dataset, self.density.currentIndex() == 1)
-                if item.data(DATASET_SUBTITLE) != subtitle:
-                    with QSignalBlocker(self.list_widget):
-                        item.setData(DATASET_SUBTITLE, subtitle)
-                summary = " · ".join(filter(None, subtitle or ()))
-                warning = dataset.plot_warning
-                status = "Fit available" if dataset.analysis_results else "Raw / processed data"
-                item.setToolTip(
-                    "\n".join(
-                        filter(
-                            None, (dataset.source_filename, summary, status, warning, *dataset.warnings[:8])
-                        )
-                    )
-                )
+        with QSignalBlocker(self.list_widget):
+            for index in range(self.list_widget.count()):
+                item = self.list_widget.item(index)
+                dataset = by_id.get(item.data(Qt.ItemDataRole.UserRole))
+                if dataset is not None:
+                    self._refresh_row_diagnostics(item, dataset)
+        self._refresh_current_diagnostics()
+
+    def _refresh_row_diagnostics(self, item: QListWidgetItem, dataset: Dataset) -> None:
+        subtitle = dataset_subtitle(dataset, self.density.currentIndex() == 1)
+        if item.data(DATASET_SUBTITLE) != subtitle:
+            item.setData(DATASET_SUBTITLE, subtitle)
+        summary = " · ".join(filter(None, subtitle or ()))
+        status = "Fit available" if dataset.analysis_results else "Raw / processed data"
+        tooltip = "\n".join(filter(None, (dataset.source_filename, summary, status, dataset.plot_warning, *dataset.warnings[:8])))
+        if item.toolTip() != tooltip:
+            item.setToolTip(tooltip)
+
+    def _refresh_current_diagnostics(self) -> None:
+        active = self.current_dataset()
         if active is not None:
             warning = active.plot_warning or str(active.metadata.get("analysis_status", ""))
             self.details.setText(
@@ -350,7 +351,11 @@ class DatasetList(QWidget):
 
     def _emit_current(self) -> None:
         self.current_dataset_changed.emit(self.current_dataset())
-        self.refresh_diagnostics()
+        active, item = self.current_dataset(), self.list_widget.currentItem()
+        if active is not None and item is not None:
+            with QSignalBlocker(self.list_widget):
+                self._refresh_row_diagnostics(item, active)
+        self._refresh_current_diagnostics()
 
     def _emit_activated(self) -> None:
         self.dataset_activated.emit(self.current_dataset())
