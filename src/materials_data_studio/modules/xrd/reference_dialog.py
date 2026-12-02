@@ -25,7 +25,7 @@ from materials_data_studio.modules.xrd.qualx_database import (
     RECORD_URL,
     ReferenceDatabaseManager,
 )
-from materials_data_studio.ui.action_layout import ActionBar
+from materials_data_studio.ui.action_layout import ActionBar, compact_action
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import StatusLabel, tr, translate_tree
 from materials_data_studio.ui.tasks import run_task
@@ -115,6 +115,13 @@ class ReferenceDatabaseDialog(QDialog):
             button.setProperty(role, True)
         if role == "danger":
             button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        icon = {
+            "Open official download page": "external", "Open Database Folder": "folder",
+            "Use existing .sq database…": "document", "Use database folder…": "folder",
+            "Verify": "status_check", "Verify MP": "status_check", "MP index build guide": "info",
+        }.get(label)
+        if icon:
+            compact_action(button, icon)
         button.clicked.connect(action)
         self.controls.append(button)
         return button

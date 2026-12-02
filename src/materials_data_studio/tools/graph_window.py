@@ -99,9 +99,10 @@ from materials_data_studio.tools.pxp_render import (
 )
 from materials_data_studio.tools.pxp_style import COLORMAPS
 from materials_data_studio.tools.pxp_window import PxpViewerWindow
+from materials_data_studio.ui.action_layout import compact_action
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.icons import toolbar_icon
-from materials_data_studio.ui.panels import compact_forms
+from materials_data_studio.ui.panels import compact_forms, fit_combo_contents
 from materials_data_studio.ui.style_inputs import ColorEdit, FontEdit, colormap_swatches
 from materials_data_studio.ui.tasks import blocking_task, run_task
 
@@ -845,6 +846,7 @@ class GraphEditorWindow(PxpViewerWindow):
             wave = next((w for w in self.document.waves if w.id == self._selection[1]), None) if self.document else None
             if wave:
                 button = QPushButton("Edit working wave…")
+                compact_action(button, "rename")
                 button.clicked.connect(lambda _checked=False, path=wave.igor_path: wave_action(self, "edit", path))
                 self.option_form.addRow(button)
                 self.compatibility.setText(f"{wave.igor_path} · {wave.dtype} · {wave.shape} · Working wave (original PXP preserved)")
@@ -996,6 +998,8 @@ class GraphEditorWindow(PxpViewerWindow):
         outer = QVBoxLayout(page)
         outer.setContentsMargins(0, 0, 0, 0)
         header = QFormLayout()
+        header.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        header.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         if kind == "axis":
             graph = self.graph()
             horizontal = {"bottom", "top", *(t.x_axis for t in graph.traces)} if graph else {"bottom", "top"}
@@ -1080,6 +1084,7 @@ class GraphEditorWindow(PxpViewerWindow):
                     content = QWidget()
                     form = QFormLayout(content)
                     form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+                    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
                     scroll = QScrollArea()
                     scroll.setProperty("sidebarPanel", True)
                     scroll.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -1098,6 +1103,7 @@ class GraphEditorWindow(PxpViewerWindow):
                         box.setProperty("flatSection", True)
                         group_form = QFormLayout(box)
                         group_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+                        group_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
                         form.addRow(box)
                         groups[group] = group_form
                     form = groups[group]
@@ -1115,6 +1121,7 @@ class GraphEditorWindow(PxpViewerWindow):
                         if key == "color_table":
                             colormap_swatches(widget)
                         widget.setCurrentIndex(max(0, widget.findData(value)))
+                    fit_combo_contents(widget)
                     value = widget.currentData()
                 elif parser is bool:
                     widget = QCheckBox()
@@ -1172,6 +1179,7 @@ class GraphEditorWindow(PxpViewerWindow):
                 button = QPushButton("New From Auto Ticks")
                 forms["Auto / Man Ticks"].addRow(button)
                 auto = QPushButton("Set to auto values")
+                compact_action(auto, "status_stale")
                 forms["Auto / Man Ticks"].addRow(auto)
                 auto.clicked.connect(lambda: self.manual_tick_defaults(record["selected"]))
                 button.clicked.connect(lambda: self.create_user_ticks(record["selected"]))
@@ -1200,6 +1208,7 @@ class GraphEditorWindow(PxpViewerWindow):
             if kind == "trace":
                 error_form = forms["Error Bars"]
                 options = QPushButton("Options…")
+                compact_action(options, "settings")
                 error_form.addRow(options)
                 options.clicked.connect(lambda: self.edit_error_options(record["identifier"]))
                 z_button = QPushButton("Set as f(z)…")

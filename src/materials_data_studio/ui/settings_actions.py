@@ -12,7 +12,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from materials_data_studio.ui.action_layout import ActionBar, button_role, show_details
+from materials_data_studio.ui.action_layout import (
+    ActionBar,
+    button_role,
+    compact_action,
+    show_details,
+)
 from materials_data_studio.ui.localization import tr
 
 
@@ -24,13 +29,14 @@ class ExecutionFooter(QWidget):
         self.pending = False
         for card in cards:
             for button in card.findChildren(QPushButton):
-                source = str(button.property("mdsCaptionSource") or button.text())
+                source = str(button.property("mdsCaptionSource") or button.text() or button.accessibleName())
                 if source.startswith(("Run ", "Integrate ")):
                     self.entries.append((card, button))
                     button_role(button, "primary")
                 elif source.startswith(("Reset ", "Clear fit")):
                     button.setProperty("supportAction", True)
-                    button_role(button, "secondary")
+                    if not button.property("sidebarIcon"):
+                        button_role(button, "secondary")
             card.installEventFilter(self)
             for child in card.findChildren(QWidget):
                 child.installEventFilter(self)
@@ -58,6 +64,7 @@ class ExecutionFooter(QWidget):
         button_role(self.execute, "primary")
         self.execute.clicked.connect(self.run)
         self.details = QPushButton("Result details…")
+        compact_action(self.details, "info")
         self.details.clicked.connect(self.result_details)
         layout.addWidget(ActionBar([[self.execute], [self.details]]))
         self.result = QLabel()

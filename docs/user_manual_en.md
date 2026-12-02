@@ -460,7 +460,7 @@ report the result as Pawley or Rietveld refinement.
 ### Sequential Le Bail
 
 In **XRD → Analysis**, open **Sequential Le Bail…** to refine a series of
-angle-dispersive patterns using a CIF phase. Use **Datasets and conditions…** to
+angle-dispersive patterns using a CIF phase. Use **Datasets…** to
 check patterns, set their order, and enter conditions such as pressure or
 temperature. Conditions can be pasted, imported from CSV or extracted from names
 such as `scan_10p3GPa.xy`. Review the extracted values before running.
@@ -475,8 +475,12 @@ with the remaining patterns. Only accepted results seed subsequent fits.
 
 **Trends** plots cell and fit metrics against the condition. **Results** lists
 values and fit quality. **Diffraction Map** aligns patterns on a common
-diffraction axis. The sequence is saved with the session. Use **Export…**
-or **Send to Graph Editor** to continue working with the results.
+diffraction axis. The checked and unchecked list icons above **Patterns**
+select or clear all patterns. The sequence is saved with the session.
+Use the export icon or the **Send to Graph Editor** graph icon to use the
+results elsewhere. Sending **Pattern** preserves the colors and line styles.
+Graph Editor displays the residual below the fit and keeps its original
+values in the Wave.
 
 ![Lattice trend for the synthetic diffraction series](screenshots/106_sequential_trends.png)
 

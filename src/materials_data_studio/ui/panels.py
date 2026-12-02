@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
+    QComboBox,
     QFormLayout,
     QGroupBox,
     QLabel,
@@ -66,6 +67,13 @@ def matches_ui_text(query: str, *captions: str) -> bool:
     return all(word in text for word in query.casefold().split())
 
 
+def fit_combo_contents(combo: QComboBox, length: int = 8) -> None:
+    """Long item names should fit the popup without widening the inspector."""
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    if combo.minimumContentsLength() == 0:
+        combo.setMinimumContentsLength(length)
+
+
 def compact_forms(root: QWidget) -> None:
     from materials_data_studio.ui.theme import DENSITIES, interface_density
 
@@ -75,6 +83,8 @@ def compact_forms(root: QWidget) -> None:
         label.setMinimumWidth(0)
         label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    for combo in root.findChildren(QComboBox):
+        fit_combo_contents(combo)
     for form in root.findChildren(QFormLayout):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -88,7 +98,15 @@ def compact_forms(root: QWidget) -> None:
 
 def settings_tabs(root: QWidget, key: str = "workspace", sample_scope: str = "Selected dataset") -> QTabWidget:
     """Move existing cards without changing their controls, signals or state."""
+    from materials_data_studio.ui.action_layout import compact_action
+
     compact_forms(root)
+    icons = {
+        "Reset Style": "status_stale", "Reset Branch Style": "status_stale",
+        "Clear fit result": "status_cross", "Clear Background": "status_cross",
+        "Duplicate": "duplicate", "Edit data…": "rename", "Edit CIF": "rename",
+        "Export Analysis Log": "export",
+    }
     tabs = QTabWidget()
     tabs.setObjectName("SettingsNavigation")
     tabs.tabBar().setProperty("navigation", "dialog")
@@ -109,7 +127,7 @@ def settings_tabs(root: QWidget, key: str = "workspace", sample_scope: str = "Se
         scroll = QScrollArea()
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setWidget(page)
         page_host = QWidget()
         page_host.setProperty("sidebarPanel", True)
@@ -163,6 +181,10 @@ def settings_tabs(root: QWidget, key: str = "workspace", sample_scope: str = "Se
             card_layout.insertRow(0, badge)
         elif isinstance(card_layout, QVBoxLayout):
             card_layout.insertWidget(0, badge)
+        for action in card.findChildren(QPushButton):
+            icon = icons.get(action.text())
+            if icon:
+                compact_action(action, icon)
         CardCollapse(card)
         searches[category].textChanged.connect(lambda text, target=card: target.setVisible(
             target.property("settingsAvailable") is not False

@@ -48,14 +48,22 @@ from materials_data_studio.modules.xrd.sequential import (
     apply_preset,
     condition_from_filename,
 )
-from materials_data_studio.ui.action_layout import ActionBar, button_role, set_result_table_density
+from materials_data_studio.ui.action_layout import (
+    ActionBar,
+    button_role,
+    compact_action,
+    set_result_table_density,
+)
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import tr, translate_tree
 
 
-def button(text, callback, role="secondary"):
+def button(text, callback, role="secondary", *, icon=None):
     control = QPushButton(text)
-    button_role(control, role)
+    if icon is None:
+        button_role(control, role)
+    else:
+        compact_action(control, icon)
     control.clicked.connect(callback)
     return control
 
@@ -225,11 +233,11 @@ class ConditionsDialog(QDialog):
         self.grid.setColumnWidth(0, 55)
         self.grid.setColumnWidth(1, 230)
         self.grid.setColumnWidth(2, 100)
-        layout.addWidget(ActionBar([[button("Check all", lambda: self.set_checked(True)),
-                                     button("Uncheck all", lambda: self.set_checked(False))],
-                                    [button("Extract conditions…", self.extract), button("Import CSV…", self.import_csv),
+        layout.addWidget(ActionBar([[button("Check all", lambda: self.set_checked(True), icon="check_all"),
+                                     button("Uncheck all", lambda: self.set_checked(False), icon="uncheck_all")],
+                                    [button("Extract conditions…", self.extract), button("Import CSV…", self.import_csv, icon="import"),
                                      button("Paste conditions", self.paste_conditions)],
-                                    [button("Move up", lambda: self.move_row(-1)), button("Move down", lambda: self.move_row(1)),
+                                    [button("Move up", lambda: self.move_row(-1), icon="up"), button("Move down", lambda: self.move_row(1), icon="down"),
                                      button("Reorder…", self.order)]]))
         layout.addWidget(self.grid, 1)
         self.status = QLabel()
@@ -416,10 +424,10 @@ class StrategyDialog(QDialog):
         self.matrix = table(("Parameter",))
         self.matrix.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.matrix.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        stages.addWidget(ActionBar([[button("Add stage", lambda: self.update_stages("add")),
-                                     button("Duplicate", lambda: self.update_stages("duplicate")),
-                                     button("Remove", lambda: self.update_stages("remove"))],
-                                    [button("Move up", lambda: self.update_stages("up")), button("Move down", lambda: self.update_stages("down"))]]))
+        stages.addWidget(ActionBar([[button("Add stage", lambda: self.update_stages("add"), icon="add"),
+                                     button("Duplicate", lambda: self.update_stages("duplicate"), icon="duplicate"),
+                                     button("Remove", lambda: self.update_stages("remove"), icon="remove")],
+                                    [button("Move up", lambda: self.update_stages("up"), icon="up"), button("Move down", lambda: self.update_stages("down"), icon="down")]]))
         stages.addWidget(self.stage_settings, 2)
         stages.addWidget(QLabel("Refinement matrix"))
         stages.addWidget(self.matrix, 3)
@@ -466,7 +474,7 @@ class StrategyDialog(QDialog):
         footer = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         footer.accepted.connect(self.save)
         footer.rejected.connect(self.reject)
-        footer.addButton(button("Copy strategy", self.copy), QDialogButtonBox.ButtonRole.ActionRole)
+        footer.addButton(button("Copy strategy", self.copy, icon="duplicate"), QDialogButtonBox.ButtonRole.ActionRole)
         root.addWidget(footer)
         self.refresh_table()
         translate_tree(self)

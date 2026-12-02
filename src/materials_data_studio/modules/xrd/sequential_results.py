@@ -159,6 +159,39 @@ def csv_summary(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
+def pattern_curves(fit, label):
+    curves = [CurveSpec(fit.x, values, label(name), PlotStyle(color=color, line_style=line))
+              for name, values, color, line in (("Observed", fit.observed, "#637794", "-"),
+                                                ("Calculated", fit.calculated, "#BC4343", "--"),
+                                                ("Background", fit.background, "#A78334", "-"))]
+    residual = CurveSpec(fit.x, np.where(fit.fit_mask, fit.residual, np.nan), label("Residual"),
+                         PlotStyle(color="#7288AC"))
+    return curves, [residual]
+
+
+def pattern_snapshot(fit):
+    from dataclasses import replace
+
+    from materials_data_studio.tools.graph_workflows import from_plot_spec
+
+    curves, residual = pattern_curves(fit, str)
+    document = from_plot_spec(PlotSpec("2θ (deg)", "Intensity", [*curves, *residual]))
+    fitted = np.concatenate([curve.y[np.isfinite(curve.y)] for curve in curves])
+    errors = residual[0].y[np.isfinite(residual[0].y)]
+    if fitted.size and errors.size:
+        floor, ceiling = float(np.min(fitted)), float(np.max(fitted))
+        gap = .06 * (ceiling - floor)
+        if gap <= 0:
+            gap = .06 * max(abs(floor), float(np.max(np.abs(errors))), 1.)
+        offset = min(-gap, floor - float(np.max(errors)) - gap)
+        if np.isfinite(offset):
+            graph, = document.current.graphs
+            document.current.graphs = (replace(graph, traces=(
+                *graph.traces[:-1], replace(graph.traces[-1], offset=(0., offset)),
+            )),)
+    return document
+
+
 def graph_snapshot(sequence: Sequence, rows: list[dict[str, Any]], plot: PlotSpec | None = None):
     from materials_data_studio.plotting.igor_export import GraphExportWave
     from materials_data_studio.tools.graph_workflows import from_plot_spec

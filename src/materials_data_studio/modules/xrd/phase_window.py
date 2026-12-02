@@ -70,7 +70,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     render_plot,
     update_rendered_plot_data,
 )
-from materials_data_studio.ui.action_layout import ActionBar, button_role
+from materials_data_studio.ui.action_layout import ActionBar, button_role, compact_action
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import StatusLabel, tr
@@ -243,6 +243,12 @@ class PhaseSearchWindow(QDialog):
     @staticmethod
     def _button(label, callback) -> QPushButton:
         button = QPushButton(label)
+        icon = {
+            "Register CIF files…": "import", "Register CIF folder…": "folder",
+            "Open source": "external", "View CIF / structure": "document",
+        }.get(label)
+        if icon:
+            compact_action(button, icon)
         button.clicked.connect(callback)
         return button
 
@@ -934,6 +940,7 @@ class PhaseSearchWindow(QDialog):
                                      "mp_details": result.get("mp_details", {}), "lattice_scale": result.get("lattice_scale", 1),
                                      "scale_penalty": result.get("scale_penalty", 0), "cif_provenance": result.get("cif_provenance", {})}, indent=2, ensure_ascii=False) + "\n\n" + result["cif"])
         export = QPushButton("Export selected CIF…")
+        compact_action(export, "export")
         def save_cif():
             name, _ = QFileDialog.getSaveFileName(dialog, "Export CIF", result["candidate"]["identity"] + ".cif", "CIF (*.cif)")
             if name:

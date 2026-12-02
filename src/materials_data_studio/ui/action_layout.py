@@ -150,7 +150,8 @@ def button_role(button: QPushButton, role: str) -> None:
 
 
 
-def dataset_action(button: QPushButton, name: str) -> None:
+def compact_action(button: QPushButton, name: str) -> None:
+    """Use the shared line icon while retaining the action's localized name."""
     label = button.text()
     button.setIcon(interface_icon(name))
     button.setIconSize(QSize(16, 16))
@@ -158,7 +159,12 @@ def dataset_action(button: QPushButton, name: str) -> None:
     button.setToolTip(label)
     button.setAccessibleName(label)
     button.setText("")
+    button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     button_role(button, "tertiary")
+
+
+def dataset_action(button: QPushButton, name: str) -> None:
+    compact_action(button, name)
     if name == "remove":
         button.setProperty("removeDataset", True)
 

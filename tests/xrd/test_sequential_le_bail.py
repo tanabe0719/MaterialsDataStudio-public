@@ -31,6 +31,7 @@ from materials_data_studio.modules.xrd.sequential import (
 from materials_data_studio.modules.xrd.sequential_results import (
     diffraction_map,
     graph_snapshot,
+    pattern_snapshot,
     series_rows,
 )
 
@@ -100,6 +101,19 @@ def test_sequence_matches_optimizer_and_recovers_lattice(tmp_path):
         diffraction_map(restored, by_id, "Observed", "", axis="d (Å)", condition_step=1.0)
     graph = graph_snapshot(restored, series_rows(restored, by_id))
     assert graph.current.waves is not None and graph.current.tables
+    snapshot = pattern_snapshot(produced)
+    (pattern,) = snapshot.current.graphs
+    assert len({trace.color_igor for trace in pattern.traces}) == 4
+    assert [trace.line_style for trace in pattern.traces] == [0, 1, 0, 0]
+    assert all(trace.offset == (0, 0) for trace in pattern.traces[:-1])
+    assert snapshot.current.waves is not None
+    residual = pattern.traces[-1]
+    values = next(wave.data for wave in snapshot.current.waves if wave.igor_path == residual.y_wave)
+    np.testing.assert_allclose(values, np.where(produced.fit_mask, produced.residual, np.nan))
+    assert residual.offset[1] < 0
+    assert np.nanmax(values) + residual.offset[1] < min(
+        np.nanmin(produced.observed), np.nanmin(produced.calculated), np.nanmin(produced.background),
+    )
 
 
 def test_reference_paths_and_revisions_stay_within_branch():

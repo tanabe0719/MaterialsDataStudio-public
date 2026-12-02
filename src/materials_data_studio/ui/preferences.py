@@ -35,7 +35,7 @@ from materials_data_studio.plotting.appearance import (
     PlotAppearance,
     PlotThemeColors,
 )
-from materials_data_studio.ui.action_layout import button_role
+from materials_data_studio.ui.action_layout import button_role, compact_action
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
 from materials_data_studio.ui.panels import compact_forms
@@ -471,6 +471,7 @@ class PreferencesDialog(QDialog):
         )
         self.igor_executable.setClearButtonEnabled(True)
         browse = QPushButton("Browse…")
+        compact_action(browse, "folder")
         browse.clicked.connect(self._browse_igor_executable)
         executable_row.addWidget(self.igor_executable, 1)
         executable_row.addWidget(browse)

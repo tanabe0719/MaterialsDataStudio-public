@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -71,6 +73,8 @@ from materials_data_studio.modules.xrd.sequential_results import (
     csv_summary,
     diffraction_map,
     graph_snapshot,
+    pattern_curves,
+    pattern_snapshot,
     series_rows,
     trends,
 )
@@ -84,6 +88,7 @@ from materials_data_studio.ui.action_layout import ActionBar
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.icons import interface_icon
 from materials_data_studio.ui.localization import tr, translate_tree
+from materials_data_studio.ui.panels import fit_combo_contents
 from materials_data_studio.ui.tasks import Task, run_task
 
 if TYPE_CHECKING:
@@ -106,6 +111,13 @@ class _PatternDelegate(QStyledItemDelegate):
     def initStyleOption(self, option, index) -> None:
         super().initStyleOption(option, index)
         option.decorationPosition = QStyleOptionViewItem.Position.Right
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        view = self.parent()
+        if isinstance(view, QListWidget):
+            size.setWidth(max(1, min(size.width(), view.viewport().width())))
+        return size
 
 
 class SequentialLeBailWindow(QMainWindow):
@@ -142,10 +154,10 @@ class SequentialLeBailWindow(QMainWindow):
         self.continue_button = button("Continue with remaining patterns", self.continue_remaining)
         self.continue_button.setToolTip("Keep results that need review and continue this run without pausing for them.")
         self.stop_button = button("Stop", self.stop, "stop")
-        self.new_button = button("New sequence", self.new_sequence)
+        self.new_button = button("New sequence", self.new_sequence, icon="add")
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.new_button)
-        toolbar.addWidget(button("Export…", self.export))
+        toolbar.addWidget(button("Export…", self.export, icon="export"))
         toolbar.addStretch()
         for control in (self.continue_button, self.pause_button, self.stop_button, self.run_button):
             toolbar.addWidget(control)
@@ -156,6 +168,7 @@ class SequentialLeBailWindow(QMainWindow):
         left = QVBoxLayout(self.sidebar(splitter))
         left.addWidget(self.heading("Patterns"))
         self.sequences_box = QComboBox()
+        fit_combo_contents(self.sequences_box)
         self.sequences_box.currentIndexChanged.connect(self.change_sequence)
         left.addWidget(self.sequences_box)
         self.filter = QLineEdit()
@@ -170,16 +183,20 @@ class SequentialLeBailWindow(QMainWindow):
         self.patterns.itemChanged.connect(self.toggle_pattern)
         self.patterns.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.patterns.customContextMenuRequested.connect(self.pattern_menu)
-        left.addWidget(self.patterns, 1)
+        self.patterns.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.patterns.setResizeMode(QListView.ResizeMode.Adjust)
         selection = QHBoxLayout()
-        self.check_all = button("Check all", lambda: self.set_patterns_enabled(list(self.sequence.patterns), True))
-        self.uncheck_all = button("Uncheck all", lambda: self.set_patterns_enabled(list(self.sequence.patterns), False))
+        self.check_all = button("Check all", lambda: self.set_patterns_enabled(list(self.sequence.patterns), True), icon="check_all")
+        self.uncheck_all = button("Uncheck all", lambda: self.set_patterns_enabled(list(self.sequence.patterns), False), icon="uncheck_all")
         selection.addWidget(self.check_all)
         selection.addWidget(self.uncheck_all)
+        selection.addStretch()
         left.addLayout(selection)
-        self.conditions_button = button("Datasets and conditions…", self.edit_conditions, "primary")
+        left.addWidget(self.patterns, 1)
+        self.conditions_button = button("Datasets…", self.edit_conditions, "primary")
+        self.conditions_button.setToolTip("Datasets and conditions…")
         left.addWidget(self.conditions_button)
-        left.addWidget(button("Import XRD files…", self.import_files))
+        left.addWidget(button("Import XRD files…", self.import_files, icon="import"))
         self.tabs = QTabWidget()
         self.tabs.setMinimumWidth(300)
         splitter.addWidget(self.tabs)
@@ -191,7 +208,7 @@ class SequentialLeBailWindow(QMainWindow):
         self.bar = QProgressBar()
         self.bar.setMaximumWidth(155)
         self.statusBar().addPermanentWidget(self.bar)
-        self.statusBar().addPermanentWidget(button("Send to Graph Editor", self.send_graph))
+        self.statusBar().addPermanentWidget(button("Send to Graph Editor", self.send_graph, icon="graph"))
         self.progress.connect(self.show_progress)
         menu = self.menuBar().addMenu("File")
         menu.addAction("New sequence", self.new_sequence)
@@ -291,12 +308,18 @@ class SequentialLeBailWindow(QMainWindow):
         pane = QWidget()
         pane.setProperty("sidebarPanel", True)
         right = QVBoxLayout(pane)
-        right.addWidget(self.heading("Refinement strategy"))
+        heading = self.heading("Refinement strategy")
+        heading.setWordWrap(True)
+        right.addWidget(heading)
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.mode = choice(MODES)
         self.phase = QComboBox()
+        self.phase.currentTextChanged.connect(self.phase.setToolTip)
         self.radiation = choice(tuple(WAVELENGTH_PRESETS_A), "Custom")
+        for combo in (self.mode, self.phase, self.radiation):
+            fit_combo_contents(combo)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.wavelength = QLineEdit()
         self.wavelength.setPlaceholderText("From each dataset")
         self.radiation.currentIndexChanged.connect(self.show_wavelength_hint)
@@ -311,14 +334,16 @@ class SequentialLeBailWindow(QMainWindow):
         for control in (self.mode, self.phase, self.radiation):
             control.currentIndexChanged.connect(self.strategy_changed)
         right.addLayout(form)
-        right.addWidget(button("Edit Strategy…", self.edit_strategy))
-        right.addWidget(button("Phase Segments…", self.edit_segments))
-        right.addWidget(button("Preflight check", self.preflight))
+        right.addWidget(ActionBar([[button("Edit Strategy…", self.edit_strategy, icon="settings"),
+                                    button("Phase Segments…", self.edit_segments, icon="table"),
+                                    button("Preflight check", self.preflight, icon="status_check")]]))
         right.addStretch(1)
         self.inspector = QScrollArea()
         self.inspector.setWidget(pane)
         self.inspector.setWidgetResizable(True)
         self.inspector.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.inspector.setMinimumWidth(154)
+        self.inspector.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.inspector.setProperty("sidebarPanel", True)
         splitter.addWidget(self.inspector)
 
@@ -949,16 +974,12 @@ class SequentialLeBailWindow(QMainWindow):
         self.pattern_title.setText(header)
         curves, residual = [], []
         if fit is not None:
-            curves = [CurveSpec(fit.x, series, tr(name), PlotStyle(color=color, line_style=line))
-                      for name, series, color, line in (("Observed", fit.observed, "#637794", "-"),
-                                                        ("Calculated", fit.calculated, "#BC4343", "--"),
-                                                        ("Background", fit.background, "#A78334", "-"))]
+            curves, residual = pattern_curves(fit, tr)
             ticks = np.array([group.fitted_two_theta_deg for group in fit.groups if group.enabled and math.isfinite(group.fitted_two_theta_deg)])
             if len(ticks):
                 floor = float(np.nanmin(fit.observed))
                 curves.append(CurveSpec(ticks, np.full_like(ticks, floor), tr("Reflections"),
                                         PlotStyle(color="#357ACC", line_style="none", marker="|", marker_size=6)))
-            residual = [CurveSpec(fit.x, np.where(fit.fit_mask, fit.residual, np.nan), tr("Residual"), PlotStyle(color="#7288AC"))]
         elif dataset:
             curves = [CurveSpec(np.asarray(dataset.raw_data["x"], dtype=float), np.asarray(dataset.raw_data["intensity"], dtype=float), tr("Observed"), PlotStyle(color="#397DAF"))]
         render_plot(self.pattern_plot, PlotSpec("", tr("Intensity"), curves, legend_enabled=len(curves) > 1))
@@ -1120,7 +1141,6 @@ class SequentialLeBailWindow(QMainWindow):
 
     def send_graph(self):
         from materials_data_studio.tools.graph_waves import empty_document, make_wave
-        from materials_data_studio.tools.graph_workflows import from_plot_spec
         from materials_data_studio.tools.pxp_model import (
             PxpAnnotationStyle,
             PxpAxis,
@@ -1156,9 +1176,7 @@ class SequentialLeBailWindow(QMainWindow):
             fit = self.selected_result()
             if fit is None:
                 return
-            curves = [CurveSpec(fit.x, series, name) for name, series in (("Observed", fit.observed), ("Calculated", fit.calculated),
-                                                                         ("Background", fit.background), ("Residual", fit.residual))]
-            document = from_plot_spec(PlotSpec("2θ (deg)", "Intensity", curves))
+            document = pattern_snapshot(fit)
         else:
             document = graph_snapshot(self.sequence, series_rows(self.sequence, self.datasets), self.trend_spec if index == 1 else None)
         if callable(transfer := getattr(self.xrd.window(), "send_plot_document", None)):

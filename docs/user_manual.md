@@ -501,7 +501,7 @@ BackgroundはStep 1で適用したarPLS背景を使用し、Step 2で別の背�
 ### 逐次Le Bail精密化
 
 **XRD → Analysis → Sequential Le Bail…** を開くと、角度分散型の回折パターンを
-CIF相に対して連続して精密化できます。**Datasets and conditions…** で解析対象と順序を選び、
+CIF相に対して連続して精密化できます。**Datasets…** で解析対象と順序を選び、
 圧力や温度などの条件を設定します。条件は貼り付け、CSVの読込、または
 `scan_10p3GPa.xy` のようなファイル名から抽出できます。抽出値は実行前に確認してください。
 
@@ -514,7 +514,9 @@ CIF相に対して連続して精密化できます。**Datasets and conditions�
 
 **Trends** では格子定数などの条件依存性、**Results** では精密化した値と品質、
 **Diffraction Map** では共通の回折軸で揃えたパターンを確認できます。
-解析結果はセッションに保存されます。**Export…** または **Send to Graph Editor** から結果を利用できます。
+Patterns一覧の上のチェック付き／空欄のアイコンで、全パターンのチェックをまとめて変更できます。
+解析結果はセッションに保存されます。エクスポートのアイコンまたは **Send to Graph Editor** のグラフアイコンから結果を利用できます。
+**Pattern** を送ると、観測・計算・背景の色と線種が引き継がれ、残差はフィットの下に表示されます。Graph EditorのWaveにはオフセット前の残差が入ります。
 
 ![合成回折パターンの系列から得た格子定数の変化](screenshots/106_sequential_trends.png)
 

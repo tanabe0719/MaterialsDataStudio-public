@@ -95,6 +95,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
 from materials_data_studio.ui.action_layout import (
     ActionBar,
     button_role,
+    compact_action,
     set_feedback,
     set_result_table_density,
 )
@@ -365,16 +366,21 @@ class XrdPeakFittingWindow(QMainWindow):
         self.run_button = QPushButton("Run Fit")
         button_role(self.run_button, "primary")
         self.undo_fit_button = QPushButton("Undo Last Fit")
+        compact_action(self.undo_fit_button, "undo")
         self.undo_fit_button.setToolTip(
             "Restore parameters, options, plots, and results to the state "
             "immediately before the last completed fit."
         )
         self.undo_fit_button.setEnabled(False)
         self.reset_button = QPushButton("Reset to Initial")
+        compact_action(self.reset_button, "status_stale")
         self.apply_button = QPushButton("Apply Result to Simulation")
         self.save_button = QPushButton("Save Fit Data")
+        compact_action(self.save_button, "save")
         self.figure_button = QPushButton("Export Figure")
+        compact_action(self.figure_button, "export")
         self.close_button = QPushButton("Close")
+        compact_action(self.close_button, "status_cross")
         self.run_button.clicked.connect(self._run_or_stop_fit)
         self.undo_fit_button.clicked.connect(self._undo_last_fit)
         self.reset_button.clicked.connect(self._reset_initial)
