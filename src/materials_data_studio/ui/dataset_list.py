@@ -34,7 +34,9 @@ from materials_data_studio.ui.action_layout import (
     dataset_density,
     dataset_detail_text,
     dataset_subtitle,
+    dataset_toolbar,
     diagnostic_row,
+    icon_action,
     palette_section,
 )
 
@@ -100,12 +102,12 @@ class DatasetList(QWidget):
         filter_row.addWidget(self.search, 1)
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
-        filter_row.addWidget(self.density)
         layout.addLayout(filter_row)
+        layout.addWidget(dataset_toolbar(self.density, self._set_all_visible, self._move))
         layout.addWidget(self.list_widget, 1)
         layout.addWidget(diagnostic_row(self.details, self, [duplicate, rename, remove]))
         layout.addSpacing(6)
-        layout.addWidget(palette_section(self.palette_combo, [apply_palette, custom_palette], str(module_filter)))
+        layout.addWidget(self._palette_section([apply_palette, custom_palette], str(module_filter)))
         self.refresh()
 
     def _filter(self) -> None:
@@ -274,14 +276,66 @@ class DatasetList(QWidget):
             return
         self._custom_stops = (start.name(), end.name())
         self.palette_combo.setCurrentText("Custom")
+        self._refresh_palette_preview()
+
+    def _palette_section(self, buttons, key):
+        from PySide6.QtWidgets import QFrame
+
+        self._palette_reversed = False
+        preview = QWidget()
+        row = QHBoxLayout(preview)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(1)
+        swatches = [QFrame(preview) for _ in range(12)]
+        for swatch in swatches:
+            swatch.setFixedHeight(10)
+            row.addWidget(swatch, 1)
+        preview.setAccessibleName("Series colors")
+
+        def refresh():
+            for swatch, color in zip(swatches, gradient_colors(self._palette_stops(), len(swatches)), strict=True):
+                swatch.setStyleSheet(f"background-color: {color};")
+
+        def reverse():
+            self._palette_reversed = not self._palette_reversed
+            refresh()
+            self._apply_palette()
+
+        self._refresh_palette_preview = refresh
+        self.palette_combo.currentIndexChanged.connect(refresh)
+        refresh()
+        return palette_section(self.palette_combo, [*buttons, icon_action("Reverse color order", "reverse", reverse)], key, preview)
+
+    def _palette_stops(self):
+        stops = self._custom_stops if self.palette_combo.currentText() == "Custom" else PALETTE_STOPS[self.palette_combo.currentText()]
+        return tuple(reversed(stops)) if self._palette_reversed else stops
+
+    def _set_all_visible(self, visible: bool) -> None:
+        changed = False
+        for dataset in self.datasets():
+            if dataset.visible != visible:
+                dataset.visible = visible
+                changed = True
+        if changed:
+            self.state.modified = True
+            self.refresh()
+            self.datasets_changed.emit()
+
+    def _move(self, direction: int) -> None:
+        current = self.current_dataset()
+        if current is None:
+            return
+        ids = [dataset.dataset_id for dataset in self.datasets()]
+        index = ids.index(current.dataset_id)
+        target = index + direction
+        if 0 <= target < len(ids):
+            ids[index], ids[target] = ids[target], ids[index]
+            self._store_order(ids)
+            self.refresh()
 
     def _apply_palette(self) -> None:
         datasets = self.datasets()
-        stops = (
-            self._custom_stops
-            if self.palette_combo.currentText() == "Custom"
-            else PALETTE_STOPS[self.palette_combo.currentText()]
-        )
+        stops = self._palette_stops()
         for dataset, color in zip(datasets, gradient_colors(stops, len(datasets)), strict=True):
             dataset.plot_style.color = color
             dataset.plot_style.marker_edge_color = None
@@ -320,6 +374,9 @@ class DatasetList(QWidget):
             str(self.list_widget.item(row).data(Qt.ItemDataRole.UserRole))
             for row in range(self.list_widget.count())
         ]
+        self._store_order(module_ids)
+
+    def _store_order(self, module_ids: list[str]) -> None:
         shown_ids = set(module_ids)
         reordered = iter(module_ids)
         all_ids = [

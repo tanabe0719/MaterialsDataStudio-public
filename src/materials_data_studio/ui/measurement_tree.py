@@ -31,8 +31,8 @@ from materials_data_studio.ui.action_layout import (
     dataset_density,
     dataset_detail_text,
     dataset_subtitle,
+    dataset_toolbar,
     diagnostic_row,
-    palette_section,
 )
 from materials_data_studio.ui.dataset_list import DatasetList
 
@@ -81,8 +81,8 @@ class MeasurementTree(QWidget):
         filter_row.addWidget(self.search, 1)
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
-        filter_row.addWidget(self.density)
         layout.addLayout(filter_row)
+        layout.addWidget(dataset_toolbar(self.density, self._set_all_visible, self._move))
         layout.addWidget(self.list_widget, 1)
         self.palette_combo = QComboBox()
         self.palette_combo.addItems([*PALETTE_STOPS, "Custom"])
@@ -107,8 +107,17 @@ class MeasurementTree(QWidget):
             selected_buttons.append(button)
         layout.addWidget(diagnostic_row(self.details, self, selected_buttons))
         layout.addSpacing(6)
-        layout.addWidget(palette_section(self.palette_combo, palette_buttons, kind or str(module_filter)))
+        layout.addWidget(self._palette_section(palette_buttons, kind or str(module_filter)))
         self.datasets_changed.connect(self._sync_styles)
+
+    def _palette_section(self, buttons, key):
+        return DatasetList._palette_section(cast(Any, self), buttons, key)
+
+    def _palette_stops(self):
+        return DatasetList._palette_stops(cast(Any, self))
+
+    def _set_all_visible(self, visible: bool) -> None:
+        DatasetList._set_all_visible(cast(Any, self), visible)
 
     def _sync_styles(self) -> None:
         for dataset in self.datasets():

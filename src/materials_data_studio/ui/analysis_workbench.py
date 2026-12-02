@@ -94,6 +94,8 @@ class AnalysisWorkbench(QDialog):
         outer.addWidget(scope, 0, Qt.AlignmentFlag.AlignLeft)
         outer.addWidget(self.datasets)
         self.tabs = QTabWidget()
+        self.setProperty("sidebarPanel", True)
+        self.tabs.setProperty("flatTabs", True)
         outer.addWidget(self.tabs, 1)
         self._results_page()
         self._recipe_page()

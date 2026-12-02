@@ -98,7 +98,7 @@ def compact_forms(root: QWidget) -> None:
 
 def settings_tabs(root: QWidget, key: str = "workspace", sample_scope: str = "Selected dataset") -> QTabWidget:
     """Move existing cards without changing their controls, signals or state."""
-    from materials_data_studio.ui.action_layout import compact_action
+    from materials_data_studio.ui.action_layout import button_role, compact_action
 
     compact_forms(root)
     icons = {
@@ -184,7 +184,9 @@ def settings_tabs(root: QWidget, key: str = "workspace", sample_scope: str = "Se
         for action in card.findChildren(QPushButton):
             icon = icons.get(action.text())
             if icon:
-                compact_action(action, icon)
+                compact_action(action, icon, role="stop" if icon == "status_cross" else "tertiary")
+            elif action.text().startswith("Apply ") and action.text().endswith(" to All"):
+                button_role(action, "link")
         CardCollapse(card)
         searches[category].textChanged.connect(lambda text, target=card: target.setVisible(
             target.property("settingsAvailable") is not False

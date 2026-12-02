@@ -31,7 +31,9 @@ from materials_data_studio.modules.xrd.sequential import (
 from materials_data_studio.modules.xrd.sequential_results import (
     diffraction_map,
     graph_snapshot,
+    parse_hkl_overlays,
     pattern_snapshot,
+    reflection_tracks,
     series_rows,
 )
 
@@ -99,6 +101,15 @@ def test_sequence_matches_optimizer_and_recovers_lattice(tmp_path):
     restored.patterns[-1].branch = "Return"
     with pytest.raises(ValueError, match="one branch"):
         diffraction_map(restored, by_id, "Observed", "", axis="d (Å)", condition_step=1.0)
+    hkls = parse_hkl_overlays("1 0 0; (1, 1, 0); 1 0 0")
+    assert hkls == [(1, 0, 0), (1, 1, 0)]
+    with pytest.raises(ValueError, match="0 0 0"):
+        parse_hkl_overlays("0 0 0")
+    tracks = reflection_tracks(hkls, [(row, float(row.condition or 0)) for row in restored.patterns],
+                               restored.results, "d (Å)")
+    assert [track.label for track in tracks] == ["(1 0 0)", "(1 1 0)"]
+    assert tracks[0].style.color != tracks[1].style.color
+    assert np.isnan(tracks[0].x).sum() == 2  # two branches must remain disconnected
     graph = graph_snapshot(restored, series_rows(restored, by_id))
     assert graph.current.waves is not None and graph.current.tables
     snapshot = pattern_snapshot(produced)
@@ -328,6 +339,12 @@ def test_sequence_pattern_bulk_selection_preserves_conditions(qtbot, monkeypatch
         assert all(dialog.grid.item(i, 0).checkState() == Qt.CheckState.Unchecked for i in range(3))
         dialog.read()
         return QDialog.DialogCode.Accepted
+
+    enter_dialog = ConditionsDialog(sequence, window.datasets, window.phases.values(), window)
+    qtbot.addWidget(enter_dialog)
+    enter_dialog.show()
+    qtbot.keyClick(enter_dialog.variable, Qt.Key.Key_Return)
+    assert enter_dialog.result() == QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(ConditionsDialog, "exec", uncheck)
     window.edit_conditions()

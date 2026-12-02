@@ -207,6 +207,8 @@ the complete path. Scope captions distinguish plot-wide, branch-specific and sha
 sample settings. Scroll within the selected category. Use a section's arrow to fold
 its body; hidden optional controls remain hidden when you expand it again.
 
+Below the Datasets filter, use the check and uncheck icons to change all checkboxes, and the up and down icons to reorder the selected item. The display icon opens the Compact and Detailed choices. Series colors shows a palette preview and an icon to reverse its order.
+
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
 The short diagnostic has a **Details…** button for the complete message. Import remains
@@ -475,7 +477,7 @@ with the remaining patterns. Only accepted results seed subsequent fits.
 
 **Trends** plots cell and fit metrics against the condition. **Results** lists
 values and fit quality. **Diffraction Map** aligns patterns on a common
-diffraction axis. The checked and unchecked list icons above **Patterns**
+diffraction axis. Enter semicolon-separated HKLs such as `1 0 0; 1 1 0` to overlay named reflection tracks. **Send to Graph Editor** transfers the map and tracks together. The checked and unchecked list icons above **Patterns**
 select or clear all patterns. The sequence is saved with the session.
 Use the export icon or the **Send to Graph Editor** graph icon to use the
 results elsewhere. Sending **Pattern** preserves the colors and line styles.
@@ -832,6 +834,8 @@ window. Parentheses, decimal stoichiometry, and middle-dot adducts such as
 `CuSO4·5H2O` are supported.
 
 ### 8.2 Shannon Radii
+
+The periodic table can display element blocks, atomic radius, covalent radius, or Pauling electronegativity. The scale shows the range and units, and gray indicates a missing value. Selected element shows the three tabulated properties. Covalent radii use [Cordero et al. (2008)](https://doi.org/10.1039/B801115J) values from pymatgen.
 
 ![Shannon Radii with Fe selected in the periodic table](screenshots/25_shannon_radii.png)
 

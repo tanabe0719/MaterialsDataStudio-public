@@ -73,8 +73,10 @@ from materials_data_studio.modules.xrd.sequential_results import (
     csv_summary,
     diffraction_map,
     graph_snapshot,
+    parse_hkl_overlays,
     pattern_curves,
     pattern_snapshot,
+    reflection_tracks,
     series_rows,
     trends,
 )
@@ -84,7 +86,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     create_plot_widget,
     render_plot,
 )
-from materials_data_studio.ui.action_layout import ActionBar
+from materials_data_studio.ui.action_layout import ActionBar, action_row
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.icons import interface_icon
 from materials_data_studio.ui.localization import tr, translate_tree
@@ -190,13 +192,13 @@ class SequentialLeBailWindow(QMainWindow):
         self.uncheck_all = button("Uncheck all", lambda: self.set_patterns_enabled(list(self.sequence.patterns), False), icon="uncheck_all")
         selection.addWidget(self.check_all)
         selection.addWidget(self.uncheck_all)
+        selection.addWidget(button("Import XRD files…", self.import_files, icon="import"))
         selection.addStretch()
         left.addLayout(selection)
         left.addWidget(self.patterns, 1)
         self.conditions_button = button("Datasets…", self.edit_conditions, "primary")
         self.conditions_button.setToolTip("Datasets and conditions…")
         left.addWidget(self.conditions_button)
-        left.addWidget(button("Import XRD files…", self.import_files, icon="import"))
         self.tabs = QTabWidget()
         self.tabs.setMinimumWidth(300)
         splitter.addWidget(self.tabs)
@@ -285,7 +287,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_step.setPlaceholderText("Measured conditions")
         self.map_step.setToolTip("Optional condition step for display interpolation. Choose one branch.")
         self.map_hkl = QLineEdit()
-        self.map_hkl.setPlaceholderText("HKL overlay (h k l)")
+        self.map_hkl.setPlaceholderText("HKL overlays (h k l; h k l)")
+        self.map_hkl.setToolTip("Separate HKL triples with semicolons.")
         self.map_hkl.editingFinished.connect(self.update_view)
         self.map_step.editingFinished.connect(self.update_view)
         self.map_axis.currentIndexChanged.connect(self.update_view)
@@ -300,6 +303,8 @@ class SequentialLeBailWindow(QMainWindow):
         layout.addWidget(ActionBar([[self.map_axis, self.map_step, self.map_hkl]]))
         layout.addWidget(self.map_message)
         self.map_plot = create_plot_widget(cursor=False)
+        self.map_legend = self.map_plot.addLegend()
+        self.map_tracks: list[CurveSpec] = []
         cast(Any, self.map_plot.scene()).sigMouseClicked.connect(self.on_map_click)
         layout.addWidget(self.map_plot, 1)
         self.tabs.addTab(map_page, "Diffraction Map")
@@ -334,9 +339,11 @@ class SequentialLeBailWindow(QMainWindow):
         for control in (self.mode, self.phase, self.radiation):
             control.currentIndexChanged.connect(self.strategy_changed)
         right.addLayout(form)
-        right.addWidget(ActionBar([[button("Edit Strategy…", self.edit_strategy, icon="settings"),
-                                    button("Phase Segments…", self.edit_segments, icon="table"),
-                                    button("Preflight check", self.preflight, icon="status_check")]]))
+        right.addWidget(action_row([
+            button("Edit Strategy…", self.edit_strategy, icon="settings"),
+            button("Phase Segments…", self.edit_segments, icon="table"),
+            button("Preflight check", self.preflight, icon="status_check"),
+        ]))
         right.addStretch(1)
         self.inspector = QScrollArea()
         self.inspector.setWidget(pane)
@@ -1050,6 +1057,8 @@ class SequentialLeBailWindow(QMainWindow):
 
     def draw_map(self):
         self.map_plot.clear()
+        self.map_tracks = []
+        self.map_legend.hide()
         if self.colorbar is not None:
             cast(Any, self.map_plot.getPlotItem()).layout.removeItem(self.colorbar)
             self.colorbar.close()
@@ -1095,37 +1104,23 @@ class SequentialLeBailWindow(QMainWindow):
                     yield row, coordinate
 
     def draw_reflection_track(self, axis):
-        pieces = self.map_hkl.text().split()
-        if not pieces:
-            return
         try:
-            if len(pieces) != 3:
-                raise ValueError
-            hkl = tuple(map(int, pieces))
-        except ValueError:
-            self.map_message.setText(tr("Enter three integer Miller indices."))
+            requested = parse_hkl_overlays(self.map_hkl.text())
+        except ValueError as exc:
+            self.map_message.setText(tr(str(exc)))
             return
-        tracks: dict[tuple[str, str, str], list[tuple[float, float]]] = {}
-        for row, condition in self.map_rows():
-            record = self.sequence.results.get(row.dataset_id)
-            if not record or record["status"] not in ("Accepted", "Review required"):
-                continue
-            track = tracks.setdefault((row.branch, row.segment, record["phase_id"]), [])
-            groups = record["fit"]["groups"]
-            group = next((group for group in groups if group["enabled"] and any(
-                tuple(member["hkl"]) == hkl or any(tuple(value) == hkl for value in member["member_hkls"])
-                for member in group["reflections"])), None)
-            if group is None:
-                track.append((condition, math.nan))
-                continue
-            d = group["fitted_d_a"]
-            coordinate = group["fitted_two_theta_deg"] if axis == MAP_AXES[0] else (
-                d if axis == MAP_AXES[1] else 2 * math.pi / d if d > 0 else math.nan)
-            track.append((condition, coordinate))
-        for track in tracks.values():
-            y, x = zip(*track, strict=True)
-            self.map_plot.plot(np.asarray(x), np.asarray(y), pen=pg.mkPen("#f49a59", width=1.2),
-                               symbol="o", symbolSize=4, connect="finite")
+        if not requested:
+            return
+        self.map_tracks = reflection_tracks(requested, self.map_rows(), self.sequence.results, axis)
+        self.map_legend.setVisible(bool(self.map_tracks))
+        for curve in self.map_tracks:
+            pen_style = {"--": Qt.PenStyle.DashLine, ":": Qt.PenStyle.DotLine,
+                         "-.": Qt.PenStyle.DashDotLine}.get(curve.style.line_style, Qt.PenStyle.SolidLine)
+            self.map_plot.plot(curve.x, curve.y, name=curve.label,
+                               pen=pg.mkPen(curve.style.color, width=1.5, style=pen_style),
+                               symbol="o", symbolSize=4, symbolBrush=curve.style.color, connect="finite")
+        if len(self.map_tracks) < len(requested):
+            self.map_message.setText(self.map_message.text() + " · " + tr("Some HKL tracks have no fitted reflections."))
 
     def on_map_click(self, event):
         if self.map_data is None or event.button() != Qt.MouseButton.LeftButton:
@@ -1154,18 +1149,25 @@ class SequentialLeBailWindow(QMainWindow):
             if self.map_data is None:
                 return
             x, y, z = self.map_data
-            document = empty_document()
+            from materials_data_studio.tools.graph_workflows import from_plot_spec
+
+            axis = str(self.map_axis.currentData())
+            label = "Order" if self.map_order.isChecked() else f"{self.sequence.variable} ({self.sequence.unit})"
+            document = from_plot_spec(PlotSpec(axis, label, self.map_tracks)) if self.map_tracks else empty_document()
+            overlay = document.current.graphs[0] if document.current.graphs else None
             x_edges = make_wave("DiffractionCoordinateEdges", self.edges(x))
             y_edges = make_wave("ConditionEdges", self.edges(y))
             intensity = make_wave("Diffraction", z.T.copy())
             document.current.waves = (
-                x_edges, y_edges, intensity, make_wave("DiffractionCoordinate", x.copy()), make_wave("Condition", y.copy())
+                *(document.current.waves or ()), x_edges, y_edges, intensity,
+                make_wave("DiffractionCoordinate", x.copy()), make_wave("Condition", y.copy())
             )
-            label = tr("Order") if self.map_order.isChecked() else f"{self.sequence.variable} ({self.sequence.unit})"
             residual = self.map_field.currentData() == "Residual"
             levels = self.colorbar.levels() if self.colorbar is not None else None
             document.current.graphs = (
-                PxpGraph("Diffraction map", axes=(PxpAxis("bottom", str(self.map_axis.currentData())), PxpAxis("left", label)),
+                PxpGraph("Diffraction map", traces=overlay.traces if overlay else (),
+                         axes=(PxpAxis("bottom", axis), PxpAxis("left", label)),
+                         legend_raw=overlay.legend_raw if overlay else "",
                          style=PxpGraphStyle(margins=(("right", 72.),)),
                          images=(PxpImage(intensity.igor_path, x_wave=x_edges.igor_path, y_wave=y_edges.igor_path,
                                           color_table="ColdWarm" if residual else "Viridis", color_range=levels,

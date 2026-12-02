@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QStyledItemDelegate,
     QTableWidget,
@@ -49,13 +50,14 @@ from materials_data_studio.modules.xrd.sequential import (
     condition_from_filename,
 )
 from materials_data_studio.ui.action_layout import (
-    ActionBar,
+    action_row,
     button_role,
     compact_action,
     set_result_table_density,
 )
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import tr, translate_tree
+from materials_data_studio.ui.panels import fit_combo_contents
 
 
 def button(text, callback, role="secondary", *, icon=None):
@@ -233,18 +235,26 @@ class ConditionsDialog(QDialog):
         self.grid.setColumnWidth(0, 55)
         self.grid.setColumnWidth(1, 230)
         self.grid.setColumnWidth(2, 100)
-        layout.addWidget(ActionBar([[button("Check all", lambda: self.set_checked(True), icon="check_all"),
-                                     button("Uncheck all", lambda: self.set_checked(False), icon="uncheck_all")],
-                                    [button("Extract conditions…", self.extract), button("Import CSV…", self.import_csv, icon="import"),
-                                     button("Paste conditions", self.paste_conditions)],
-                                    [button("Move up", lambda: self.move_row(-1), icon="up"), button("Move down", lambda: self.move_row(1), icon="down"),
-                                     button("Reorder…", self.order)]]))
+        layout.addWidget(action_row([
+            button("Check all", lambda: self.set_checked(True), icon="check_all"),
+            button("Uncheck all", lambda: self.set_checked(False), icon="uncheck_all"),
+            button("Move up", lambda: self.move_row(-1), icon="up"),
+            button("Move down", lambda: self.move_row(1), icon="down"),
+            button("Import CSV…", self.import_csv, icon="import"),
+            button("Extract conditions…", self.extract), button("Paste conditions", self.paste_conditions),
+            button("Reorder…", self.order),
+        ]))
         layout.addWidget(self.grid, 1)
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         footer = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
-        footer.clicked.connect(lambda action: self.save() if footer.buttonRole(action) == QDialogButtonBox.ButtonRole.ApplyRole else self.reject())
+        apply = footer.button(QDialogButtonBox.StandardButton.Apply)
+        cancel = footer.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel.setAutoDefault(False)
+        apply.setDefault(True)
+        apply.clicked.connect(self.save)
+        footer.rejected.connect(self.reject)
         layout.addWidget(footer)
         self.refresh_table()
         translate_tree(self)
@@ -404,6 +414,7 @@ class StrategyDialog(QDialog):
         self.strategy = Strategy.restore(asdict(strategy))
         root = QVBoxLayout(self)
         tabs = QTabWidget()
+        tabs.setProperty("flatTabs", True)
         root.addWidget(tabs)
         parameter_page = QWidget()
         layout = QVBoxLayout(parameter_page)
@@ -414,6 +425,10 @@ class StrategyDialog(QDialog):
         layout.addLayout(form)
         self.parameters = table(("Parameter", "Reference value", "Initialization", "Lower bound", "Upper bound"))
         self.parameters.setColumnWidth(2, 170)
+        header = self.parameters.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.parameters)
         tabs.addTab(parameter_page, "Parameters")
         stage_page = QWidget()
@@ -424,10 +439,13 @@ class StrategyDialog(QDialog):
         self.matrix = table(("Parameter",))
         self.matrix.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.matrix.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        stages.addWidget(ActionBar([[button("Add stage", lambda: self.update_stages("add"), icon="add"),
-                                     button("Duplicate", lambda: self.update_stages("duplicate"), icon="duplicate"),
-                                     button("Remove", lambda: self.update_stages("remove"), icon="remove")],
-                                    [button("Move up", lambda: self.update_stages("up"), icon="up"), button("Move down", lambda: self.update_stages("down"), icon="down")]]))
+        stages.addWidget(action_row([
+            button("Add stage", lambda: self.update_stages("add"), icon="add"),
+            button("Duplicate", lambda: self.update_stages("duplicate"), icon="duplicate"),
+            button("Move up", lambda: self.update_stages("up"), icon="up"),
+            button("Move down", lambda: self.update_stages("down"), icon="down"),
+            button("Remove", lambda: self.update_stages("remove"), icon="remove"),
+        ]))
         stages.addWidget(self.stage_settings, 2)
         stages.addWidget(QLabel("Refinement matrix"))
         stages.addWidget(self.matrix, 3)
@@ -474,8 +492,14 @@ class StrategyDialog(QDialog):
         footer = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         footer.accepted.connect(self.save)
         footer.rejected.connect(self.reject)
-        footer.addButton(button("Copy strategy", self.copy, icon="duplicate"), QDialogButtonBox.ButtonRole.ActionRole)
-        root.addWidget(footer)
+        from PySide6.QtWidgets import QHBoxLayout
+
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(button("Copy strategy", self.copy, icon="duplicate"))
+        footer.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        actions.addWidget(footer)
+        root.addLayout(actions)
         self.refresh_table()
         translate_tree(self)
 
@@ -499,8 +523,11 @@ class StrategyDialog(QDialog):
             cell(self.parameters, i, 0, name, editable=False)
             value = self.strategy.values.get(name)
             cell(self.parameters, i, 1, value, numeric=True)
-            self.parameters.setCellWidget(i, 2, choice(POLICIES, self.strategy.policies.get(
-                name, POLICIES[1] if name in PARAMETERS[:-3] else POLICIES[0])))
+            initialization = choice(POLICIES, self.strategy.policies.get(
+                name, POLICIES[1] if name in PARAMETERS[:-3] else POLICIES[0]))
+            fit_combo_contents(initialization, 4)
+            self.parameters.setCellWidget(i, 2, initialization)
+            self.parameters.setRowHeight(i, max(self.parameters.rowHeight(i), initialization.sizeHint().height() + 2))
             lower, upper = self.strategy.bounds.get(name, (None, None))
             cell(self.parameters, i, 3, lower, numeric=True)
             cell(self.parameters, i, 4, upper, numeric=True)

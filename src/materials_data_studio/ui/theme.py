@@ -371,8 +371,17 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         border-color: {tokens.primary};
     }}
     QPushButton[buttonRole="stop"]:enabled {{
-        color: {tokens.warning}; border-color: {tokens.warning};
+        color: {tokens.danger}; border-color: {tokens.danger};
     }}
+    QPushButton[buttonRole="link"] {{
+        background: transparent; border-color: transparent; color: {tokens.primary};
+        padding-left: 0; text-align: left;
+    }}
+    QPushButton[buttonRole="link"]:hover {{ background: {tokens.hover}; }}
+    QPushButton[buttonRole="link"]:focus {{ border-color: {tokens.primary}; }}
+    QPushButton[buttonRole="link"]:disabled {{ color: {tokens.text_muted}; }}
+    QPushButton[sidebarIcon="true"][buttonRole="stop"] {{ padding: 2px; min-width: 18px; }}
+    QTabWidget[flatTabs="true"]::pane {{ background: {tokens.background}; border: none; }}
     QLabel[feedbackLevel="success"] {{ color: {tokens.success}; }}
     QLabel[feedbackLevel="warning"] {{ color: {tokens.warning}; }}
     QLabel[feedbackLevel="error"] {{ color: {tokens.danger}; }}

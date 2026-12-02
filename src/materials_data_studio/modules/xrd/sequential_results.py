@@ -25,6 +25,58 @@ TREND_METRICS = (*CELL, "Volume", "Orthorhombic strain", "a/b", "a/a₀", "b/b�
                  "fwhm", "eta", "zero_shift", "Rwp", "Rp", "Cycles", "Seconds")
 
 
+def parse_hkl_overlays(text: str) -> list[tuple[int, int, int]]:
+    tracks = []
+    for group in re.split(r"[;；\n]+", text.strip()):
+        if not group.strip():
+            continue
+        values = re.fullmatch(r"\s*\(?\s*([+-]?\d+)[\s,]+([+-]?\d+)[\s,]+([+-]?\d+)\s*\)?\s*", group)
+        if not values:
+            raise ValueError("Enter HKL triples separated by semicolons, e.g. 1 0 0; 1 1 0.")
+        hkl = (int(values[1]), int(values[2]), int(values[3]))
+        if hkl == (0, 0, 0):
+            raise ValueError("The reflection 0 0 0 cannot be overlaid.")
+        if hkl not in tracks:
+            tracks.append(hkl)
+    return tracks
+
+
+def reflection_tracks(requested, rows, results, axis) -> list[CurveSpec]:
+    tracks = {hkl: defaultdict(list) for hkl in requested}
+    for row, condition in rows:
+        record = results.get(row.dataset_id)
+        if not record or record.get("status") not in ("Accepted", "Review required"):
+            continue
+        key = (row.branch, row.segment, record["phase_id"])
+        coordinates = {}
+        for group in record["fit"]["groups"]:
+            if not group["enabled"]:
+                continue
+            d = group["fitted_d_a"]
+            coordinate = group["fitted_two_theta_deg"] if axis == MAP_AXES[0] else (
+                d if axis == MAP_AXES[1] else 2 * math.pi / d if d > 0 else math.nan)
+            for member in group["reflections"]:
+                for hkl in (member["hkl"], *member["member_hkls"]):
+                    coordinates.setdefault(tuple(hkl), coordinate)
+        for hkl, branches in tracks.items():
+            branches[key].append((coordinates.get(hkl, math.nan), condition))
+
+    curves = []
+    for index, (hkl, branches) in enumerate(tracks.items()):
+        points = []
+        for branch in branches.values():
+            points.extend([*branch, (math.nan, math.nan)])
+        if not points:
+            continue
+        xy = np.asarray(points, dtype=float)
+        x, y = xy[:, 0], xy[:, 1]
+        if np.isfinite(x).any():
+            curves.append(CurveSpec(x, y, "(" + " ".join(map(str, hkl)) + ")",
+                PlotStyle(color=PALETTE[index % len(PALETTE)], marker="o", marker_size=4,
+                          line_style=("-", "--", ":", "-.")[(index // len(PALETTE)) % 4])))
+    return curves
+
+
 def series_rows(sequence: Sequence, datasets: dict[str, Dataset]) -> list[dict[str, Any]]:
     reference = sequence.results.get(sequence.reference_id)
     reference = reference if reference and reference["status"] == "Accepted" else None
