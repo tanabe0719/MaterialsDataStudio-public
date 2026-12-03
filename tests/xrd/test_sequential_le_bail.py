@@ -196,6 +196,14 @@ def test_sequence_window_runs_and_keeps_session_results(qtbot, monkeypatch):
         window.tabs.setCurrentIndex(index)
         qtbot.wait(10)
     assert window.map_data is not None
+    assert not window.review_drawer.toggle.isChecked()
+    revisions = {key: record["revision"] for key, record in window.sequence.results.items()}
+    window.review_drawer.toggle.setChecked(True)
+    window.review_results.setCurrentCell(1, 0)
+    assert window.selected() == datasets[1].dataset_id
+    window.select_key(datasets[2].dataset_id)
+    assert window.review_results.currentRow() == 2
+    assert {key: record["revision"] for key, record in window.sequence.results.items()} == revisions
     window.tabs.setCurrentIndex(1)
     assert window.trend_spec.curves
     assert all(curve.style.marker_size == 5 for curve in window.trend_spec.curves)

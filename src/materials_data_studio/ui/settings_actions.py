@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -27,12 +28,14 @@ class ExecutionFooter(QWidget):
         self.entries: list[tuple[QGroupBox, QPushButton]] = []
         self.current = 0
         self.pending = False
+        self.has_result_drawer = False
         for card in cards:
             for button in card.findChildren(QPushButton):
                 source = str(button.property("mdsCaptionSource") or button.text() or button.accessibleName())
                 if source.startswith(("Run ", "Integrate ")):
                     self.entries.append((card, button))
                     button_role(button, "primary")
+                    button.hide()
                 elif source.startswith(("Reset ", "Clear fit")):
                     button.setProperty("supportAction", True)
                     if not button.property("sidebarIcon"):
@@ -74,6 +77,11 @@ class ExecutionFooter(QWidget):
         self.setVisible(bool(self.entries))
         self.refresh()
 
+    def use_results_drawer(self) -> None:
+        self.has_result_drawer = True
+        self.result.hide()
+        self.details.hide()
+
     def eventFilter(self, watched: QObject, event) -> bool:
         if event.type() in {QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress}:
             for index, (card, _button) in enumerate(self.entries):
@@ -101,6 +109,8 @@ class ExecutionFooter(QWidget):
         self.context.setText(tr("Active analysis") + ": " + card.title())
         self.execute.setText(button.text())
         self.execute.setEnabled(card.isEnabled() and button.isEnabled())
+        if self.has_result_drawer:
+            return
         labels = [label for label in card.findChildren(QLabel) if label.wordWrap() and not label.property("scopeBadge")]
         self.result_text = "\n".join(label.text() for label in labels if label.text())
         text_results = [view.toPlainText() for view in card.findChildren(QPlainTextEdit) if view.isReadOnly()]
@@ -124,6 +134,19 @@ class ExecutionFooter(QWidget):
         self.refresh()
 
     def select(self, index: int):
+        self.show_analysis(index)
+
+    def show_analysis(self, index: int):
         if 0 <= index < len(self.entries):
             self.current = index
             self.refresh()
+            card, _ = self.entries[index]
+            controller = card.property("sectionController")
+            if controller is not None:
+                controller.toggle.setChecked(True)
+            parent = card.parentWidget()
+            while parent is not None:
+                if isinstance(parent, QScrollArea):
+                    parent.ensureWidgetVisible(card, 0, 6)
+                    break
+                parent = parent.parentWidget()

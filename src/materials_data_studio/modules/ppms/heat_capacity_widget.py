@@ -245,7 +245,7 @@ class HeatCapacityWidget(QWidget):
         import_button = QPushButton("Import Heat Capacity DAT")
         import_button.setProperty("primary", True)
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        left_layout.insertWidget(0, import_button)
 
         center = QSplitter(Qt.Orientation.Vertical)
         center.addWidget(self.plot_tabs)
@@ -255,6 +255,7 @@ class HeatCapacityWidget(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         sample_card = QGroupBox("Sample Information")
+        sample_card.setProperty("sampleScope", True)
         sample_form = QFormLayout(sample_card)
         sample_form.addRow("Sample mass (mg)", self.mass)
         sample_form.addRow("Mass source", self.mass_source)
@@ -272,9 +273,11 @@ class HeatCapacityWidget(QWidget):
         # Branch bounds are edited in the raw-data branch dialog.
         style_card = QGroupBox("Plot Style")
         style_form = QFormLayout(style_card)
-        style_form.addRow("Heat-capacity unit", self.unit)
-        style_form.addRow(self.log_y)
-        style_form.addRow(self.legend)
+        display_card = QGroupBox("Display")
+        display_form = QFormLayout(display_card)
+        display_form.addRow("Heat-capacity unit", self.unit)
+        display_form.addRow(self.log_y)
+        display_form.addRow(self.legend)
         style_form.addRow("Color", self.style_color)
         style_form.addRow("Line style", self.line_style)
         style_form.addRow("Marker", self.marker)
@@ -288,7 +291,6 @@ class HeatCapacityWidget(QWidget):
         low_form.addRow(self.fix_low_gamma)
         low_form.addRow(self.run_low)
         low_form.addRow(self.show_low_residual)
-        low_form.addRow(self.low_result)
         de_card = QGroupBox("Debye–Einstein Fit")
         de_form = QFormLayout(de_card)
         for label, widget in (
@@ -319,13 +321,11 @@ class HeatCapacityWidget(QWidget):
         de_form.addRow("Excluded T ranges", self.excluded_ranges)
         de_form.addRow(self.run_de)
         de_form.addRow(self.show_de_residual)
-        de_form.addRow(self.de_result)
         entropy_card = QGroupBox("Residual Entropy")
         entropy_form = QFormLayout(entropy_card)
         entropy_form.addRow("Minimum T (K)", self.entropy_min)
         entropy_form.addRow("Maximum T (K)", self.entropy_max)
         entropy_form.addRow(self.run_entropy)
-        entropy_form.addRow(self.entropy_result)
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
         figure_form.addRow("Width (cm)", self.figure_width)
@@ -335,6 +335,7 @@ class HeatCapacityWidget(QWidget):
         for card in (
             sample_card,
             selection_card,
+            display_card,
             style_card,
             low_card,
             de_card,
@@ -345,7 +346,10 @@ class HeatCapacityWidget(QWidget):
         right_layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        install_settings_panel(scroll, right, "heat_capacity", "File-shared sample")
+        install_settings_panel(scroll, right, "heat_capacity", "File-shared sample", sections={
+            display_card: "Plot", style_card: "Style", low_card: "Analysis",
+            de_card: "Analysis", entropy_card: "Analysis", figure_card: "Export",
+        })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
         splitter.addWidget(with_residual_controls(center, self.residual_widget, "heat_capacity"))
@@ -353,7 +357,10 @@ class HeatCapacityWidget(QWidget):
         splitter.setSizes([280, 850, 360])
         self.splitter = splitter
         layout = QVBoxLayout(self)
-        install_workspace(layout, splitter, "heat_capacity")
+        install_workspace(layout, splitter, "heat_capacity", results=[
+            ("Low-T fit", self.low_result), ("Debye–Einstein", self.de_result),
+            ("Residual Entropy", self.entropy_result),
+        ])
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -1151,7 +1158,7 @@ class HeatCapacityWidget(QWidget):
             "figure_height": self.figure_height.value(),
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.session_sizes(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -1178,9 +1185,7 @@ class HeatCapacityWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
-        sizes = state.get("splitter_sizes")
-        if isinstance(sizes, list):
-            self.splitter.setSizes([int(value) for value in sizes])
+        self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
 
     def apply_theme(self, theme: str) -> None:

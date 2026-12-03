@@ -2,9 +2,9 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** Current development branch (based on v0.16.1)
+**Applies to:** Current development branch (based on v0.18.1)
 
-**Updated:** 2026-11-29
+**Updated:** 2026-12-03
 
 Prepare data, create graphs, analyze, finish and export: this guide follows the working process. Screenshots use synthetic demonstration data.
 
@@ -30,7 +30,17 @@ arrows or field step buttons to edit values. Plot zoom gestures remain available
 
 ## 1. Getting started and the workspace
 
-Use the left-hand search to find waves, graphs and folders. Matches appear along with their parent folders. Clear the search to restore the previous expansion state. In **Search properties**, enter a setting name in English or Japanese and select a result to open its location in the Inspector.
+The figure sits on a paper inside the work surface. Use **Fit page** to fit its
+display to the available area. The page zoom changes the on-screen view, while
+**Geometry → Size** controls the figure dimensions.
+
+Use the left-hand search to find waves, graphs and folders. Matches appear with
+their parent folders. Clear the search to restore the previous expansion state.
+Expand a graph in the Experiment tree or click an axis or trace on the paper
+to inspect it. The breadcrumb at the top of **Properties** shows the current
+graph and target. Sections can be folded independently. **Search current
+properties…** searches that category in English or Japanese. Select a result
+to expand its section and focus its input.
 
 ![Finding major tick length in Properties search](screenshots/102_graph_property_search.png)
 

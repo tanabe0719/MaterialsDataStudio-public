@@ -13,7 +13,9 @@ from uuid import uuid4
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFormLayout,
@@ -130,7 +132,7 @@ class SequentialLeBailWindow(QMainWindow):
         self.xrd, self.state = xrd, xrd.state
         self.setWindowTitle("Sequential Le Bail")
         self.resize(1390, 850)
-        self.setMinimumSize(800, 550)
+        self.setMinimumSize(800, 480)
         self.setAcceptDrops(True)
         self.sequences = [Sequence.restore(value) for value in saved.get("sequences", [])] or [Sequence()]
         self.sequence = next((s for s in self.sequences if s.sequence_id == saved.get("active")), self.sequences[0])
@@ -157,16 +159,29 @@ class SequentialLeBailWindow(QMainWindow):
         self.continue_button.setToolTip("Keep results that need review and continue this run without pausing for them.")
         self.stop_button = button("Stop", self.stop, "stop")
         self.new_button = button("New sequence", self.new_sequence, icon="add")
+        self.sequence_caption = self.heading("")
+        self.sequence_caption.setTextFormat(Qt.TextFormat.PlainText)
+        self.sequence_caption.setProperty("mdsLiteralData", True)
+        self.sequence_caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.sequence_caption.setMinimumWidth(90)
+        self.sequence_caption.setMaximumWidth(260)
+        self.bar = QProgressBar()
+        self.bar.setMaximumWidth(155)
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.new_button)
         toolbar.addWidget(button("Export…", self.export, icon="export"))
+        toolbar.addWidget(self.sequence_caption, 1)
         toolbar.addStretch()
+        toolbar.addWidget(self.bar)
         for control in (self.continue_button, self.pause_button, self.stop_button, self.run_button):
             toolbar.addWidget(control)
         layout.addLayout(toolbar)
-        splitter = QSplitter()
-        splitter.setChildrenCollapsible(False)
-        layout.addWidget(splitter, 1)
+        from materials_data_studio.ui.workspace_layout import (
+            WorkspaceSplitter,
+            install_workspace,
+            populate_view_menu,
+        )
+        splitter = WorkspaceSplitter()
         left = QVBoxLayout(self.sidebar(splitter))
         left.addWidget(self.heading("Patterns"))
         self.sequences_box = QComboBox()
@@ -196,7 +211,7 @@ class SequentialLeBailWindow(QMainWindow):
         selection.addStretch()
         left.addLayout(selection)
         left.addWidget(self.patterns, 1)
-        self.conditions_button = button("Datasets…", self.edit_conditions, "primary")
+        self.conditions_button = button("Datasets…", self.edit_conditions)
         self.conditions_button.setToolTip("Datasets and conditions…")
         left.addWidget(self.conditions_button)
         self.tabs = QTabWidget()
@@ -205,11 +220,11 @@ class SequentialLeBailWindow(QMainWindow):
         self.build_views()
         self.tabs.currentChanged.connect(self.update_view)
         self.build_inspector(splitter)
-        splitter.setSizes([235, 860, 250])
-        splitter.setStretchFactor(1, 1)
-        self.bar = QProgressBar()
-        self.bar.setMaximumWidth(155)
-        self.statusBar().addPermanentWidget(self.bar)
+        install_workspace(layout, splitter, "sequential_le_bail", canvas_controls=False)
+        from materials_data_studio.ui.analysis_canvas import action_button
+        for index, action in enumerate(splitter.panel_actions):
+            action.setIcon(interface_icon("dock" if index == 0 else "settings"))
+            toolbar.addWidget(action_button(action, icon_only=True))
         self.statusBar().addPermanentWidget(button("Send to Graph Editor", self.send_graph, icon="graph"))
         self.progress.connect(self.show_progress)
         menu = self.menuBar().addMenu("File")
@@ -222,6 +237,7 @@ class SequentialLeBailWindow(QMainWindow):
         menu = self.menuBar().addMenu("Refinement")
         menu.addAction("Edit Strategy…", self.edit_strategy)
         menu.addAction("Preflight check", self.preflight)
+        populate_view_menu(self.menuBar().addMenu("View"), splitter)
         self.apply_theme(str(xrd.plot_widget.property("materialsTheme") or "light"))
         self.refresh()
 
@@ -239,27 +255,44 @@ class SequentialLeBailWindow(QMainWindow):
         return pane
 
     def build_views(self):
+        from materials_data_studio.ui.analysis_canvas import ResultsDrawer
+
         pattern_page = QWidget()
         layout = QVBoxLayout(pattern_page)
         self.pattern_title = self.heading("Pattern")
         layout.addWidget(self.pattern_title)
         self.pattern_plot = create_plot_widget(cursor=False)
         self.residual_plot = create_plot_widget(cursor=False)
-        self.residual_plot.setMinimumHeight(128)
+        self.residual_plot.setMinimumHeight(90)
         self.residual_plot.setMaximumHeight(190)
         cast(Any, self.residual_plot.getPlotItem()).setXLink(self.pattern_plot.getPlotItem())
-        layout.addWidget(self.pattern_plot, 4)
-        layout.addWidget(self.residual_plot, 1)
+        pattern_panels = QSplitter(Qt.Orientation.Vertical)
+        pattern_panels.setChildrenCollapsible(False)
+        charts = QWidget()
+        charts.setProperty("panelSurface", True)
+        charts_layout = QVBoxLayout(charts)
+        charts_layout.setContentsMargins(4, 4, 4, 4)
+        charts_layout.addWidget(self.pattern_plot, 4)
+        charts_layout.addWidget(self.residual_plot, 1)
+        pattern_panels.addWidget(charts)
         details = QTabWidget()
+        self.review_results = table(("Order", "Condition", "Status", "Rwp (%)"))
+        self.review_results.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.review_results.currentCellChanged.connect(self._review_result_row)
         self.parameters = table(("Parameter", "Value", "Std. error"))
         self.parameters.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.reflections = table(("Reflection", "2θ (deg)", "Area"))
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        details.addTab(self.review_results, "Sequence")
         details.addTab(self.parameters, "Parameters")
         details.addTab(self.reflections, "Reflections")
         details.addTab(self.log, "Fit log")
-        layout.addWidget(details, 2)
+        self.review_drawer = ResultsDrawer(details, pattern_panels)
+        self.review_drawer.toggle.toggled.connect(self._open_review)
+        pattern_panels.addWidget(self.review_drawer)
+        pattern_panels.setStretchFactor(0, 1)
+        layout.addWidget(pattern_panels, 1)
         self.tabs.addTab(pattern_page, "Pattern")
 
         trend_page = QWidget()
@@ -276,8 +309,12 @@ class SequentialLeBailWindow(QMainWindow):
         layout.addWidget(self.trend_plot, 1)
         self.tabs.addTab(trend_page, "Trends")
 
-        self.results = table(("Order", "Dataset", "Condition", "Branch", "Phase / CIF", "Status", "a", "b", "c", "Volume", "Rwp"))
+        self.results = table(("Order", "Dataset", "Condition", "Branch", "Phase / CIF", "Status", "a (Å)", "b (Å)", "c (Å)", "Volume (Å³)", "Rwp (%)"))
         self.results.cellDoubleClicked.connect(self.open_result_row)
+        for view in (self.review_results, self.results):
+            copy = view.addAction("Copy selected values", lambda _checked=False, control=view: self.copy_selected_values(control))
+            copy.setShortcut(QKeySequence.StandardKey.Copy)
+            copy.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.tabs.addTab(self.results, "Results")
         map_page = QWidget()
         layout = QVBoxLayout(map_page)
@@ -299,8 +336,9 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_field.currentIndexChanged.connect(self.update_view)
         self.map_branch.currentIndexChanged.connect(self.update_view)
         self.map_order.toggled.connect(self.update_view)
-        layout.addWidget(ActionBar([[self.map_field, self.map_branch, self.map_order]]))
-        layout.addWidget(ActionBar([[self.map_axis, self.map_step, self.map_hkl]]))
+        layout.addWidget(ActionBar([[QLabel("Signal"), self.map_field], [self.map_order, self.map_branch]]))
+        layout.addWidget(ActionBar([[QLabel("Diffraction axis"), self.map_axis],
+                                    [QLabel("Condition step"), self.map_step], [self.map_hkl]]))
         layout.addWidget(self.map_message)
         self.map_plot = create_plot_widget(cursor=False)
         self.map_legend = self.map_plot.addLegend()
@@ -421,8 +459,18 @@ class SequentialLeBailWindow(QMainWindow):
             self.patterns.setCurrentRow(0)
         self.rendering = False
         self.filter_patterns(self.filter.text())
+        self.sequence_caption.setText(self.sequence.name)
+        self.sequence_caption.setToolTip(self.sequence.name)
+        condition = f"{self.sequence.variable} ({self.sequence.unit})" if self.sequence.unit else self.sequence.variable
+        for grid, index in ((self.review_results, 1), (self.results, 2)):
+            header = grid.horizontalHeaderItem(index)
+            if header is not None:
+                header.setText(condition)
+                header.setData(258, condition)
         self.controls()
         self.update_view()
+        if self.review_drawer.toggle.isChecked():
+            self._open_review(True)
 
     def filter_patterns(self, query):
         for i in range(self.patterns.count()):
@@ -850,9 +898,33 @@ class SequentialLeBailWindow(QMainWindow):
                 return
 
     def open_result_row(self, row, *_args):
-        if 0 <= row < len(self.sequence.patterns):
-            self.select_key(self.sequence.patterns[row].dataset_id)
+        item = self.results.item(row, 0)
+        if item is not None:
+            self.select_key(item.data(Qt.ItemDataRole.UserRole))
             self.tabs.setCurrentIndex(0)
+            self.review_drawer.toggle.setChecked(True)
+
+    def _review_result_row(self, row, *_args) -> None:
+        item = self.review_results.item(row, 0)
+        if item is not None:
+            self.select_key(item.data(Qt.ItemDataRole.UserRole))
+
+    def _open_review(self, opened: bool) -> None:
+        if opened:
+            self._fill_results(self.review_results, ("Order", "Condition", "Status", "Rwp"))
+            self._sync_review_selection()
+
+    def _sync_review_selection(self) -> None:
+        if not self.review_drawer.toggle.isChecked():
+            return
+        selected = self.selected()
+        blocked = self.review_results.blockSignals(True)
+        for row in range(self.review_results.rowCount()):
+            item = self.review_results.item(row, 0)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == selected:
+                self.review_results.setCurrentCell(row, 0)
+                break
+        self.review_results.blockSignals(blocked)
 
     def pattern_menu(self, position):
         if not self.selected():
@@ -960,6 +1032,7 @@ class SequentialLeBailWindow(QMainWindow):
 
     def _pattern_selection_changed(self):
         if self.tabs.currentIndex() == 0:
+            self._sync_review_selection()
             self.update_view()
 
     def update_view(self, *_args):
@@ -984,6 +1057,8 @@ class SequentialLeBailWindow(QMainWindow):
             header += " · " + tr(record["status"])
             if "Rwp" in record.get("values", {}):
                 header += f" · Rwp {record['values']['Rwp']:.2%}"
+        status = "Running" if key == self.current and self.task else record.get("status", "Pending")
+        self.review_drawer.summary.setText(tr(status) if dataset else "")
         self.pattern_title.setText(header)
         curves, residual = [], []
         if fit is not None:
@@ -1039,21 +1114,46 @@ class SequentialLeBailWindow(QMainWindow):
                                                            pen=pg.mkPen(curve.style.color)))
 
     def draw_results(self):
-        rows = series_rows(self.sequence, self.datasets)
         headers = ("Order", "Dataset", "Condition", "Branch", "Phase", "Status", "a", "b", "c", "Volume", "Rwp")
-        self.results.setRowCount(len(rows))
+        self._fill_results(self.results, headers)
+
+    @staticmethod
+    def copy_selected_values(control) -> None:
+        rows = {}
+        for item in sorted(control.selectedItems(), key=lambda entry: (entry.row(), entry.column())):
+            raw = item.data(Qt.ItemDataRole.UserRole + 1)
+            header = control.horizontalHeaderItem(item.column())
+            if isinstance(raw, (float, int)):
+                value = raw * 100 if header is not None and header.text() == "Rwp (%)" else raw
+                display = str(value)
+            else:
+                display = item.text() if raw is not None else ""
+            rows.setdefault(item.row(), []).append(display)
+        if rows:
+            QApplication.clipboard().setText("\n".join("\t".join(row) for row in rows.values()))
+
+    def _fill_results(self, control, headers):
+        rows = series_rows(self.sequence, self.datasets)
+        blocked = control.blockSignals(True)
+        control.setRowCount(len(rows))
         phases = self.phases
         for i, row in enumerate(rows):
             for j, name in enumerate(headers):
-                value = row.get(name)
-                if isinstance(value, float):
+                raw = value = row.get(name)
+                if name == "Rwp":
+                    value = f"{raw * 100:.2f}" if raw is not None and math.isfinite(raw) else "—"
+                elif isinstance(value, float):
                     value = self.number(value)
                 if name == "Status":
-                    value = tr(str(value))
+                    value = tr("Running" if self.task and self.sequence.patterns[i].dataset_id == self.current else str(value))
                 if name == "Phase" and value in phases:
                     value = phases[value].display_name
-                entry = cell(self.results, i, j, value, editable=False, numeric=j in (0, 2, 6, 7, 8, 9, 10))
+                entry = cell(control, i, j, "—" if value is None else value, editable=False,
+                             numeric=name in {"Order", "Condition", "a", "b", "c", "Volume", "Rwp"})
+                entry.setData(Qt.ItemDataRole.UserRole, self.sequence.patterns[i].dataset_id)
+                entry.setData(Qt.ItemDataRole.UserRole + 1, raw)
                 entry.setToolTip("\n".join(filter(None, (str(value or ""), row["Warnings"], row["Seed revisions"]))))
+        control.blockSignals(blocked)
 
     @staticmethod
     def edges(x):
@@ -1099,7 +1199,9 @@ class SequentialLeBailWindow(QMainWindow):
         self.map_plot.setLabel("left", tr("Order") if self.map_order.isChecked() else self.sequence.variable,
                                units=None if self.map_order.isChecked() else self.sequence.unit)
         description = tr("Interpolated for display only") if step is not None else tr("Measured patterns")
-        self.map_summary = f"{tr(field)} · {len(y)} · {description}"
+        branch = self.map_branch.currentText()
+        coordinate = tr("Acquisition order") if self.map_order.isChecked() else f"{self.sequence.variable} ({self.sequence.unit})"
+        self.map_summary = f"{tr(field)} · {branch} · {coordinate} · {len(y)} · {description} · {tr('Intensity')}"
         self.refresh_reflection_tracks()
 
     def map_rows(self):

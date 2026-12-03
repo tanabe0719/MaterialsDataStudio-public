@@ -183,7 +183,7 @@ class GenericPpmsWidget(QWidget):
         import_button = QPushButton("Import arbitrary PPMS DAT")
         import_button.setProperty("primary", True)
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        left_layout.insertWidget(0, import_button)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
@@ -217,8 +217,10 @@ class GenericPpmsWidget(QWidget):
         plot_form.addRow("y axis", self.y_axis)
         style_card = QGroupBox("Plot Style")
         style_form = QFormLayout(style_card)
-        style_form.addRow(self.log_y)
-        style_form.addRow(self.legend)
+        display_card = QGroupBox("Display")
+        display_form = QFormLayout(display_card)
+        display_form.addRow(self.log_y)
+        display_form.addRow(self.legend)
         style_form.addRow("Color", self.style_color)
         style_form.addRow("Line style", self.line_style)
         style_form.addRow("Marker", self.marker)
@@ -232,7 +234,6 @@ class GenericPpmsWidget(QWidget):
         fit_form.addRow("Maximum x", self.fit_max)
         fit_form.addRow(self.run_fit)
         fit_form.addRow(self.clear_fit)
-        fit_form.addRow(self.fit_result)
 
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
@@ -245,6 +246,7 @@ class GenericPpmsWidget(QWidget):
             columns_card,
             calculation_card,
             plot_card,
+            display_card,
             style_card,
             fit_card,
             figure_card,
@@ -253,7 +255,10 @@ class GenericPpmsWidget(QWidget):
         right_layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        install_settings_panel(scroll, right, "generic", "Selected dataset / branch")
+        install_settings_panel(scroll, right, "generic", "Selected dataset / branch", sections={
+            display_card: "Plot", style_card: "Style", calculation_card: "Analysis",
+            fit_card: "Analysis", figure_card: "Export",
+        })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
         splitter.addWidget(self.plot_widget)
@@ -261,7 +266,7 @@ class GenericPpmsWidget(QWidget):
         splitter.setSizes([280, 850, 380])
         self.splitter = splitter
         layout = QVBoxLayout(self)
-        install_workspace(layout, splitter, "generic")
+        install_workspace(layout, splitter, "generic", results=[("Curve Fitting", self.fit_result)])
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -821,7 +826,7 @@ class GenericPpmsWidget(QWidget):
             "figure_height": self.figure_height.value(),
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.session_sizes(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -834,9 +839,7 @@ class GenericPpmsWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
-        sizes = state.get("splitter_sizes")
-        if isinstance(sizes, list):
-            self.splitter.setSizes([int(value) for value in sizes])
+        self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
         for combo, key in (
             (self.x_axis, state.get("x_key")),

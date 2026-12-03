@@ -239,7 +239,7 @@ class ResistivityWidget(QWidget):
         button = QPushButton("Import Resistivity DAT")
         button.setProperty("primary", True)
         button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(button)
+        left_layout.insertWidget(0, button)
         center = QSplitter(Qt.Orientation.Vertical)
         center.addWidget(self.plot_tabs)
         center.addWidget(self.residual_widget)
@@ -276,8 +276,8 @@ class ResistivityWidget(QWidget):
         plot_form.addRow("Field unit", self.field_unit)
         self.segment.hide()
         # Branch bounds are edited in the raw-data branch dialog.
-        style_form.addRow(self.log_y)
-        style_form.addRow(self.legend)
+        plot_form.addRow(self.log_y)
+        plot_form.addRow(self.legend)
         fit_card = QGroupBox("Arrhenius / Mott VRH Fit")
         fit_form = QFormLayout(fit_card)
         fit_form.addRow("Minimum T (K)", self.fit_min)
@@ -286,7 +286,6 @@ class ResistivityWidget(QWidget):
         fit_form.addRow(self.fit_weighted)
         fit_form.addRow(self.run_fit)
         fit_form.addRow(self.reset_fit)
-        fit_form.addRow(self.fit_result)
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
         figure_form.addRow("Width (cm)", self.figure_width)
@@ -298,7 +297,9 @@ class ResistivityWidget(QWidget):
         right_layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        install_settings_panel(scroll, right, "resistivity", "Selected dataset / branch")
+        install_settings_panel(scroll, right, "resistivity", "Selected dataset / branch", sections={
+            plot_card: "Plot", style_card: "Style", fit_card: "Analysis", figure_card: "Export",
+        })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
         splitter.addWidget(with_residual_controls(center, self.residual_widget, "resistivity"))
@@ -306,7 +307,7 @@ class ResistivityWidget(QWidget):
         splitter.setSizes([280, 850, 360])
         self.splitter = splitter
         layout = QVBoxLayout(self)
-        install_workspace(layout, splitter, "resistivity")
+        install_workspace(layout, splitter, "resistivity", results=[("Transport fitting", self.fit_result)])
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -1122,7 +1123,7 @@ class ResistivityWidget(QWidget):
             "figure_height": self.figure_height.value(),
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.session_sizes(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -1149,9 +1150,7 @@ class ResistivityWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
-        sizes = state.get("splitter_sizes")
-        if isinstance(sizes, list):
-            self.splitter.setSizes([int(value) for value in sizes])
+        self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
 
     def apply_theme(self, theme: str) -> None:

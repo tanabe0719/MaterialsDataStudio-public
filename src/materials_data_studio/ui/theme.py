@@ -40,13 +40,13 @@ class ThemeTokens:
 
 
 LIGHT = ThemeTokens(
-    background="#F1F3F5",
+    background="#EEF1F3",
     surface="#FFFFFF",
-    surface_muted="#F8FAFC",
-    text="#172033",
+    surface_muted="#F7F9FA",
+    text="#18262E",
     text_muted="#657188",
     border="#D8E0EA",
-    primary="#0F6B78",
+    primary="#146A72",
     primary_hover="#0B5864",
     on_primary="#FFFFFF",
     danger="#C2413B",
@@ -260,6 +260,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         padding: {gap}px 4px {section_gap // 2}px 4px;
     }}
     QGroupBox[flatSection="true"]::title {{ left: 4px; padding: 0; }}
+    QWidget[analysisCanvas="true"] {{ background: {tokens.surface}; }}
+    QWidget[figureDesk="true"] {{ background: {tokens.background}; border: 1px solid {tokens.border}; }}
+    QWidget[propertySection="true"], QWidget#AnalysisResultsDrawer {{
+        border-top: 1px solid {tokens.border};
+    }}
+    QWidget#AnalysisResultsDrawer QToolButton {{ color: {tokens.primary}; }}
     QLabel[inspectorHeader="true"] {{ font-weight: 600; padding: 4px 0; }}
     QFrame[panelSurface="true"], QWidget[panelSurface="true"] {{ background: {tokens.surface}; }}
     QFrame[toolbarSurface="true"] {{ background: {tokens.surface}; border-bottom: 1px solid {tokens.border}; }}

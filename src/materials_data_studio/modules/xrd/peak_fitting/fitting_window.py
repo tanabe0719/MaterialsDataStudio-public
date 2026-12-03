@@ -428,6 +428,7 @@ class XrdPeakFittingWindow(QMainWindow):
         menu.deleteLater()
 
     def _build_layout(self) -> None:
+        from materials_data_studio.ui.analysis_canvas import ResultsDrawer
         from materials_data_studio.ui.panels import compact_forms
         toolbar = QWidget()
         toolbar.setProperty("panelSurface", True)
@@ -444,6 +445,9 @@ class XrdPeakFittingWindow(QMainWindow):
         right_actions = ActionBar([[self.save_button, self.figure_button]])
         toolbar_layout.addWidget(left_actions)
         toolbar_layout.addStretch()
+        self.progress_bar.setMaximumWidth(144)
+        toolbar_layout.addWidget(self.progress_bar)
+        toolbar_layout.addWidget(self.run_button)
         toolbar_layout.addWidget(right_actions)
 
         panel = QWidget()
@@ -485,16 +489,12 @@ class XrdPeakFittingWindow(QMainWindow):
         fit_page = QWidget()
         fit_layout = QVBoxLayout(fit_page)
         fit_layout.addWidget(panel_scroll, 1)
-        fit_layout.addWidget(self.run_button)
-        progress_row = QHBoxLayout()
-        progress_row.addWidget(self.progress_label)
-        progress_row.addWidget(self.progress_bar, 1)
-        fit_layout.addLayout(progress_row)
         fit_layout.addWidget(self.apply_button)
         plots = QSplitter(Qt.Orientation.Vertical)
         plot_card = QWidget()
         plot_card.setProperty("panelSurface", True)
         plots_layout = QVBoxLayout(plot_card)
+        plots_layout.addWidget(self.progress_label)
         plots_layout.addWidget(self.main_plot, 3)
         plots_layout.addWidget(self.residual_plot, 1)
         results = QTabWidget()
@@ -507,7 +507,11 @@ class XrdPeakFittingWindow(QMainWindow):
         log_layout.addWidget(self.progress_details, 1)
         results.addTab(log, "Fit log")
         plots.addWidget(plot_card)
-        plots.addWidget(results)
+        self.results_drawer = ResultsDrawer(results, plots)
+        self._results_drawer_chosen = False
+        self.results_drawer.toggle.clicked.connect(self._remember_results_drawer)
+        plots.addWidget(self.results_drawer)
+        plots.setStretchFactor(0, 1)
         plots.setSizes([500, 280])
         plots.setChildrenCollapsible(False)
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -535,11 +539,21 @@ class XrdPeakFittingWindow(QMainWindow):
         self.steps.addTab(background_page, "Step 1 · arPLS Background")
         self.steps.addTab(fit_page, "Step 2 · Fit settings")
         self.steps.setTabEnabled(1, False)
-        self.steps.currentChanged.connect(lambda index: results.setCurrentIndex(1 if index == 1 else 0))
-        splitter.addWidget(self.steps)
+        def show_step(index: int) -> None:
+            self.run_button.setVisible(index == 1)
+            self.progress_bar.setVisible(index == 1)
+            if index == 1:
+                results.setCurrentWidget(self.parameter_table)
+                if not self._results_drawer_chosen:
+                    self.results_drawer.toggle.setChecked(True)
+
+        self.steps.currentChanged.connect(show_step)
+        show_step(self.steps.currentIndex())
         splitter.addWidget(plots)
-        splitter.setSizes([430, 890])
-        splitter.setStretchFactor(1, 1)
+        splitter.addWidget(self.steps)
+        splitter.setSizes([920, 320])
+        splitter.setStretchFactor(0, 1)
+        splitter.setChildrenCollapsible(False)
         self.splitter = splitter
 
         central = QWidget()
@@ -548,6 +562,9 @@ class XrdPeakFittingWindow(QMainWindow):
         layout.addWidget(toolbar)
         layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
+
+    def _remember_results_drawer(self) -> None:
+        self._results_drawer_chosen = True
 
     def _radiation_changed(self) -> None:
         from materials_data_studio.modules.xrd.constants import WAVELENGTH_PRESETS_A
@@ -1132,6 +1149,7 @@ class XrdPeakFittingWindow(QMainWindow):
         first_line = detail.splitlines()[0]
         set_feedback(self.progress_label, first_line)
         self.progress_details.appendPlainText(detail)
+        self.results_drawer.summary.setText(tr("Running"))
 
     def _fit_finished(self, result: object) -> None:
         if not isinstance(result, PeakFitResult):
@@ -1153,6 +1171,8 @@ class XrdPeakFittingWindow(QMainWindow):
             set_feedback(self.progress_label, f"Completed {statistics.cycles} Le Bail cycles", "success")
         else:
             set_feedback(self.progress_label, "Fit finished without convergence", "warning")
+        state = tr("Converged") if statistics.success else tr("Review required")
+        self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
         lines = [
             f"Success: {statistics.success}",
             statistics.message,
@@ -1183,12 +1203,14 @@ class XrdPeakFittingWindow(QMainWindow):
         self._stale_fit = False
         self._pending_fit_state = None
         if message == "Fit cancelled by user.":
+            self.results_drawer.summary.setText(tr("Cancelled"))
             self.status.setPlainText(message)
             set_feedback(self.progress_label, "Stopped by user", "warning")
             self.progress_details.appendPlainText("Fit stopped by user.")
             return
         LOGGER.error("Peak fitting failed: %s\n%s", message, traceback_text)
         set_feedback(self.progress_label, "Fit failed", "error")
+        self.results_drawer.summary.setText(tr("Failed"))
         self.status.setPlainText(f"Fit failed: {message}")
         show_error(self, "Peak Fitting Error", message)
 
@@ -1233,6 +1255,12 @@ class XrdPeakFittingWindow(QMainWindow):
         self.apply_button.setEnabled(enabled)
         self.save_button.setEnabled(enabled)
         self.figure_button.setEnabled(enabled)
+        if not enabled:
+            self.results_drawer.summary.setText(tr("Previous result needs review") if self._stale_fit else tr("No fit result"))
+        elif self._result is not None:
+            statistics = self._result.statistics
+            state = tr("Converged") if statistics.success else tr("Review required")
+            self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
 
     def _range_spin_changed(self) -> None:
         if not self._updating_range:

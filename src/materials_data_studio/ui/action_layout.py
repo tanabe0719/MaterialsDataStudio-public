@@ -94,10 +94,19 @@ DATASET_SUBTITLE = Qt.ItemDataRole.UserRole + 1
 
 
 def dataset_subtitle(dataset: Dataset, detailed: bool) -> tuple[str, str] | None:
-    if not detailed:
-        return None
     parts = []
-    tags = ", ".join(dataset.metadata.get("tags", []))
+    tags = ", ".join(dataset.metadata.get("tags", [])) if detailed else ""
+    branch = dataset.metadata.get("measurement_branch", {})
+    if not isinstance(branch, dict):
+        branch = {}
+    for name, unit in (("pressure_gpa", "GPa"), ("temperature_k", "K"), ("field_oe", "Oe")):
+        value = dataset.metadata.get(name, branch.get(name))
+        if isinstance(value, (float, int)) and abs(value) < float("inf"):
+            parts.append(f"{value:g} {unit}")
+    if dataset.metadata.get("is_simulated_phase"):
+        parts.append(tr("CIF calculation"))
+    if not detailed:
+        return ("", " · ".join(parts)) if parts else None
     wavelength = dataset.metadata.get("wavelength_a")
     if isinstance(wavelength, (int, float)) and 0 < wavelength < float("inf"):
         parts.append(f"λ {wavelength:g} Å")

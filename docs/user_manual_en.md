@@ -62,12 +62,11 @@ Original file data is retained and branch definitions are stored in the session.
 
 Use **Preferences** to set what opens on startup. **Check for updates…**, directly below it, opens the same update check as **Help > Check for updates…** in either workspace.
 
-Choose **Materials Analysis** for XRD, MPMS and PPMS, or **Graph Editor** for
-waves, tables and figure editing. Each workspace has a highlighted action for
-creating a document and a separate action for opening one. When the recent
-list is empty, use the browse and example-data links or drop files onto Welcome.
+Use **New Analysis Session** for XRD, MPMS and PPMS or **New Graph Document**
+for waves, tables and figure editing. Use **Open files…** for existing documents.
+You can also open **Example Data** or drop files onto Welcome.
 
-The recent list shows each filename, its folder and when it was last opened.
+The recent list shows each filename, document type and when it was last opened.
 Double-click a document or select it and press Enter to open it. Hover over its
 name to see the full path. Right-click or press Shift+F10 to open the containing
 folder, copy the path, pin the entry or remove it from the list. For shared
@@ -94,7 +93,7 @@ old ZIP folders are not automatically removed.
 A new empty session opens on first launch. A normal workflow is:
 
 1. Choose `XRD`, `MPMS`, or `PPMS`. Open independent utilities from `Tools`.
-2. Use `File > Import Data`, the quick toolbar, or the module import button.
+2. Use `File > Import Data` or the import button above the dataset filter.
 3. Select an item under `Datasets`, then adjust its controls in the right panel.
 4. Analyze the data and save with `Export Data`, `Export Figure`, or
    `Save Session`. Use `File > Send to Igor Pro` to continue editing the current
@@ -147,10 +146,9 @@ palette row to apply a color scheme.
 
 The main window contains:
 
-- **Menu bar:** `File`, `Tools`, and `Help`.
-- **Quick toolbar:** compact icons for New, Open, Save, Import, Export Data,
-  Export Figure, Send to Igor Pro, Edit current plot in Graph Editor, Undo, and Redo.
-  The graph-and-pencil icon opens an independent editable copy of the current plot.
+- **Menu bar:** `File`, `Tools`, `View`, and `Help`.
+- **Work bar:** document name and save status, Save, the analysis module,
+  **Analyze**, and the two side-panel controls.
 - **Datasets:** visibility check boxes, the active editing selection, and a
   line/marker sample matching each plotted curve.
 - **Interactive plot:** displayed data and analysis results.
@@ -161,14 +159,14 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Top-level XRD/MPMS/PPMS navigation uses accent-underlined tabs. M–T/M–H, PPMS
-measurement types, and heat-capacity/resistivity plot modes use segmented tabs,
-giving each navigation level a consistent Light and Dark appearance.
+Choose XRD, MPMS or PPMS from the work bar. M–T/M–H, PPMS measurement types,
+and heat-capacity/resistivity plot modes use tabs within their workspaces.
 
 Dataset names can be filtered above the list without changing visibility checks.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
-The right panel groups existing controls under Data, Style, Analysis and Export;
-empty categories are hidden. Lattice, occupancy, background and fitting controls are in Analysis.
+The right panel groups dataset Data, Style and Analysis under **Selection**.
+Use **Plot** for settings shared by the displayed curves. Lattice, occupancy,
+and background controls are under **Selection → Analysis**.
 Line/marker selectors show visual samples, and fill-color fields offer a palette.
 
 `Undo` and `Redo` cover import, duplication, removal, names, ordering,
@@ -196,28 +194,33 @@ In **Datasets**, choose **Detailed** to show each row’s tags, wavelength (wher
 
 The central plot receives extra space when the window grows. Drag the column dividers;
 double-click one or choose **View → Reset layout** to restore usable widths. **View → Datasets panel**
-and **View → Settings panel** show or hide either side, and **View → Focus plot** widens the graph.
-The View menu is immediately left of Help; the previous row of display buttons has been removed.
-These menu actions apply to the currently selected XRD / MPMS / PPMS workspace.
-Panel widths and visibility are remembered. A saved session keeps its own column sizes.
+and **View → Settings panel** show or hide either side. The same controls are
+available at the right end of the work bar. **Focus plot** above the plot or
+in **View** temporarily hides both sides. Toggle it again to restore their
+visibility and widths. In a narrow window, use the panel buttons or **View**
+to open one side at a time. These controls apply to the current workspace.
 
-The settings column keeps **Editing target** and the Data / Style / Analysis / Export
-tabs visible. The target shows the file, Bridge when relevant, and branch; hover for
-the complete path. Scope captions distinguish plot-wide, branch-specific and shared
-sample settings. Scroll within the selected category. Use a section's arrow to fold
-its body; hidden optional controls remain hidden when you expand it again.
+![The same diffraction series with both side panes temporarily hidden](screenshots/109_xrd_plot_focus.png)
+
+In **Inspector → Selection**, edit the current file or branch and check its
+conditions and style. Selecting a dataset does not change its visibility.
+Select one row to edit its settings. **Inspector → Plot** controls the whole
+plot, including axes, display scale and stacking where available. It is also
+available with no dataset selected. Section captions distinguish branch
+settings from sample information shared by a file. XRD's Apply to All
+controls show the number of XRD datasets affected, including those hidden by the filter.
 
 Below the Datasets filter, use the check and uncheck icons to change all checkboxes, and the up and down icons to reorder the selected item. The display icon opens the Compact and Detailed choices. Series colors shows a palette preview and an icon to reverse its order.
 
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
-The short diagnostic has a **Details…** button for the complete message. Import remains
-at the bottom. Color-panel and section expansion states are remembered.
+The short diagnostic has a **Details…** button for the complete message.
+Import is above the dataset filter. Color-panel and section expansion states are remembered.
 
-In long Analysis pages, the bottom execution area stays visible and names the active
-analysis. Clicking or focusing settings changes its target. Where several analyses are
-available, choose the analysis in that area's list. The main Fit action runs only that
-analysis on the selected dataset/branch; **Result details…** opens its current summary.
+Use **Analyze** on the work bar to open Peak Fitting, Search–Match or
+Sequential Le Bail in XRD. In MPMS and PPMS it opens the selected analysis's
+settings. The pinned Fit action runs the analysis shown for the selected dataset or
+branch. Expand **Results** under the plot to read the fit or calculation output.
 Clear/reset actions remain secondary. In MPMS and PPMS, **View → Residual panel** controls the
 residual display independently of refreshing the plot; **View → Restore plot height** restores
 its default proportions.
@@ -235,6 +238,8 @@ Dropdowns and numeric fields do not change value with the mouse wheel, even whil
 The wheel scrolls the surrounding panel. Change values by clicking, typing, using keyboard arrows
 or the field's step buttons. Wheel zoom over a plot remains available.
 
+The row directly above the figure includes Auto range, Plot Cursor and Export
+Figure. The Export arrow also opens data export, Graph Editor and Igor transfer.
 In the default `Mouse mode: 3 button`, left-drag pans, the wheel zooms, and
 right-drag zooms to a rectangular region. Right-click and choose `View All` to
 auto-scale both axes. `Plot Options > Legends` toggles the legend. Top and right
@@ -327,7 +332,7 @@ over-128-MiB profiles are rejected. Dataset behavior after import matches XY.
 
 ![Multiple XRD datasets with matching legend, line, and marker styles](screenshots/02_xrd_multidataset.png)
 
-![Phase search and fitting actions in the Analysis tab](screenshots/95_xrd_analysis_actions.png)
+Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential Le Bail.
 
 ### 3.2 X axis, wavelength, normalization, and stacking
 
@@ -461,7 +466,7 @@ report the result as Pawley or Rietveld refinement.
 
 ### Sequential Le Bail
 
-In **XRD → Analysis**, open **Sequential Le Bail…** to refine a series of
+In XRD, use **Analyze → Sequential Le Bail…** to refine a series of
 angle-dispersive patterns using a CIF phase. Use **Datasets…** to
 check patterns, set their order, and enter conditions such as pressure or
 temperature. Conditions can be pasted, imported from CSV or extracted from names
@@ -475,7 +480,9 @@ with the remaining patterns. Only accepted results seed subsequent fits.
 
 ![Sequential Le Bail fitting of three synthetic diffraction scans](screenshots/105_sequential_le_bail.png)
 
-**Trends** plots cell and fit metrics against the condition. **Results** lists
+In **Pattern**, expand **Results → Sequence** below the plots to select a scan
+and compare its condition, status and Rwp. The Parameters, Reflections and Fit log
+tabs describe that scan. **Trends** plots cell and fit metrics against the condition. **Results** lists
 values and fit quality. **Diffraction Map** aligns patterns on a common
 diffraction axis. Enter semicolon-separated HKLs such as `1 0 0; 1 1 0` to overlay named reflection tracks. **Send to Graph Editor** transfers the map and tracks together. The checked and unchecked list icons above **Patterns**
 select or clear all patterns. The sequence is saved with the session.
@@ -499,7 +506,7 @@ CIF downloads nor recalculation of all COD structures. Element constraints are o
 
 #### Install a reference database
 
-1. Open **Open Phase Search–Match > Reference Databases…**.
+1. Open **Analyze → Search–Match… → Reference Databases…**.
 2. **Open official download page** links to the [QualX COD inorganic dataset](https://zenodo.org/records/23297507).
    Download `cod_inorg.zip` and select **Install / Import ZIP…**. Allow space to expand the approximately
    319 MB archive. The database is supplied separately from the EXE.
@@ -517,8 +524,8 @@ Cite the references listed in that screen when reporting research using these da
 
 #### Step 1: review observed peaks
 
-1. Select an experimental XRD dataset and open **Analysis > CIF-Constrained Peak Fitting >
-   Open Phase Search–Match**. The current experimental selection is the default.
+1. Select an experimental XRD dataset and open **Analyze → Search–Match…**.
+   The current experimental selection is the default.
 2. Confirm radiation, wavelength and 2θ limits in **Step 1 · Observed peaks**. **Cu Kα1/2** is the
    first/default radiation. Change it to match the actual measurement when necessary.
 3. The teal **Detect peaks** estimates/subtracts background, evaluates noise and fits peaks without
