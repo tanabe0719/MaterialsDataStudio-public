@@ -56,6 +56,39 @@ class _LazyPxpBackend:
         return Igor2Backend().open(path)
 
 
+class FigurePaper(QWidget):
+    """Scale the editor's paper inside the workspace without changing document geometry."""
+
+    def __init__(self, canvas: FigureCanvasQTAgg) -> None:
+        super().__init__()
+        self.setProperty("figureDesk", True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.canvas = canvas
+        canvas.setParent(self)
+        self.aspect = 1.6
+        self.scale = 1.0
+
+    def set_page(self, width: float, height: float) -> None:
+        if width > 0 and height > 0:
+            self.aspect = width / height
+            self.position_page()
+
+    def set_scale(self, scale: float) -> None:
+        self.scale = scale
+        self.position_page()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.position_page()
+
+    def position_page(self) -> None:
+        available_w = max(1, self.width() - 34)
+        available_h = max(1, self.height() - 34)
+        width = max(1, int(min(available_w, available_h * self.aspect) * self.scale))
+        height = max(1, int(width / self.aspect))
+        self.canvas.setGeometry((self.width() - width) // 2, (self.height() - height) // 2, width, height)
+
+
 class PxpViewerWindow(ToolWindow):
     """A top-level tool; the owning workspace holds its session and undo history."""
 
@@ -104,7 +137,8 @@ class PxpViewerWindow(ToolWindow):
         self.figure = Figure(figsize=(8, 5), dpi=100)
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.canvas.mpl_connect("resize_event", self._canvas_resized)
-        chart_layout.addWidget(self.canvas, 1)
+        self.paper = FigurePaper(self.canvas)
+        chart_layout.addWidget(self.paper, 1)
         self.wave_table = QTableWidget()
         self.wave_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.wave_table.setVisible(False)

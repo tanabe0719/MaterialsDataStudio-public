@@ -453,23 +453,30 @@ class XrdWidget(QWidget):
         import_button = QPushButton("Import XRD Data")
         button_role(import_button, "primary")
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        left_layout.insertWidget(0, import_button)
 
-        center = QGroupBox("Interactive Plot")
+        center = QWidget()
         center_layout = QVBoxLayout(center)
         center_layout.addWidget(self.plot_widget)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
-        axis_card = QGroupBox("Axis")
+        plot_card = QGroupBox("Display and stacking")
+        plot_form = QFormLayout(plot_card)
+        plot_form.addRow("Display axis", self.display_axis)
+        plot_form.addRow(self.log_y_axis)
+        plot_form.addRow("Stacking", self.stacking)
+        plot_form.addRow(self.stack_value_label, self.stacking_offset)
+        axis_card = QGroupBox("Radiation and calibration")
         self.axis_card = axis_card
         axis_form = QFormLayout(axis_card)
         self.axis_form = axis_form
-        axis_form.addRow("Display axis", self.display_axis)
-        axis_form.addRow(self.log_y_axis)
         axis_form.addRow("Wavelength preset", self.wavelength_preset)
         axis_form.addRow("Wavelength (Å)", self.wavelength)
         axis_form.addRow(self.apply_wavelength_all)
+        self.wavelength_apply_scope = QLabel()
+        self.wavelength_apply_scope.setProperty("mdsLiteralData", True)
+        axis_form.addRow(self.wavelength_apply_scope)
         axis_form.addRow("TOF DIFA", self.difa)
         axis_form.addRow("TOF DIFC", self.difc)
         axis_form.addRow("TOF TZERO", self.tzero)
@@ -481,8 +488,10 @@ class XrdWidget(QWidget):
         processing_form.addRow(self.apply_normalization_all)
         processing_form.addRow("Scale", self.scale)
         processing_form.addRow("Offset", self.offset)
-        processing_form.addRow("Stacking", self.stacking)
-        processing_form.addRow(self.stack_value_label, self.stacking_offset)
+        self.apply_all_scope = QLabel()
+        self.apply_all_scope.setProperty("mdsLiteralData", True)
+        processing_form.addRow(self.apply_all_scope)
+        processing_form.addRow(QLabel("Changes are applied immediately."))
         style_card = QGroupBox("Dataset Style")
         style_form = QFormLayout(style_card)
         style_form.addRow("Color", self.style_color)
@@ -596,10 +605,11 @@ class XrdWidget(QWidget):
         self._show_cif_profile_controls(False)
         self.peak_fitting_card = QGroupBox("CIF-Constrained Peak Fitting")
         peak_fitting_layout = QVBoxLayout(self.peak_fitting_card)
-        peak_fitting_layout.addWidget(self.open_phase_search_button)
-        peak_fitting_layout.addWidget(self.open_peak_fitting_button)
-        peak_fitting_layout.addWidget(self.open_sequence_button)
+        for action_button in (self.open_phase_search_button, self.open_peak_fitting_button, self.open_sequence_button):
+            peak_fitting_layout.addWidget(action_button)
+            action_button.hide()
         peak_fitting_layout.addWidget(self.peak_fitting_availability)
+        right_layout.addWidget(plot_card)
         right_layout.addWidget(axis_card)
         right_layout.addWidget(processing_card)
         right_layout.addWidget(style_card)
@@ -615,7 +625,12 @@ class XrdWidget(QWidget):
         right_layout.addStretch(1)
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
-        install_settings_panel(right_scroll, right, "xrd", "Selected dataset")
+        install_settings_panel(right_scroll, right, "xrd", "Selected dataset", sections={
+            plot_card: "Plot", style_card: "Style", figure_card: "Export",
+            self.background_card: "Analysis", self.lattice_card: "Analysis",
+            self.size_strain_card: "Analysis", self.orientation_card: "Analysis",
+            self.peak_fitting_card: "Analysis",
+        })
 
         splitter = WorkspaceSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
@@ -629,6 +644,19 @@ class XrdWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         install_workspace(layout, splitter, "xrd")
+        from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+        canvas = splitter.widget(1)
+        if isinstance(canvas, AnalysisCanvas):
+            axis = QComboBox()
+            axis.setAccessibleName("Display axis")
+            axis.setProperty("mdsTranslateItems", True)
+            axis.setProperty("historyObserved", True)
+            for index in range(self.display_axis.count()):
+                axis.addItem(self.display_axis.itemText(index), self.display_axis.itemData(index))
+            axis.setCurrentIndex(self.display_axis.currentIndex())
+            axis.currentIndexChanged.connect(self.display_axis.setCurrentIndex)
+            self.display_axis.currentIndexChanged.connect(axis.setCurrentIndex)
+            canvas.controls.insertWidget(1, axis)
 
     def choose_import_files(self) -> None:
         """Open a multi-file XRD chooser."""
@@ -2332,6 +2360,13 @@ class XrdWidget(QWidget):
         self.legend_context_action.blockSignals(False)
 
     def _update_peak_fitting_availability(self) -> None:
+        from materials_data_studio.ui.localization import tr
+
+        count = sum(dataset.module_type is ModuleType.XRD for dataset in self.state.datasets)
+        self.apply_all_scope.setText(tr("Apply to all: {count} XRD datasets").format(count=count))
+        self.wavelength_apply_scope.setText(self.apply_all_scope.text())
+        self.apply_wavelength_all.setToolTip(self.apply_all_scope.text())
+        self.apply_normalization_all.setToolTip(self.apply_all_scope.text())
         phases = [
             dataset
             for dataset in self.state.datasets

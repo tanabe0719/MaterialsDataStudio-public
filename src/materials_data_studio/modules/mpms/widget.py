@@ -248,7 +248,7 @@ class MpmsWidget(QWidget):
         import_button = QPushButton("Import MPMS Data")
         button_role(import_button, "primary")
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        left_layout.insertWidget(0, import_button)
 
         plot_splitter = QSplitter(Qt.Orientation.Vertical)
         plot_splitter.addWidget(self.tabs)
@@ -259,6 +259,7 @@ class MpmsWidget(QWidget):
         controls = QWidget()
         controls_layout = QVBoxLayout(controls)
         sample_card = QGroupBox("Sample Information")
+        sample_card.setProperty("sampleScope", True)
         sample_form = QFormLayout(sample_card)
         sample_form.addRow(self.weight_label)
         sample_form.addRow("Sample weight (mg)", self.sample_weight)
@@ -271,7 +272,8 @@ class MpmsWidget(QWidget):
 
         mt_card = QGroupBox("M–T and Curie-Weiss")
         mt_form = QFormLayout(mt_card)
-        mt_form.addRow("Plot", self.mt_mode)
+        display_card = QGroupBox("M–T display")
+        QFormLayout(display_card).addRow("Plot", self.mt_mode)
         self.manual_split.hide()
         self.fit_branch.hide()
         mt_form.addRow("T min (K)", self.fit_t_min)
@@ -286,7 +288,6 @@ class MpmsWidget(QWidget):
         button_role(run_fit, "primary")
         run_fit.clicked.connect(self._run_fit)
         mt_form.addRow(run_fit)
-        mt_form.addRow(self.fit_result)
 
         mh_card = QGroupBox("M–H Sweeps")
         mh_form = QFormLayout(mh_card)
@@ -317,6 +318,7 @@ class MpmsWidget(QWidget):
         analysis_log.clicked.connect(self.export_analysis_log)
         figure_form.addRow(analysis_log)
         controls_layout.addWidget(sample_card)
+        controls_layout.addWidget(display_card)
         controls_layout.addWidget(mt_card)
         controls_layout.addWidget(mh_card)
         controls_layout.addWidget(style_card)
@@ -324,7 +326,10 @@ class MpmsWidget(QWidget):
         controls_layout.addStretch(1)
         controls_scroll = QScrollArea()
         controls_scroll.setWidgetResizable(True)
-        install_settings_panel(controls_scroll, controls, "mpms", "File-shared sample")
+        install_settings_panel(controls_scroll, controls, "mpms", "File-shared sample", sections={
+            display_card: "Plot", mh_card: "Plot", mt_card: "Analysis",
+            style_card: "Style", figure_card: "Export",
+        })
 
         splitter = WorkspaceSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
@@ -337,7 +342,7 @@ class MpmsWidget(QWidget):
         self.splitter = splitter
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
-        install_workspace(layout, splitter, "mpms")
+        install_workspace(layout, splitter, "mpms", results=[("Curie–Weiss", self.fit_result)])
 
     def choose_import_files(self) -> None:
         """Open a multi-file MPMS chooser."""

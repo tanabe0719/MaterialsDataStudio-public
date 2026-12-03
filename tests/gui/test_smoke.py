@@ -76,25 +76,21 @@ def test_main_window_has_registered_tabs(qtbot) -> None:  # type: ignore[no-unty
         "Context help",
         "Recovery Center…",
     ]
-    toolbar_actions = [
-        action for action in window.main_toolbar.actions() if not action.isSeparator()
+    toolbar = window.main_toolbar
+    assert window.save_action in toolbar.actions()
+    assert not window.save_action.icon().isNull()
+    widgets = [toolbar.widgetForAction(action) for action in toolbar.actions()]
+    assert widgets.index(window.document_caption) < widgets.index(window.module_mode) < widgets.index(window.analyze)
+    assert all(button in widgets for button in window.panel_buttons)
+    assert toolbar.iconSize().width() == 15
+    assert [window.module_mode.itemText(index) for index in range(window.module_mode.count())] == ["XRD", "MPMS", "PPMS"]
+    window._analysis_commands()
+    assert [action.text() for action in window.analyze_menu.actions() if not action.isSeparator()] == [
+        "Peak Fitting…", "Search–Match…", "Sequential Le Bail…", "Analysis Workbench…",
     ]
-    assert [action.text() for action in toolbar_actions] == [
-        "New Session",
-        "Open Session",
-        "Save Session",
-        "Import Data",
-        "Export Data",
-        "Export Figure",
-        "Send to Igor Pro",
-        "Edit current plot in Graph Editor",
-        "Undo",
-        "Redo",
+    assert window.canvas_export_menu.actions() == [
+        window.export_figure_action, window.export_data_action, window.edit_graph_action, window.send_to_igor_action,
     ]
-    assert all(not action.icon().isNull() for action in toolbar_actions)
-    assert window.main_toolbar.iconSize().width() == 15
-    assert window.module_tabs.tabBar().property("navigation") == "primary"
-    assert not window.module_tabs.tabBar().expanding()
 
 
 def test_view_menu_tracks_active_interactive_plot(qtbot):  # type: ignore[no-untyped-def]

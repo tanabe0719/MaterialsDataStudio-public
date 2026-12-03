@@ -265,7 +265,7 @@ def test_welcome_new_analysis_and_cancelled_browse(manager, monkeypatch):
     window: Any = manager.open_workspace("welcome")
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_: ([], ""))
     buttons = {button.text(): button for button in window.findChildren(QPushButton)}
-    buttons["Open Analysis Session…"].click()
+    buttons["Open files…"].click()
     assert manager.live("welcome") == [window]
     buttons["New Analysis Session"].click()
     drain()
