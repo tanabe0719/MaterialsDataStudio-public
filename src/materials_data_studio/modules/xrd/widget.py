@@ -562,7 +562,7 @@ class XrdWidget(QWidget):
         form.addRow("Maximum iterations", self.arpls_iterations)
         background_layout.addLayout(form)
         for button in self.background_buttons:
-            background_layout.addWidget(button)
+            background_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignRight)
         self.lattice_card = QGroupBox("Lattice Parameters")
         lattice_form = QFormLayout(self.lattice_card)
         lattice_form.setProperty("wrapInspectorRows", True)

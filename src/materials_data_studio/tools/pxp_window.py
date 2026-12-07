@@ -37,6 +37,7 @@ from materials_data_studio.tools.pxp_render import render_graph, render_wave
 from materials_data_studio.tools.pxp_style import COLORMAPS, igor_rgb, marker
 from materials_data_studio.tools.windows import ToolWindow
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.style_inputs import ColorButton
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
     install_workspace,
@@ -454,7 +455,7 @@ class PxpViewerWindow(ToolWindow):
             selector.setMaximumHeight(105)
             self.option_form.addRow("Trace", selector)
             visible = QCheckBox("Visible")
-            color = QPushButton("Color…")
+            color = ColorButton("#2563EB", choose=False)
             width = QLineEdit()
             marker_box = QComboBox()
             for label, value in [("None", ""), ("Circle", "o"), ("Square", "s"),
@@ -478,7 +479,7 @@ class PxpViewerWindow(ToolWindow):
                 marker_box.setCurrentIndex(max(0, marker_box.findData(symbol)))
                 current_color = settings.get("color", igor_rgb(trace.color_igor))
                 swatch = current_color if isinstance(current_color, str) else QColor.fromRgbF(*current_color).name()
-                color.setStyleSheet(f"background-color: {swatch};")
+                color.set_color(swatch)
                 self._building = False
 
             def trace_change(field: str, value: Any) -> None:
@@ -487,10 +488,10 @@ class PxpViewerWindow(ToolWindow):
                     self._change(graph, "traces", graph.traces[index].name, field, value)
 
             def choose_color() -> None:
-                chosen = QColorDialog.getColor(parent=self)
+                chosen = QColorDialog.getColor(QColor(color.color()), parent=self)
                 if chosen.isValid():
                     trace_change("color", chosen.name())
-                    color.setStyleSheet(f"background-color: {chosen.name()};")
+                    color.set_color(chosen.name())
 
             selector.currentRowChanged.connect(configure)
             visible.toggled.connect(lambda checked: trace_change("visible", checked))
