@@ -174,3 +174,97 @@ def test_themed_choice_popup_keeps_all_short_list_rows_accessible(qapp, qtbot):
         qapp.setPalette(palette)
         qapp.setProperty("materialsTheme", previous)
         qapp.setStyleSheet(stylesheet)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_menus_and_choice_popups_have_transparent_corners_with_translucent_fill(qapp, qtbot, theme):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtWidgets import QComboBox, QMenu
+
+    from materials_data_studio.ui.theme import POPUP_ALPHA
+
+    palette, stylesheet = qapp.palette(), qapp.styleSheet()
+    previous = qapp.property("materialsTheme")
+
+    def verify(popup):
+        assert popup.windowFlags() & Qt.WindowType.FramelessWindowHint
+        assert popup.windowFlags() & Qt.WindowType.NoDropShadowWindowHint
+        assert popup.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        pixels = popup.grab().toImage()
+        w, h = pixels.width(), pixels.height()
+        assert all(pixels.pixelColor(x, y).alpha() == 0 for x, y in ((0, 0), (w-1, 0), (0, h-1), (w-1, h-1)))
+        assert pixels.pixelColor(w // 2, h - round(4 * pixels.devicePixelRatio())).alpha() == POPUP_ALPHA
+
+    try:
+        apply_application_theme(qapp, theme)
+        combo = QComboBox()
+        combo.resize(96, 30)
+        combo.addItems(["Choice one", "A longer option shown in full", "Choice three"])
+        qtbot.addWidget(combo)
+        combo.show()
+        combo.showPopup()
+        view = combo.view()
+        popup = view.window()
+        qtbot.waitUntil(lambda: view.viewport().width() >= view.sizeHintForColumn(combo.modelColumn()))
+        assert popup.isVisible() and popup.width() > combo.width()
+        verify(popup)
+        combo.hidePopup()
+
+        menu = QMenu(combo)
+        menu.addAction("First action")
+        menu.addAction("Second action")
+        menu.addMenu("More actions").addAction("Nested action")
+        menu.popup(QPoint(35, 35))
+        qtbot.waitUntil(menu.isVisible)
+        verify(menu)
+        menu.close()
+    finally:
+        qapp.setPalette(palette)
+        qapp.setProperty("materialsTheme", previous)
+        qapp.setStyleSheet(stylesheet)
+
+def test_menu_blurs_the_mds_backdrop_instead_of_showing_a_sharp_edge(qapp, qtbot):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QMenu, QWidget
+
+    from materials_data_studio.ui.theme import POPUP_ALPHA
+
+    palette, stylesheet = qapp.palette(), qapp.styleSheet()
+    previous = qapp.property("materialsTheme")
+    try:
+        apply_application_theme(qapp, "dark")
+        window = QWidget()
+        qtbot.addWidget(window)
+        window.resize(440, 260)
+        window.setObjectName("BlurTestBackdrop")
+        window.setStyleSheet("QWidget#BlurTestBackdrop { background-color: white; }")
+        block = QWidget(window)
+        block.setObjectName("BlurTestEdge")
+        block.setStyleSheet("QWidget#BlurTestEdge { background-color: black; }")
+        block.setGeometry(0, 0, 100, window.height())
+        window.show()
+
+        menu = QMenu(window)
+        menu.addAction("A menu option with enough room")
+        menu.addAction("Second option")
+        menu.popup(window.mapToGlobal(QPoint(35, 40)))
+        def backdrop_ready():
+            pixels = menu.grab().toImage()
+            scale = pixels.devicePixelRatio()
+            return pixels.pixelColor(round(20 * scale), pixels.height() - round(4 * scale)).alpha() > POPUP_ALPHA
+
+        qtbot.waitUntil(backdrop_ready)
+        pixels = menu.grab().toImage()
+        scale = pixels.devicePixelRatio()
+        y = pixels.height() - round(4 * scale)
+        edge = menu.mapFromGlobal(window.mapToGlobal(QPoint(100, 0))).x()
+        black, near_black, near_white, white = [
+            pixels.pixelColor(round((edge + shift) * scale), y).red() for shift in (-22, -3, 3, 22)
+        ]
+        assert black < near_black < near_white < white
+        assert pixels.pixelColor(round(edge * scale), y).alpha() < 255
+        menu.close()
+    finally:
+        qapp.setPalette(palette)
+        qapp.setProperty("materialsTheme", previous)
+        qapp.setStyleSheet(stylesheet)

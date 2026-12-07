@@ -277,7 +277,9 @@ class GraphEditorWindow(PxpViewerWindow):
         from materials_data_studio.ui.analysis_canvas import action_button
         from materials_data_studio.ui.icons import interface_icon
         compatibility_action.setIcon(interface_icon("info"))
-        self.statusBar().addWidget(action_button(compatibility_action, icon_only=True))
+        compatibility_button = action_button(compatibility_action, icon_only=True)
+        compatibility_button.setProperty("statusIcon", True)
+        self.statusBar().addWidget(compatibility_button)
         self._action("Processing history / command recipe…", lambda: history_dialog(self))
         self.edit_menu = self.menuBar().addMenu("Edit")
         self.quick_toolbar = self.addToolBar("Graph Quick Actions")

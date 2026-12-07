@@ -208,6 +208,10 @@ Use the check and uncheck icons to change all checkboxes and the up and down ico
 
 Click a color control and choose **Standard** for a grid of presets or **Custom color** for the continuous palette, lightness, RGB/HSL values, and hexadecimal entry. Both tabs share **Opacity** and show **Current color** and **New color**. A new color starts at 100% opacity.
 
+![Standard color palette and opacity](screenshots/110_color_picker_standard.png)
+
+![Continuous color palette and RGB controls](screenshots/111_color_picker_custom.png)
+
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
 The short diagnostic has a **Details…** button for the complete message.
@@ -492,7 +496,7 @@ values in the Wave.
 
 ![Diffraction map with two labeled HKL tracks](screenshots/107_sequential_diffraction_map.png)
 
-![Refinement strategy with per-parameter initialization controls](screenshots/108_sequential_strategy.png)
+![Refinement strategy showing background and 2θ fit range settings](screenshots/108_sequential_strategy.png)
 
 ### 3.6 Phase Search–Match with an offline reference database
 

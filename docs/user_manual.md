@@ -320,6 +320,10 @@ Datasetsの検索欄の下に、全選択・全解除、選択行を上・下へ
 
 色の設定欄を押すと、**標準**タブで色見本から選ぶか、**ユーザー設定**タブで連続パレット・明度・RGB/HSL・カラーコードを調整できます。どちらのタブでも現在の色と新しい色を見比べながら不透明度を変更できます。新規の色は不透明度100%です。
 
+![標準パレットと不透明度](screenshots/110_color_picker_standard.png)
+
+![連続パレットとRGB指定](screenshots/111_color_picker_custom.png)
+
 ### 3.1 測定データを読み込む
 
 1. 上部で `XRD` を選ぶ。
@@ -522,7 +526,7 @@ Patterns一覧の上のチェック付き／空欄のアイコンで、全パタ
 
 ![複数のHKLを凡例付きで重ねた回折マップ](screenshots/107_sequential_diffraction_map.png)
 
-![初期値の引き継ぎを行ごとに設定する精密化戦略](screenshots/108_sequential_strategy.png)
+![バックグラウンドと2θのフィット範囲を設定する精密化戦略](screenshots/108_sequential_strategy.png)
 
 ### 3.6 Phase Search–Match：参照DBから既知相を探す
 

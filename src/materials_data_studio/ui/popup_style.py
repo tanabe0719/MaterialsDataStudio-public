@@ -7,16 +7,20 @@ from PySide6.QtCore import (
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QPoint,
+    QRect,
     QRectF,
     QSize,
     Qt,
     QTimer,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
+    QGraphicsEffect,
+    QMenu,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -56,37 +60,94 @@ class _ChoiceDelegate(QStyledItemDelegate):
         super().paint(painter, text, index)
 
 
-class _PopupBackground(QWidget):
+class _FrostedPopup(QGraphicsEffect):
+    """Draw the backdrop separately from the menu items and keyboard highlight."""
+
     def __init__(self, frame: QWidget) -> None:
         super().__init__(frame)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setGeometry(frame.rect())
-        self.lower()
-        self.show()
+        self.backdrop = QImage()
+        self.backdrop_rect = QRectF()
 
-    def paintEvent(self, event: QPaintEvent) -> None:
-        from materials_data_studio.ui.theme import DARK, LIGHT, current_theme
+    def capture(self) -> None:
+        frame = self.parent()
+        if not isinstance(frame, QWidget) or not frame.isVisible():
+            return
+        parent = frame.parentWidget() or QApplication.activeWindow()
+        while parent is not None and parent.window().windowType() == Qt.WindowType.Popup:
+            parent = parent.window().parentWidget()
+        if parent is None:
+            return
+        window = parent.window()
+        area = QRect(window.mapFromGlobal(frame.mapToGlobal(QPoint())), frame.size())
+        # Capture only the app underneath the popup, with padding for the blur.
+        region = area.adjusted(-16, -16, 16, 16).intersected(window.rect())
+        if not window.isVisible() or region.isEmpty():
+            return
+
+        from PIL import Image, ImageFilter
+
+        reduced = window.grab(region).toImage().scaled(
+            max(1, region.width() // 2), max(1, region.height() // 2),
+            Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation,
+        ).convertToFormat(QImage.Format.Format_RGBA8888)
+        if reduced.isNull():
+            return
+        width, height = reduced.width(), reduced.height()
+        blurred = Image.frombytes("RGBA", (width, height), bytes(reduced.constBits())).filter(ImageFilter.GaussianBlur(4))
+        self.backdrop = QImage(blurred.tobytes(), width, height, QImage.Format.Format_RGBA8888).copy()
+        self.backdrop_rect = QRectF(region.translated(-area.topLeft()))
+        self.update()
+
+    def draw(self, painter: QPainter) -> None:
+        from materials_data_studio.ui.theme import DARK, LIGHT, POPUP_ALPHA, current_theme
 
         tokens = DARK if current_theme() == "dark" else LIGHT
-        painter = QPainter(self)
+        outline = QPainterPath()
+        outline.addRoundedRect(self.sourceBoundingRect().adjusted(.5, .5, -.5, -.5), 9, 9)
+        painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(QColor(tokens.background))
-        painter.setPen(QPen(QColor(tokens.border), 1))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 9, 9)
+        fill = QColor(tokens.background)
+        fill.setAlpha(POPUP_ALPHA)
+        painter.fillPath(outline, fill)
+        if not self.backdrop.isNull():
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setClipPath(outline)
+            painter.setOpacity(.18)
+            painter.drawImage(self.backdrop_rect, self.backdrop)
+            painter.restore()
+        painter.strokePath(outline, QPen(QColor(tokens.border), 1))
+        painter.restore()
+        self.drawSource(painter)
+
+
+def _prepare_popup(frame: QWidget) -> None:
+    # Windows needs a frameless HWND for per-pixel alpha. The native popup
+    # shadow otherwise fills the rounded corners with a rectangular backing.
+    frame.setWindowFlags(frame.windowFlags() | Qt.WindowType.FramelessWindowHint
+                         | Qt.WindowType.NoDropShadowWindowHint)
+    frame.setAutoFillBackground(False)
+    frame.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
 
 class _PopupStyle(QObject):
-    """Polish Qt's lazy choice popup when its private frame is first shown."""
+    """Apply alpha-capable frames before Qt creates their native popup windows."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if event.type() not in {QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Resize} or not isinstance(watched, QWidget):
+        if event.type() not in {QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Hide} or not isinstance(watched, QWidget):
+            return False
+        if isinstance(watched, QMenu):
+            if event.type() == QEvent.Type.Polish:
+                _prepare_popup(watched)
+            if event.type() == QEvent.Type.Show:
+                self._show_backdrop(watched)
+            elif event.type() == QEvent.Type.Hide:
+                self._remove_backdrop(watched)
             return False
         if watched.metaObject().className() != "QComboBoxPrivateContainer":
             return False
-        if event.type() == QEvent.Type.Resize:
-            background = watched.findChild(_PopupBackground)
-            if background is not None:
-                background.setGeometry(watched.rect())
+        if event.type() == QEvent.Type.Hide:
+            self._remove_backdrop(watched)
             return False
         combo = watched.parentWidget()
         view = watched.findChild(QAbstractItemView)
@@ -94,8 +155,15 @@ class _PopupStyle(QObject):
             return False
         if not watched.property("mdsChoicePopup"):
             watched.setProperty("mdsChoicePopup", True)
-            watched.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-            watched.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            _prepare_popup(watched)
+            viewport = view.viewport()
+            view.setAutoFillBackground(False)
+            viewport.setAutoFillBackground(False)
+            palette = view.palette()
+            palette.setColor(QPalette.ColorRole.Base, Qt.GlobalColor.transparent)
+            palette.setColor(QPalette.ColorRole.Window, Qt.GlobalColor.transparent)
+            view.setPalette(palette)
+            viewport.setPalette(palette)
             layout = watched.layout()
             if layout is not None:
                 layout.setContentsMargins(5, 5, 5, 5)
@@ -103,32 +171,51 @@ class _PopupStyle(QObject):
             if delegate is not None and delegate.metaObject().className() in {"QComboBoxDelegate", "QComboMenuDelegate"}:
                 view.setItemDelegate(_ChoiceDelegate(combo, view))
                 view.setMouseTracking(True)
-            _PopupBackground(watched)
         if event.type() == QEvent.Type.Show:
-            palette = watched.palette()
-            fill = QApplication.palette().color(QPalette.ColorRole.Window)
-            palette.setColor(QPalette.ColorRole.Window, fill)
-            palette.setColor(QPalette.ColorRole.Base, fill)
-            watched.setPalette(palette)
-            QTimer.singleShot(0, watched, lambda: self._fit_height(watched, combo, view))
+            QTimer.singleShot(0, watched, lambda: self._fit_contents(watched, combo, view))
+            self._show_backdrop(watched)
         return False
 
     @staticmethod
-    def _fit_height(frame: QWidget, combo: QComboBox, view: QAbstractItemView) -> None:
+    def _show_backdrop(frame: QWidget) -> None:
+        if frame.graphicsEffect() is not None:
+            return
+        frame.setGraphicsEffect(_FrostedPopup(frame))
+
+        def capture() -> None:
+            effect = frame.graphicsEffect()
+            if isinstance(effect, _FrostedPopup):
+                effect.capture()
+
+        QTimer.singleShot(0, frame, capture)
+
+    @staticmethod
+    def _remove_backdrop(frame: QWidget) -> None:
+        if isinstance(frame.graphicsEffect(), _FrostedPopup):
+            # Qt removes the effect on None, which the PySide type stub omits.
+            frame.setGraphicsEffect(None)  # pyright: ignore[reportArgumentType]
+
+    @staticmethod
+    def _fit_contents(frame: QWidget, combo: QComboBox, view: QAbstractItemView) -> None:
         if not frame.isVisible():
             return
         viewport = view.viewport()
         visible_rows = min(combo.count(), combo.maxVisibleItems())
-        required = frame.height() - viewport.height() + sum(
+        required_height = frame.height() - viewport.height() + sum(
             max(0, view.sizeHintForRow(row)) for row in range(visible_rows)
         )
+        required_width = frame.width() - viewport.width() + view.sizeHintForColumn(combo.modelColumn())
         screen = frame.screen()
-        if required <= frame.height() or screen is None:
+        if screen is None:
             return
         available = screen.availableGeometry()
-        height = min(required, available.height())
+        width = min(max(frame.width(), required_width), available.width())
+        height = min(max(frame.height(), required_height), available.height())
+        if (width, height) == (frame.width(), frame.height()):
+            return
+        x = max(available.left(), min(frame.x(), available.right() + 1 - width))
         y = max(available.top(), min(frame.y(), available.bottom() + 1 - height))
-        frame.setGeometry(frame.x(), y, frame.width(), height)
+        frame.setGeometry(x, y, width, height)
 
 
 def install_popup_style(app: QApplication) -> None:
