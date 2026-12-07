@@ -83,10 +83,12 @@ def dataset_toolbar(density, set_visible, move, search: QLineEdit) -> QWidget:
     density.currentIndexChanged.connect(sync)
     density.hide()
     sync(density.currentIndex())
+    search.setProperty("historyObserved", True)
     search.hide()
     search_toggle = QPushButton("Search datasets")
     dataset_action(search_toggle, "search")
     search_toggle.setCheckable(True)
+    search_toggle.setProperty("historyObserved", True)
 
     def toggle_search(shown: bool) -> None:
         search.setVisible(shown)
@@ -382,12 +384,14 @@ def sidebar_disclosure(title: str, body: QWidget, key: str, icon: str = "") -> Q
     if icon:
         toggle.setIcon(interface_icon(icon))
     toggle.setProperty("sidebarDisclosure", True)
+    toggle.setProperty("historyObserved", True)
     toggle.setCheckable(True)
     arrow = QToolButton()
     arrow.setProperty("sectionToggle", True)
     arrow.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     arrow.setIconSize(QSize(12, 12))
     arrow.setAccessibleName(title)
+    arrow.setProperty("historyObserved", True)
     arrow.clicked.connect(toggle.toggle)
     row.addWidget(toggle, 1)
     row.addWidget(arrow)

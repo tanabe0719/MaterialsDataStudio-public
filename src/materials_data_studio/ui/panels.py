@@ -40,6 +40,7 @@ class CardCollapse(QObject):
         outer.addWidget(self.body)
         self.toggle = QToolButton(card)
         self.toggle.setProperty("sectionToggle", True)
+        self.toggle.setProperty("historyObserved", True)
         self.toggle.setCheckable(True)
         self.toggle.setChecked(True)
         self.toggle.setIcon(disclosure_icon(True))

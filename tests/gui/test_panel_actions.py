@@ -486,4 +486,5 @@ def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
     datasets.search.setText("synthetic")
     buttons[-1].click()
     assert datasets.search.isHidden() and datasets.search.text() == ""
+    assert not window.state.modified
     assert all(not datasets.palette_combo.itemIcon(i).isNull() for i in range(datasets.palette_combo.count()))

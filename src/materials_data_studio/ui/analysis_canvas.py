@@ -54,6 +54,7 @@ class AnalysisCanvas(QWidget):
         self.controls.addWidget(self.range_button)
         self.legend_button = action_button(icon_only=True)
         self.legend_button.setProperty("legendToggle", True)
+        self.legend_button.setProperty("historyObserved", False)
         self.legend_button.hide()
         self.controls.addWidget(self.legend_button)
         self.cursor_button = action_button()
@@ -123,6 +124,7 @@ class AnalysisCanvas(QWidget):
         toggle.toggled.connect(action.setChecked)
         self.legend_button.setDefaultAction(action)
         self.legend_button.show()
+        toggle.setParent(self)
         toggle.hide()
 
     def add_results(self, entries: list[tuple[str, QWidget]]) -> None:

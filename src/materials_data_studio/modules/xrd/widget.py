@@ -666,6 +666,7 @@ class XrdWidget(QWidget):
             for index in range(self.display_axis.count()):
                 axis.addItem(self.display_axis.itemText(index), self.display_axis.itemData(index))
             axis.setCurrentIndex(self.display_axis.currentIndex())
+            self.display_axis.setParent(canvas)
             self.display_axis.hide()
             axis.currentIndexChanged.connect(self.display_axis.setCurrentIndex)
             self.display_axis.currentIndexChanged.connect(axis.setCurrentIndex)
