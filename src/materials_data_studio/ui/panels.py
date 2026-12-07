@@ -94,8 +94,8 @@ def compact_forms(root: QWidget) -> None:
         slider.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
     for form in root.findChildren(QFormLayout):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        wide_row = form.parentWidget()
-        wrap = QFormLayout.RowWrapPolicy.WrapAllRows if wide_row is not None and wide_row.property("wrapInspectorRows") else QFormLayout.RowWrapPolicy.WrapLongRows
+        wrap = (QFormLayout.RowWrapPolicy.WrapAllRows if form.property("wrapInspectorRows")
+                else QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setRowWrapPolicy(wrap)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setHorizontalSpacing(8)
@@ -131,6 +131,7 @@ def settings_tabs(
     for title in ("Data", "Style", "Analysis", "Export"):
         page = QWidget()
         page.setProperty("sidebarPanel", True)
+        page.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(4, 4, 4, 4)
         search = QLineEdit()

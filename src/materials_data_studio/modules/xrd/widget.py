@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -564,7 +565,7 @@ class XrdWidget(QWidget):
             background_layout.addWidget(button)
         self.lattice_card = QGroupBox("Lattice Parameters")
         lattice_form = QFormLayout(self.lattice_card)
-        self.lattice_card.setProperty("wrapInspectorRows", True)
+        lattice_form.setProperty("wrapInspectorRows", True)
         lattice_form.addRow("Symmetry", self.lattice_symmetry)
         for name, label in (
             ("a", "a (Å)"),
@@ -601,7 +602,9 @@ class XrdWidget(QWidget):
         self.size_strain_card = QGroupBox("Particle size & strain")
         self.orientation_card = QGroupBox("Preferred orientation")
         self._size_strain_form = QFormLayout(self.size_strain_card)
+        self._size_strain_form.setProperty("wrapInspectorRows", True)
         self._orientation_form = QFormLayout(self.orientation_card)
+        self._orientation_form.setProperty("wrapInspectorRows", True)
         self._cif_profile_controls_ready = False
         self._show_cif_profile_controls(False)
         self.peak_fitting_card = QGroupBox("CIF-Constrained Peak Fitting")
@@ -1184,7 +1187,8 @@ class XrdWidget(QWidget):
         size_form.addRow("Iso strain (%)", self.isotropic_strain)
 
         form = self._orientation_form
-        self.orientation_enabled = QCheckBox("Enable preferred orientation")
+        self.orientation_enabled = QCheckBox("Enable")
+        self.orientation_enabled.setAccessibleName("Enable preferred orientation")
         form.addRow(self.orientation_enabled)
         self.orientation_geometry = QComboBox()
         self.orientation_geometry.setProperty("mdsTranslateItems", True)
@@ -1195,6 +1199,8 @@ class XrdWidget(QWidget):
         indices = QHBoxLayout()
         for field, name, default in zip(self.orientation_hkl, "hkl", (0, 0, 1), strict=True):
             field.setAccessibleName(name)
+            field.setMinimumWidth(60)
+            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             field.setRange(-99, 99)
             field.setValue(default)
             field.setKeyboardTracking(False)

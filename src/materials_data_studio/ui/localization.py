@@ -22,7 +22,8 @@ from materials_data_studio.core.settings import create_settings
 JA = {
     "Analyze": "解析",
     "Selection": "選択対象",
-    "Display and stacking": "表示軸と重ね方",
+    "Display and stacking": "表示と重ね方",
+    "Enable": "有効にする",
     "Radiation and calibration": "放射線と較正",
     "Apply to all: {count} XRD datasets": "すべてのXRDデータ（{count}件）に適用",
     "Search–Match…": "相の検索・照合…",

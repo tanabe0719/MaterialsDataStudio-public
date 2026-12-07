@@ -680,6 +680,20 @@ Cl1 Cl 0.5 0.5 0.5
     assert widget._lattice_update_timer.interval() == widget._LIVE_CIF_SETTLE_MS
     widget._lattice_update_timer.stop()
 
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QScrollArea, QTabWidget
+
+    widget.resize(910, 520)
+    widget.splitter.panel_actions[1].setChecked(True)
+    inspector = widget.findChild(QTabWidget, "SettingsNavigation")
+    inspector.setCurrentIndex(2)
+    qtbot.wait(20)
+    viewport = inspector.currentWidget().findChild(QScrollArea).viewport()
+    for control in (*widget.lattice_sliders.values(), *widget.orientation_hkl):
+        assert control.isVisible()
+        assert control.mapTo(viewport, QPoint()).x() >= 0
+        assert control.mapTo(viewport, control.rect().bottomRight()).x() < viewport.width()
+
     scheduled: list[bool] = []
     monkeypatch.setattr(
         widget,
