@@ -410,13 +410,12 @@ def sidebar_disclosure(title: str, body: QWidget, key: str, icon: str = "") -> Q
     return host
 
 
-def palette_section(combo: QWidget, buttons: list[QWidget], key: str, preview: QWidget) -> QWidget:
+def palette_section(combo: QWidget, buttons: list[QWidget], key: str) -> QWidget:
     body = QWidget()
     fields = QVBoxLayout(body)
     fields.setContentsMargins(0, 0, 0, 0)
     fields.setSpacing(4)
     fields.addWidget(combo)
-    fields.addWidget(preview)
     fields.addWidget(ActionBar([buttons]))
     return sidebar_disclosure("Series colors", body, key, "palette")
 

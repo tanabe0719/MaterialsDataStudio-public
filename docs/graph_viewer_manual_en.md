@@ -13,6 +13,8 @@ arrows or field step buttons to edit values. Plot zoom gestures remain available
 
 Use the panel icons below **Workspace** to show or hide the left and right panes. Expand property sections with their chevrons. Color controls show their current color behind the hexadecimal code. Click the code to open the color picker.
 
+Select a preset or enter a hexadecimal value or RGB channels. **Opacity** starts at 100%. Lower it to make the selected color translucent.
+
 ## Contents
 
 - [1. Getting started and the workspace](#section-1)

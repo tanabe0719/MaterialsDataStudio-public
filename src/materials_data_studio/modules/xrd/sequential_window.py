@@ -83,6 +83,7 @@ from materials_data_studio.modules.xrd.sequential_results import (
     series_rows,
     trends,
 )
+from materials_data_studio.plotting.colors import qt_color
 from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
@@ -226,8 +227,14 @@ class SequentialLeBailWindow(QMainWindow):
         install_workspace(layout, splitter, "sequential_le_bail", canvas_controls=False)
         from materials_data_studio.ui.workspace_layout import panel_button
 
+        self.menuBar().setNativeMenuBar(False)
+        panels = QWidget(self.menuBar())
+        panel_row = QHBoxLayout(panels)
+        panel_row.setContentsMargins(0, 0, 4, 0)
+        panel_row.setSpacing(3)
         for action in splitter.panel_actions:
-            toolbar.addWidget(panel_button(action))
+            panel_row.addWidget(panel_button(action))
+        self.menuBar().setCornerWidget(panels, Qt.Corner.TopRightCorner)
         self.statusBar().addPermanentWidget(button("Send to Graph Editor", self.send_graph, icon="graph"))
         self.progress.connect(self.show_progress)
         menu = self.menuBar().addMenu("File")
@@ -1172,7 +1179,7 @@ class SequentialLeBailWindow(QMainWindow):
                 valid = np.isfinite(curve.error_y)
                 if np.any(valid):
                     self.trend_plot.addItem(pg.ErrorBarItem(x=curve.x[valid], y=curve.y[valid], height=2 * curve.error_y[valid],
-                                                           pen=pg.mkPen(curve.style.color)))
+                                                           pen=pg.mkPen(qt_color(curve.style.color))))
 
     def draw_results(self):
         headers = ("Order", "Dataset", "Condition", "Branch", "Phase", "Status", "a", "b", "c", "Volume", "Rwp")
@@ -1296,8 +1303,8 @@ class SequentialLeBailWindow(QMainWindow):
             pen_style = {"--": Qt.PenStyle.DashLine, ":": Qt.PenStyle.DotLine,
                          "-.": Qt.PenStyle.DashDotLine}.get(curve.style.line_style, Qt.PenStyle.SolidLine)
             item = self.map_plot.plot(curve.x, curve.y, name=curve.label,
-                                      pen=pg.mkPen(curve.style.color, width=1.5, style=pen_style),
-                                      symbol="o", symbolSize=4, symbolBrush=curve.style.color, connect="finite")
+                                      pen=pg.mkPen(qt_color(curve.style.color), width=1.5, style=pen_style),
+                                      symbol="o", symbolSize=4, symbolBrush=qt_color(curve.style.color), connect="finite")
             self.map_track_items.append(item)
         if len(self.map_tracks) < len(requested):
             self.map_message.setText(self.map_message.text() + " · " + tr("Some HKL tracks have no fitted reflections."))

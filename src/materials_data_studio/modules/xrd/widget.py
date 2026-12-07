@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QPointF, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QAction, QColor
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -86,6 +86,7 @@ from materials_data_studio.modules.xrd.transforms import (
     normalization_factor,
     tof_to_d,
 )
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.interactive_cursor import PlotCursor
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
@@ -436,8 +437,10 @@ class XrdWidget(QWidget):
         self.arpls_iterations = QSpinBox()
         self.arpls_iterations.setRange(1, 1000)
         self.arpls_iterations.setValue(50)
-        estimate = QPushButton("Estimate Background")
-        apply = QPushButton("Apply Background")
+        estimate = QPushButton("Estimate")
+        estimate.setToolTip("Estimate Background")
+        apply = QPushButton("Apply")
+        apply.setToolTip("Apply Background")
         clear = QPushButton("Clear Background")
         estimate.clicked.connect(self._estimate_background)
         apply.clicked.connect(lambda: self._set_background_enabled(True))
@@ -566,8 +569,12 @@ class XrdWidget(QWidget):
         form.addRow("Convergence ratio", self.arpls_ratio)
         form.addRow("Maximum iterations", self.arpls_iterations)
         background_layout.addLayout(form)
+        background_actions = QHBoxLayout()
+        background_actions.setSpacing(4)
+        background_actions.addStretch()
         for button in self.background_buttons:
-            background_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignRight)
+            background_actions.addWidget(button)
+        background_layout.addLayout(background_actions)
         self.lattice_card = QGroupBox("Lattice Parameters")
         lattice_form = QFormLayout(self.lattice_card)
         lattice_form.setProperty("wrapInspectorRows", True)
@@ -1900,18 +1907,18 @@ class XrdWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = get_plot_color(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(qt_color(dataset.plot_style.color), self)
         if color.isValid():
             old_color = dataset.plot_style.color
-            dataset.plot_style.color = color.name()
+            dataset.plot_style.color = color_code(color)
             if dataset.metadata.get("phase_annotation"):
                 if dataset.plot_style.marker_fill_color == old_color:
-                    dataset.plot_style.marker_fill_color = color.name()
+                    dataset.plot_style.marker_fill_color = color_code(color)
                     self.marker_fill.blockSignals(True)
-                    self.marker_fill.setText(color.name())
+                    self.marker_fill.setText(color_code(color))
                     self.marker_fill.blockSignals(False)
-                dataset.plot_style.marker_edge_color = color.name()
-            self.style_color.set_color(color.name())
+                dataset.plot_style.marker_edge_color = color_code(color)
+            self.style_color.set_color(color_code(color))
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()
@@ -1926,7 +1933,7 @@ class XrdWidget(QWidget):
         dataset.plot_style.marker_size = self.marker_size.value()
         dataset.plot_style.marker_edge_width = self.marker_width.value()
         fill = self.marker_fill.text().strip()
-        if fill.lower() != "none" and not QColor(fill).isValid():
+        if fill.lower() != "none" and not qt_color(fill).isValid():
             return
         dataset.plot_style.marker_fill_color = None if fill.lower() == "none" else fill
         dataset.plot_style.legend_text = self.legend_text.text().strip()
@@ -1947,7 +1954,7 @@ class XrdWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None or dataset.metadata.get("phase_annotation") != "matched":
             return
-        if not QColor(self.phase_label_color.text()).isValid():
+        if not qt_color(self.phase_label_color.text()).isValid():
             return
         dataset.metadata.update(phase_label_enabled=self.phase_label_enabled.isChecked(),
                                 phase_label_formula=self.phase_label_formula.isChecked(),

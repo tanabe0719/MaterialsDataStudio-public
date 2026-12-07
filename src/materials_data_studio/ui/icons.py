@@ -39,28 +39,20 @@ def toolbar_icon_path(name: str, theme: str) -> Path:
     return directory / f"{name}.png"
 
 
-@lru_cache(maxsize=40)
-def toolbar_icon(name: str, theme: str) -> QIcon:
-    """Load one generated toolbar icon from the active theme set."""
-    path = toolbar_icon_path(name, theme)
-    if not path.is_file():
-        raise FileNotFoundError(f"Toolbar icon resource was not found: {path}")
-    return QIcon(str(path))
-
-
 class _LineIcon(QIconEngine):
-    def __init__(self, paths: tuple[tuple[tuple[float, float], ...], ...], tone: str) -> None:
+    def __init__(self, paths: tuple[tuple[tuple[float, float], ...], ...], tone: str, theme: str | None = None) -> None:
         super().__init__()
         self.paths = paths
         self.tone = tone
+        self.theme = theme
 
     def clone(self):
-        return _LineIcon(self.paths, self.tone)
+        return _LineIcon(self.paths, self.tone, self.theme)
 
     def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
         from materials_data_studio.ui.theme import DARK, LIGHT, current_theme
 
-        tokens = DARK if current_theme() == "dark" else LIGHT
+        tokens = DARK if (self.theme or current_theme()) == "dark" else LIGHT
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(rect.topLeft())
@@ -151,6 +143,31 @@ _INTERFACE_ICONS = {
     "rename": (((3, 10), (11, 2), (14, 5), (6, 13), (2, 14), (3, 10)), ((9, 4), (12, 7))),
     "remove": (((2, 4), (14, 4)), ((5, 4), (5, 2), (11, 2), (11, 4)), ((4, 6), (5, 14), (11, 14), (12, 6))),
 }
+
+
+_TOOLBAR_ICONS = {
+    "new": (((8, 2), (3, 2), (3, 14), (12, 14), (12, 11)), ((11, 2), (11, 8)), ((8, 5), (14, 5))),
+    "open": (((2, 13), (2, 4), (6, 4), (8, 6), (13, 6)), ((2, 13), (5, 8), (15, 8), (12, 13), (2, 13))),
+    "save": _INTERFACE_ICONS["save"],
+    "import": _INTERFACE_ICONS["import"],
+    "export_data": _INTERFACE_ICONS["export"],
+    "export_figure": (((8, 3), (2, 3), (2, 13), (14, 13), (14, 8)), ((4.5, 10), (7, 7.5), (10, 10)),
+                      ((9, 6), (14, 1.5)), ((10, 1.5), (14, 1.5), (14, 5.5))),
+    "undo": (((5.5, 3), (2, 6.5), (5.5, 10)), ((2, 6.5), (10, 6.5), (12.5, 7.5), (13.5, 9.5), (13.5, 12), (12, 14))),
+    "send_to_igor": (((2, 6), (2, 13.5), (12, 13.5), (12, 9)), ((4, 11), (7, 7.5), (9, 9)),
+                     ((8.5, 6), (14, 2)), ((10, 2), (14, 2), (14, 6))),
+    "edit_graph": (((2, 3), (2, 13.5), (13, 13.5)), ((4, 10), (6.5, 7), (8.5, 9)),
+                   ((9, 7), (13, 2), (15, 3.5), (11, 8.5), (9, 9), (9, 7))),
+}
+_TOOLBAR_ICONS["redo"] = tuple(tuple((16 - x, y) for x, y in path) for path in _TOOLBAR_ICONS["undo"])
+
+
+@lru_cache(maxsize=40)
+def toolbar_icon(name: str, theme: str) -> QIcon:
+    """Draw quick actions using the same strokes as the workspace icons."""
+    if name not in _TOOLBAR_ICONS:
+        raise ValueError(f"Unknown toolbar icon: {name}")
+    return QIcon(_LineIcon(_TOOLBAR_ICONS[name], "text_muted", theme))
 
 
 @lru_cache(maxsize=128)

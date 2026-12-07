@@ -206,6 +206,8 @@ affected, including those hidden by the filter.
 
 Use the check and uncheck icons to change all checkboxes and the up and down icons to reorder the selected item. The display icon opens Compact and Detailed, followed by Search. **Series colors** shows color previews in the palette list. Use the palette icon to edit custom colors and the reverse icon to change color order.
 
+Click a color control to choose a preset or enter a hexadecimal value or RGB channels. Use **Opacity** to adjust transparency. It starts at 100% for a fully opaque color.
+
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
 The short diagnostic has a **Details…** button for the complete message.
@@ -351,9 +353,9 @@ values: factor 10 gives 1×, 10×, 100×. Linear mode uses additive offsets.
 
 ![arPLS background estimate overlaid on measured data](screenshots/03_xrd_background.png)
 
-Select measured data, set arPLS parameters, and press `Estimate Background`.
+Select measured data, set arPLS parameters, and press `Estimate`.
 Inspect the overlaid estimate, especially at sharp peaks, amorphous humps, and
-measurement edges. `Apply Background` enables subtraction and removes the
+measurement edges. `Apply` enables subtraction and removes the
 preview line; `Clear Background` restores the uncorrected display. Larger λ
 generally makes the baseline smoother. Use a convergence ratio between 0 and 1
 and a positive iteration count.

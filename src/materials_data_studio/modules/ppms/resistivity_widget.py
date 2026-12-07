@@ -8,7 +8,6 @@ from typing import Any
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -43,6 +42,7 @@ from materials_data_studio.modules.ppms.resistivity_parser import (
     ResistivityParseResult,
     parse_resistivity_text,
 )
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
     export_figure,
@@ -679,13 +679,13 @@ class ResistivityWidget(QWidget):
             if isinstance(stored, dict)
             else default_plot_style(int(self.bridge.currentData()) - 1)
         )
-        color = get_plot_color(QColor(style.color), self)
+        color = get_plot_color(qt_color(style.color), self)
         if color.isValid():
-            style.color = color.name()
+            style.color = color_code(color)
             setting["style"] = style.to_dict()
             dataset.plot_style = style
             self.dataset_list.refresh_style_indicators()
-            self.style_color.set_color(color.name())
+            self.style_color.set_color(color_code(color))
             self.state.modified = True
             self.refresh_plot()
 

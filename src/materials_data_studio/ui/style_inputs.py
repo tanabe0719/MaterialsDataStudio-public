@@ -6,10 +6,31 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QColorDialog, QComboBox, QDialogButtonBox, QPushButton, QWidget
+from PySide6.QtCore import QEvent, QRegularExpression, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFontDatabase,
+    QGuiApplication,
+    QIcon,
+    QPainter,
+    QPixmap,
+    QRegularExpressionValidator,
+)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QGridLayout,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
+from materials_data_studio.plotting.colors import color_code, qt_color, rgb_channels
 from materials_data_studio.ui.preview_assets import pixels_icon, preview_icon
 
 
@@ -47,54 +68,137 @@ class FontEdit(QComboBox):
         self.setCurrentText(value)
 
 
-def color_swatch_style(color: QColor) -> str:
+def color_swatch_style(color: QColor, background: QColor) -> str:
     if not color.isValid():
         return "text-align: center;"
-    channels = (color.redF(), color.greenF(), color.blueF())
+    alpha = color.alphaF()
+    channels = (
+        (sample * alpha + base * (1 - alpha)) / 255
+        for sample, base in zip(rgb_channels(color), rgb_channels(background), strict=True)
+    )
     linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
     luminance = sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
     foreground = "#FFFFFF" if luminance < 0.179 else "#111827"
-    return f"background-color: {color.name()}; color: {foreground}; font-weight: 600; text-align: center;"
+    background_format = QColor.NameFormat.HexRgb if color.alpha() == 255 else QColor.NameFormat.HexArgb
+    return f"background-color: {color.name(background_format)}; color: {foreground}; font-weight: 600; text-align: center;"
+
+
+_COLOR_PRESETS = (
+    "#000000", "#52525B", "#A1A1AA", "#FFFFFF", "#4F46E5", "#7C3AED",
+    "#1D4ED8", "#0891B2", "#0F766E", "#15803D", "#4D7C0F", "#A16207",
+    "#B45309", "#C2410C", "#B91C1C", "#BE185D", "#F472B6", "#FDE047",
+)
+
+
+class PlotColorDialog(QDialog):
+    """Explicit RGB and opacity controls with a palette that stays fixed."""
+
+    def __init__(self, initial: QColor, parent: QWidget, title: str) -> None:
+        super().__init__(parent)
+        from materials_data_studio.ui.localization import tr
+
+        self.setWindowTitle(tr(title))
+        self.setMinimumWidth(285)
+        initial = initial if initial.isValid() else QColor("#000000")
+        self.selection: str | None = None
+        layout = QVBoxLayout(self)
+        presets = QGridLayout()
+        presets.setSpacing(4)
+        for index, code in enumerate(_COLOR_PRESETS):
+            swatch = QPushButton()
+            swatch.setFixedWidth(33)
+            swatch.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            swatch.setAutoDefault(False)
+            swatch.setToolTip(code)
+            swatch.setAccessibleName(code)
+            swatch.setStyleSheet(f"QPushButton {{ background: {code}; }}")
+            swatch.clicked.connect(lambda _checked=False, value=code: self.set_rgb(QColor(value)))
+            presets.addWidget(swatch, index // 6, index % 6)
+        layout.addLayout(presets)
+
+        form = QFormLayout()
+        self.hex_edit = QLineEdit()
+        self.hex_edit.setProperty("mdsLiteralData", True)
+        self.hex_edit.setValidator(QRegularExpressionValidator(QRegularExpression("#?[0-9A-Fa-f]{6}"), self.hex_edit))
+        self.hex_edit.textEdited.connect(self._hex_edited)
+        form.addRow(tr("Hex color"), self.hex_edit)
+        self.rgb_fields: list[QSpinBox] = []
+        for label in ("R", "G", "B"):
+            field = QSpinBox()
+            field.setRange(0, 255)
+            field.valueChanged.connect(self._rgb_edited)
+            self.rgb_fields.append(field)
+            form.addRow(label, field)
+        self.opacity = QDoubleSpinBox()
+        self.opacity.setRange(0, 100)
+        self.opacity.setDecimals(1)
+        self.opacity.setSuffix(" %")
+        self.opacity.setValue(initial.alphaF() * 100)
+        form.addRow(tr("Opacity"), self.opacity)
+        layout.addLayout(form)
+
+        self.footer = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.footer.accepted.connect(self.accept)
+        self.footer.rejected.connect(self.reject)
+        layout.addWidget(self.footer)
+        self.set_rgb(initial)
+        self.hex_edit.selectAll()
+        self.hex_edit.setFocus()
+
+    def set_rgb(self, color: QColor) -> None:
+        self.hex_edit.setText(color.name().upper())
+        for field, channel in zip(self.rgb_fields, rgb_channels(color), strict=True):
+            with QSignalBlocker(field):
+                field.setValue(channel)
+        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
+
+    def _hex_edited(self, text: str) -> None:
+        valid = self.hex_edit.hasAcceptableInput()
+        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(valid)
+        if valid:
+            for field, channel in zip(self.rgb_fields, rgb_channels(QColor("#" + text.removeprefix("#"))), strict=True):
+                with QSignalBlocker(field):
+                    field.setValue(channel)
+
+    def _rgb_edited(self) -> None:
+        self.hex_edit.setText(self.current_color().name().upper())
+        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
+
+    def current_color(self) -> QColor:
+        red, green, blue = (field.value() for field in self.rgb_fields)
+        return QColor(red, green, blue, round(self.opacity.value() * 255 / 100))
+
+    def accept(self) -> None:
+        if self.selection is not None or self.hex_edit.hasAcceptableInput():
+            super().accept()
 
 
 def choose_plot_color(
     initial: QColor, parent: QWidget, title: str = "Choose color", *,
     alternatives: tuple[tuple[str, str], ...] = (),
 ) -> str | None:
-    """Use Qt's color picker with the application palette and optional special values."""
     from materials_data_studio.ui.localization import tr
-    from materials_data_studio.ui.theme import DARK, LIGHT, current_theme
 
-    dialog = QColorDialog(parent)
-    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog)
-    dialog.setWindowTitle(tr(title))
-    tokens = DARK if current_theme() == "dark" else LIGHT
-    dialog.setStyleSheet(f"QColorDialog {{ background-color: {tokens.background}; }}")
-    if initial.isValid():
-        dialog.setCurrentColor(initial)
-    value: str | None = None
+    dialog = PlotColorDialog(initial, parent, title)
 
     def choose_special(selection: str) -> None:
-        nonlocal value
-        value = selection
+        dialog.selection = selection
         dialog.accept()
 
-    footer = dialog.findChild(QDialogButtonBox)
-    if footer is not None:
-        for caption, selection in alternatives:
-            button = footer.addButton(tr(caption), QDialogButtonBox.ButtonRole.ResetRole)
-            button.clicked.connect(lambda _checked=False, selected=selection: choose_special(selected))
+    for caption, selection in alternatives:
+        button = dialog.footer.addButton(tr(caption), QDialogButtonBox.ButtonRole.ResetRole)
+        button.clicked.connect(lambda _checked=False, selected=selection: choose_special(selected))
     try:
-        if dialog.exec() != QColorDialog.DialogCode.Accepted:
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
-        return dialog.selectedColor().name() if value is None else value
+        return color_code(dialog.current_color()) if dialog.selection is None else dialog.selection
     finally:
         dialog.deleteLater()
 
 
 def get_plot_color(initial: QColor, parent: QWidget, title: str = "Choose color") -> QColor:
     selected = choose_plot_color(initial, parent, title)
-    return QColor(selected) if selected is not None else QColor()
+    return qt_color(selected) if selected is not None else QColor()
 
 
 class ColorButton(QPushButton):
@@ -113,12 +217,12 @@ class ColorButton(QPushButton):
         return self.text()
 
     def set_color(self, color: str) -> None:
-        selected = QColor(color)
-        self.setText(selected.name().upper() if selected.isValid() else color)
-        self.setStyleSheet(color_swatch_style(selected))
+        selected = qt_color(color)
+        self.setText(color_code(selected).upper() if selected.isValid() else color)
+        self.setStyleSheet(color_swatch_style(selected, self.palette().window().color()))
 
     def _choose_color(self) -> None:
-        selected = choose_plot_color(QColor(self.color()), self)
+        selected = choose_plot_color(qt_color(self.color()), self)
         if selected is not None:
             self.set_color(selected)
 
@@ -150,12 +254,12 @@ class ColorEdit(ColorButton):
         changed = value != self._value
         self._value = value
         self.allow_none |= value.casefold() == "none"
-        selected = QColor(value)
-        caption = (selected.name().upper() if selected.isValid()
+        selected = qt_color(value)
+        caption = (color_code(selected).upper() if selected.isValid()
                    else tr("No fill") if value.casefold() == "none" else value or self._placeholder or tr("Automatic"))
         if super().text() != caption:
             super().setText(caption)
-        style = color_swatch_style(selected)
+        style = color_swatch_style(selected, self.palette().window().color())
         if self.styleSheet() != style:
             self.setStyleSheet(style)
         if changed:
@@ -172,7 +276,7 @@ class ColorEdit(ColorButton):
         alternatives = (("Automatic", ""),)
         if self.allow_none:
             alternatives += (("No fill", "none"),)
-        selected = choose_plot_color(QColor(self.text()), self, alternatives=alternatives)
+        selected = choose_plot_color(qt_color(self.text()), self, alternatives=alternatives)
         if selected is not None:
             self.setText(selected)
             self.editingFinished.emit()

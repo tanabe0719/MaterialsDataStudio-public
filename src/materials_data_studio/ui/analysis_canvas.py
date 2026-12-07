@@ -166,7 +166,7 @@ class AnalysisCanvas(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         style = Qt.ToolButtonStyle.ToolButtonIconOnly if self.width() < 690 else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        for button in (self.range_button, self.cursor_button, self.export, self.focus_button):
+        for button in (self.range_button, self.legend_button, self.cursor_button, self.export, self.focus_button):
             if button.toolButtonStyle() != style:
                 button.setToolButtonStyle(style)
 

@@ -269,7 +269,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QWidget#AnalysisResultsDrawer QToolButton {{ color: {tokens.primary}; }}
     QLabel[inspectorHeader="true"] {{ font-weight: 600; padding: 4px 0; }}
     QFrame[panelSurface="true"], QWidget[panelSurface="true"] {{ background: {tokens.surface}; }}
-    QFrame[toolbarSurface="true"] {{ background: {tokens.surface}; border-bottom: 1px solid {tokens.border}; }}
+    QFrame[toolbarSurface="true"] {{ background: {tokens.background}; border: none; }}
     QDockWidget::title {{
         background: {tokens.surface_muted};
         padding: 5px 8px;
@@ -338,7 +338,6 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         border: 1px solid {tokens.border};
         border-radius: 5px;
     }}
-    QFrame#WelcomeSeparator {{ background: {tokens.border}; }}
     QWidget#WelcomeRecentEmpty {{ background: transparent; }}
     QListWidget#WelcomeRecentList {{
         background: transparent;
@@ -443,12 +442,6 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QToolButton[plotToggle="true"]:checked, QToolButton[panelToggle="true"]:checked {{
         background: {tokens.selection}; border-color: {tokens.primary};
     }}
-    QToolButton[toolbarPopup="true"] {{ padding-right: 20px; }}
-    QToolButton[modeSelector="true"] {{
-        background: {tokens.selection}; color: {tokens.text};
-        border: 1px solid {tokens.primary}; font-weight: 650;
-    }}
-    QToolButton[modeSelector="true"]:hover {{ background: {tokens.hover}; }}
     QToolButton[panelToggle="true"]::menu-indicator {{ image: none; width: 0; }}
     QToolButton[toolbarPopup="true"]::menu-indicator {{
         subcontrol-origin: padding; subcontrol-position: right center; right: 4px;
@@ -494,7 +487,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         padding: 6px;
         font-weight: 600;
     }}
-    QMenu, QMenuBar, QScrollArea, QAbstractScrollArea {{
+    QMenu, QScrollArea, QAbstractScrollArea {{
         background: {tokens.surface};
         color: {tokens.text};
     }}
@@ -516,6 +509,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QPushButton[sidebarDisclosure="true"]:hover {{ background: {tokens.hover}; }}
     QPushButton[sidebarDisclosure="true"]:focus {{ border-color: {tokens.primary}; }}
     QWidget[sidebarSeparator="true"] {{ border-top: 1px solid {tokens.border}; }}
+    QMenuBar {{ background: {tokens.background}; color: {tokens.text}; border: none; }}
     QMenuBar::item {{
         padding: 5px 9px;
         border-radius: 3px;
@@ -581,10 +575,14 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         padding: 7px 16px;
     }}
     QToolBar {{
-        background: {tokens.surface};
-        border-bottom: 1px solid {tokens.border};
+        background: {tokens.background};
+        border: none;
         spacing: 3px;
         padding: 2px 5px;
+    }}
+    QToolBar#DrawingToolbar {{ border-right: 1px solid {tokens.border}; }}
+    QToolBar#DrawingToolbar QToolButton:checked {{
+        background: {tokens.selection}; border: 1px solid {tokens.primary}; padding: 0;
     }}
     QToolBar QToolButton {{
         background: transparent;
@@ -607,14 +605,18 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QPushButton[primary="true"]:disabled, QPushButton[danger="true"]:disabled {{
         color: {tokens.text_muted}; background: {tokens.surface_muted}; border-color: {tokens.border};
     }}
+    QToolBar QToolButton[toolbarPopup="true"] {{ padding: 3px 22px 3px 7px; }}
+    QToolBar QToolButton[modeSelector="true"] {{
+        background: {tokens.selection}; border: 1px solid {tokens.primary};
+        color: {tokens.text}; font-weight: 650;
+    }}
+    QToolBar QToolButton[modeSelector="true"]:hover {{ background: {tokens.hover}; }}
     QToolBar QToolButton:disabled {{
         background: transparent;
         border: none;
     }}
-    QStatusBar {{
-        background: {tokens.surface};
-        border-top: 1px solid {tokens.border};
-    }}
+    QStatusBar {{ background: {tokens.background}; border: none; }}
+    QStatusBar::item {{ border: none; }}
     QSplitter::handle {{
         background: transparent;
         width: 7px;

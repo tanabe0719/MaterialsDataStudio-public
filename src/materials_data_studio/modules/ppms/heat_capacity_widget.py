@@ -10,7 +10,6 @@ from typing import Any
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -48,6 +47,7 @@ from materials_data_studio.modules.ppms.heat_capacity_parser import (
     parse_heat_capacity_text,
 )
 from materials_data_studio.modules.ppms.io import read_ppms_text
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
     export_figure,
@@ -670,10 +670,10 @@ class HeatCapacityWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = get_plot_color(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(qt_color(dataset.plot_style.color), self)
         if color.isValid():
-            dataset.plot_style.color = color.name()
-            self.style_color.set_color(color.name())
+            dataset.plot_style.color = color_code(color)
+            self.style_color.set_color(color_code(color))
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()

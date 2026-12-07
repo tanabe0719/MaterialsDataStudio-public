@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.tools.pxp_model import PxpDocument, PxpGraph
 from materials_data_studio.tools.pxp_recreation import formatted_text
 from materials_data_studio.tools.pxp_render import render_graph, render_wave
@@ -477,7 +478,7 @@ class PxpViewerWindow(ToolWindow):
                 symbol = settings.get("marker", marker(trace.marker) if trace.mode in {2, 3, 4} else "")
                 marker_box.setCurrentIndex(max(0, marker_box.findData(symbol)))
                 current_color = settings.get("color", igor_rgb(trace.color_igor))
-                swatch = current_color if isinstance(current_color, str) else QColor.fromRgbF(*current_color).name()
+                swatch = current_color if isinstance(current_color, str) else color_code(QColor.fromRgbF(*current_color))
                 color.set_color(swatch)
                 self._building = False
 
@@ -487,10 +488,10 @@ class PxpViewerWindow(ToolWindow):
                     self._change(graph, "traces", graph.traces[index].name, field, value)
 
             def choose_color() -> None:
-                chosen = get_plot_color(QColor(color.color()), parent=self)
+                chosen = get_plot_color(qt_color(color.color()), parent=self)
                 if chosen.isValid():
-                    trace_change("color", chosen.name())
-                    color.set_color(chosen.name())
+                    trace_change("color", color_code(chosen))
+                    color.set_color(color_code(chosen))
 
             selector.currentRowChanged.connect(configure)
             visible.toggled.connect(lambda checked: trace_change("visible", checked))

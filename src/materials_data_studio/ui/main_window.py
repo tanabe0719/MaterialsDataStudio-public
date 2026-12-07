@@ -410,6 +410,7 @@ class MainWindow(QMainWindow):
         self.main_toolbar.addSeparator()
         self.module_mode = QToolButton()
         self.module_mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.module_mode.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.module_mode.setAccessibleName("Analysis module")
         self.module_menu = QMenu(self)
         self.module_menu.aboutToShow.connect(self._module_commands)
@@ -504,6 +505,7 @@ class MainWindow(QMainWindow):
         if isinstance(tabs, QTabWidget):
             title = f"{title} · {tabs.tabText(tabs.currentIndex())}"
         self.module_mode.setText(title)
+        self.module_mode.setMinimumWidth(self.module_mode.sizeHint().width())
         workspace = getattr(widget, "active_workspace", widget)
         splitter = getattr(workspace, "splitter", None)
         for index, button in enumerate(self.panel_buttons):

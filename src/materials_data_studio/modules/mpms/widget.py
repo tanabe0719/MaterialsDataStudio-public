@@ -11,7 +11,6 @@ from typing import Any
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -58,6 +57,7 @@ from materials_data_studio.modules.mpms.mt_analysis import (
     split_branches,
 )
 from materials_data_studio.modules.mpms.parser import MpmsParseResult, parse_mpms_dc
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
     export_figure,
@@ -590,13 +590,13 @@ class MpmsWidget(QWidget):
             return
         branch = self.style_branch.currentText()
         style = self._branch_style(dataset, branch)
-        color = get_plot_color(QColor(style.color), self)
+        color = get_plot_color(qt_color(style.color), self)
         if color.isValid():
-            style.color = color.name()
+            style.color = color_code(color)
             dataset.metadata[f"{branch.lower()}_style"] = style.to_dict()
             if dataset.metadata.get("measurement_parent"):
                 dataset.plot_style = style
-            self.branch_color.set_color(color.name())
+            self.branch_color.set_color(color_code(color))
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()

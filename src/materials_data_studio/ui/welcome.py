@@ -229,10 +229,6 @@ class WelcomeWindow(QMainWindow):
         body.addLayout(recent, 1)
         content.addLayout(body, 1)
 
-        separator = QFrame()
-        separator.setObjectName("WelcomeSeparator")
-        separator.setFixedHeight(1)
-        content.addWidget(separator)
         startup = QHBoxLayout()
         startup.addWidget(QLabel("On startup"))
         self.startup = startup_choices()

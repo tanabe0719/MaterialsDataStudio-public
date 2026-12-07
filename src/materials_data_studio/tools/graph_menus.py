@@ -12,6 +12,7 @@ import numpy as np
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
+from materials_data_studio.plotting.colors import color_code
 from materials_data_studio.tools.graph_actions import graph_action, show_analysis, wave_action
 from materials_data_studio.tools.graph_export import data_columns
 from materials_data_studio.tools.graph_fit import MODELS
@@ -218,7 +219,7 @@ def graph_context_menu(window: GraphEditorWindow, event: Any) -> QMenu:
         def choose_color() -> None:
             color = get_plot_color(QColor(), window, "Trace Color")
             if color.isValid():
-                modify(color=color.name())
+                modify(color=color_code(color))
         action("Custom…", choose_color, color_menu)
         menu.addSeparator()
         action("Bring to Front", lambda: reorder(len(graph.traces)))

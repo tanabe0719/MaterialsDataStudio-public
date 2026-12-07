@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from materials_data_studio.plotting.colors import igor_color, qt_color
 from materials_data_studio.tools.graph_actions import (
     edit_annotation,
     import_itx,
@@ -1715,9 +1716,9 @@ class GraphEditorWindow(PxpViewerWindow):
                     changes[formula_key] = source_changes[formula_key]
                     prefix = "x_error" if direction == "X" else "error"
                     changes[prefix + "_low"] = changes[prefix + "_high"] = None
-            rgb = QColor(color.text()) if color.text() else None
-            if rgb is not None and (not rgb.isValid() or rgb.alpha() != 255):
-                raise ValueError("Enter an opaque RGB color or leave the field blank")
+            rgb = qt_color(color.text()) if color.text() else None
+            if rgb is not None and not rgb.isValid():
+                raise ValueError("Enter an RGB color or leave the field blank")
             if shading.isChecked() and boxes.isChecked():
                 raise ValueError("Select either shading or boxes")
             display = "shade" if shading.isChecked() else "box" if boxes.isChecked() else "bars"
@@ -1726,16 +1727,16 @@ class GraphEditorWindow(PxpViewerWindow):
             if display == "box" and not ((changes["error_low"] or changes["y_error_formula"])
                                          and (changes["x_error_low"] or changes["x_error_formula"])):
                 raise ValueError("Error boxes require both X and Y error sources")
-            fill_rgb = QColor(fill.text()) if fill.text() else None
+            fill_rgb = qt_color(fill.text()) if fill.text() else None
             if fill_rgb is not None and not fill_rgb.isValid():
                 raise ValueError("Enter an RGB fill color or leave the field blank")
             self.apply_properties("trace", identifier, dict(
                 changes, error_axis="Y", error_display=display,
-                error_fill=None if fill_rgb is None else tuple(v * 257 for v in (fill_rgb.red(), fill_rgb.green(), fill_rgb.blue())),
+                error_fill=None if fill_rgb is None else igor_color(fill.text()),
                 error_width=float(width.text()), x_error_cap=float(x_cap.text()),
                 y_error_cap=float(y_cap.text()),
                 error_cap_thickness=float(thickness.text()), error_clip=clip.isChecked(),
-                error_color=None if rgb is None else tuple(v * 257 for v in (rgb.red(), rgb.green(), rgb.blue())),
+                error_color=None if rgb is None else igor_color(color.text()),
             ))
         except (ValueError, TypeError) as exc:
             QMessageBox.warning(self, "Invalid Graph Property", str(exc))
@@ -1779,7 +1780,7 @@ class GraphEditorWindow(PxpViewerWindow):
                     return value or None
                 rgb_color = QColor(value)
                 if not rgb_color.isValid() or rgb_color.alpha() != 255:
-                    raise ValueError("Enter an opaque RGB color or transparent")
+                    raise ValueError("Enter an RGB color or transparent")
                 return tuple(channel * 257 for channel in (rgb_color.red(), rgb_color.green(), rgb_color.blue()))
             table = name(rgb.currentData()) if rgb.currentData() else ""
             self.apply_properties("trace", identifier, {
@@ -1796,7 +1797,7 @@ class GraphEditorWindow(PxpViewerWindow):
             QMessageBox.warning(self, "Invalid Graph Property", str(exc))
 
     @staticmethod
-    def _hex(color: tuple[int, int, int] | None) -> str:
+    def _hex(color: tuple[int, ...] | None) -> str:
         return "#" + "".join(f"{round(value / 257):02x}" for value in color) if color else "#000000"
 
     def _annotation_fields(self, identifier: str) -> list[Any]:
@@ -1919,15 +1920,12 @@ class GraphEditorWindow(PxpViewerWindow):
                 value = changes[key]
                 if value is None or value == "":
                     changes[key] = None
-                elif isinstance(value, (tuple, list)) and len(value) == 3 and all(
+                elif isinstance(value, (tuple, list)) and len(value) in {3, 4} and all(
                     isinstance(channel, int) and not isinstance(channel, bool) and 0 <= channel <= 65535 for channel in value
                 ):
                     changes[key] = tuple(value)
                 else:
-                    color = QColor(str(value))
-                    if not color.isValid() or color.alpha() != 255:
-                        raise ValueError(f"{key}: enter an opaque RGB color or leave blank to inherit")
-                    changes[key] = tuple(channel * 257 for channel in (color.red(), color.green(), color.blue()))
+                    changes[key] = igor_color(str(value))
             if {"tick_enable_min", "tick_enable_max"}.intersection(changes):
                 previous = _style(graph, identifier).tick_enable or (-math.inf, math.inf)
                 lo = changes.pop("tick_enable_min", previous[0])
@@ -2122,8 +2120,7 @@ class GraphEditorWindow(PxpViewerWindow):
                 offset_x, offset_y = annotation_offsets(style, x, y)
                 changes.update(x_percent=offset_x, y_percent=offset_y)
             if "color" in changes:
-                from matplotlib.colors import to_rgb
-                changes["color"] = tuple(round(v * 65535) for v in to_rgb(changes["color"]))
+                changes["color"] = igor_color(changes["color"])
             raw = explicit_font(raw, changes.get("font_size"), settings.get("font") if "font" in settings else None)
             if "font_size" in changes:
                 changes["inherit_graph_font"] = changes["font_size"] == 0
