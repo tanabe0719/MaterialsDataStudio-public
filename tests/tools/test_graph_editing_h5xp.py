@@ -101,7 +101,7 @@ def test_system_fonts_and_palette(qapp: object) -> None:
     font.setText("Custom font")
     assert font.text() == "Custom font"
     color = ColorEdit("#ff0000")
-    assert not color.swatch.icon().isNull()
+    assert "#ff0000" in color.styleSheet().lower()
     color.setText("#001122")
     assert color.text() == "#001122"
     combo = QComboBox()

@@ -159,12 +159,12 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Choose XRD or MPMS from the work bar. Under PPMS, choose Heat Cap., Resistivity, or Custom Plot. Use the selector beside **Interactive Plot** to switch between the available plot modes.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. The selector beside **Interactive plot** changes the plot mode. The controls directly below it follow that selection.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
 The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. MPMS and PPMS display controls are directly above the graph. The legend icon on the chart toolbar toggles its visibility. Lattice, occupancy and background controls are under **Analysis**.
-Line/marker selectors show visual samples, and fill-color fields offer a palette.
+Line and marker selectors show samples. Click the color code to open the palette. Marker fill can be set to **No fill**.
 
 `Undo` and `Redo` cover import, duplication, removal, names, ordering,
 visibility, styles, and analysis settings. Rapid UI signals are coalesced into
@@ -468,8 +468,7 @@ check patterns, set their order, and enter conditions such as pressure or
 temperature. Conditions can be pasted, imported from CSV or extracted from names
 such as `scan_10p3GPa.xy`. Review the extracted values before running.
 
-Choose the phase, radiation and initialization mode. Use **Edit Strategy…** to
-select the background, refinement stages and quality limits. Run **Preflight
+Choose the phase, radiation and initialization mode. Under **Refinement strategy**, enter the lower and upper 2θ limits or drag the highlighted range on the pattern. With **Use measured limits** selected, each scan uses its own measured range. Use **Edit Strategy…** to select the background, refinement stages and quality limits. Run **Preflight
 check**, then **Run Sequence**. When a pattern needs review, inspect the residual
 and fit log. You can reject it, adjust its settings and refit it, or continue
 with the remaining patterns. Only accepted results seed subsequent fits.

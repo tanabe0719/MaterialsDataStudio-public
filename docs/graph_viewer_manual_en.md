@@ -11,7 +11,7 @@ Prepare data, create graphs, analyze, finish and export: this guide follows the 
 The wheel scrolls panels without changing dropdown or numeric values. Use clicks, typing, keyboard
 arrows or field step buttons to edit values. Plot zoom gestures remain available.
 
-Use the panel icons below **Workspace** to show or hide the left and right panes. Expand property sections with their chevrons. Color controls show their current color behind the editable code.
+Use the panel icons below **Workspace** to show or hide the left and right panes. Expand property sections with their chevrons. Color controls show their current color behind the hexadecimal code. Click the code to open the color picker.
 
 ## Contents
 

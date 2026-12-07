@@ -63,6 +63,7 @@ from materials_data_studio.modules.xrd.sequential import (
 )
 from materials_data_studio.modules.xrd.sequential_dialogs import (
     ConditionsDialog,
+    FitRangeInput,
     StrategyDialog,
     button,
     cell,
@@ -215,6 +216,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.conditions_button.setToolTip("Datasets and conditions…")
         left.addWidget(self.conditions_button)
         self.tabs = QTabWidget()
+        self.tabs.setProperty("sidebarPanel", True)
+        self.tabs.setProperty("flatTabs", True)
         self.tabs.setMinimumWidth(300)
         splitter.addWidget(self.tabs)
         self.build_views()
@@ -276,6 +279,8 @@ class SequentialLeBailWindow(QMainWindow):
         charts_layout.addWidget(self.residual_plot, 1)
         pattern_panels.addWidget(charts)
         details = QTabWidget()
+        details.setProperty("sidebarPanel", True)
+        details.setProperty("flatTabs", True)
         self.review_results = table(("Order", "Condition", "Status", "Rwp (%)"))
         self.review_results.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.review_results.currentCellChanged.connect(self._review_result_row)
@@ -369,11 +374,14 @@ class SequentialLeBailWindow(QMainWindow):
         self.wavelength.setPlaceholderText("From each dataset")
         self.radiation.currentIndexChanged.connect(self.show_wavelength_hint)
         self.wavelength.editingFinished.connect(self.strategy_changed)
+        self.fit_range = FitRangeInput(self.sequence.strategy.fit_range)
+        self.fit_range.changed.connect(self.strategy_changed)
         self.preset, self.stages, self.failure = QLabel(), QLabel(), QLabel()
         self.stages.setWordWrap(True)
         self.failure.setWordWrap(True)
         for label, widget in (("Preset", self.preset), ("Mode", self.mode), ("Phase / CIF", self.phase),
                               ("Radiation", self.radiation), ("Wavelength (Å)", self.wavelength),
+                              ("Fit range (2θ deg)", self.fit_range),
                               ("Stages", self.stages), ("On failure", self.failure)):
             form.addRow(label, widget)
         for control in (self.mode, self.phase, self.radiation):
@@ -467,6 +475,7 @@ class SequentialLeBailWindow(QMainWindow):
             if header is not None:
                 header.setText(condition)
                 header.setData(258, condition)
+        self._refresh_fit_range()
         self.controls()
         self.update_view()
         if self.review_drawer.toggle.isChecked():
@@ -599,7 +608,7 @@ class SequentialLeBailWindow(QMainWindow):
     def edit_strategy(self):
         if self.task or self.queue:
             return
-        dialog = StrategyDialog(self.sequence.strategy, self)
+        dialog = StrategyDialog(self.sequence.strategy, self, measured=self._measured_range(self.datasets.get(self.selected())))
         if dialog.exec() and asdict(dialog.strategy) != asdict(self.sequence.strategy):
             self.sequence.strategy = dialog.strategy
             self.mark_stale()
@@ -644,11 +653,58 @@ class SequentialLeBailWindow(QMainWindow):
             return
         strategy = replace(self.sequence.strategy, phase_id=str(self.phase.currentData() or ""),
                            mode=str(self.mode.currentData()), radiation=str(self.radiation.currentData()), wavelength=wavelength)
+        try:
+            strategy.fit_range = self.fit_range.fitted_range()
+        except ValueError as exc:
+            self.statusBar().showMessage(str(exc))
+            return
         if strategy != self.sequence.strategy:
             self.sequence.strategy = strategy
             self.mark_stale()
             self.dirty()
             self.refresh()
+
+    def _measured_range(self, dataset: Dataset | None) -> tuple[float, float] | None:
+        if dataset is None:
+            return None
+        x = np.asarray(dataset.raw_data["x"], dtype=float)
+        finite = x[np.isfinite(x)]
+        if finite.size < 2:
+            return None
+        lower, upper = float(np.min(finite)), float(np.max(finite))
+        return (lower, upper) if lower < upper else None
+
+    def _refresh_fit_range(self) -> None:
+        options = self.sequence.strategy
+        self.fit_range.set_range(options.fit_range, self._measured_range(self.datasets.get(self.selected())))
+
+    def _range_dragged(self, region: pg.LinearRegionItem) -> None:
+        if self.task or self.queue:
+            return
+        lower, upper = np.asarray(region.getRegion(), dtype=float).reshape(-1)
+        if lower < upper:
+            self.fit_range.set_range((float(lower), float(upper)))
+            self.strategy_changed()
+
+    def _draw_fit_range(self, dataset: Dataset | None) -> None:
+        if dataset is None:
+            return
+        row = next((row for row in self.sequence.patterns if row.dataset_id == dataset.dataset_id), None)
+        measured = self._measured_range(dataset)
+        if row is None or measured is None:
+            return
+        options = self.sequence.effective(row)
+        values = tuple(options.fit_range) if options.fit_range is not None else measured
+        override = "fit_range" in row.overrides or "fit_range" in self.sequence.segments.get(row.segment, {})
+        within_data = measured[0] - 1e-8 <= values[0] < values[1] <= measured[1] + 1e-8
+        movable = within_data and not (override or self.task or self.queue)
+        for plot, can_move in ((self.pattern_plot, movable), (self.residual_plot, False)):
+            region = pg.LinearRegionItem(values, movable=can_move, brush=pg.mkBrush(37, 99, 235, 18), pen=pg.mkPen("#2563EB"))
+            region.setZValue(-20)
+            if can_move:
+                region.setBounds(measured)
+                region.sigRegionChangeFinished.connect(lambda region=region: self._range_dragged(region))
+            cast(Any, plot.getPlotItem()).addItem(region, ignoreBounds=True)
 
     def mark_stale(self, keys=None):
         invalid = set()
@@ -760,6 +816,7 @@ class SequentialLeBailWindow(QMainWindow):
             return
         self.validate_saved()
         try:
+            self.fit_range.fitted_range()
             rows = execution_order(self.sequence)
             selected = self.selected()
             if scope == "selected":
@@ -989,7 +1046,7 @@ class SequentialLeBailWindow(QMainWindow):
     def edit_override(self):
         row = next((r for r in self.sequence.patterns if r.dataset_id == self.selected()), None)
         if row is not None:
-            dialog = StrategyDialog(self.sequence.effective(row), self)
+            dialog = StrategyDialog(self.sequence.effective(row), self, measured=self._measured_range(self.datasets.get(row.dataset_id)))
             if dialog.exec():
                 row.overrides = asdict(dialog.strategy)
                 self.mark_stale({row.dataset_id})
@@ -1031,6 +1088,9 @@ class SequentialLeBailWindow(QMainWindow):
             event.acceptProposedAction()
 
     def _pattern_selection_changed(self):
+        if self.rendering:
+            return
+        self._refresh_fit_range()
         if self.tabs.currentIndex() == 0:
             self._sync_review_selection()
             self.update_view()
@@ -1072,6 +1132,7 @@ class SequentialLeBailWindow(QMainWindow):
             curves = [CurveSpec(np.asarray(dataset.raw_data["x"], dtype=float), np.asarray(dataset.raw_data["intensity"], dtype=float), tr("Observed"), PlotStyle(color="#397DAF"))]
         render_plot(self.pattern_plot, PlotSpec("", tr("Intensity"), curves, legend_enabled=len(curves) > 1))
         render_plot(self.residual_plot, PlotSpec("2θ (deg)", tr("Residual"), residual, legend_enabled=False))
+        self._draw_fit_range(dataset)
         for plot in (self.pattern_plot, self.residual_plot):
             axis = cast(Any, plot.getPlotItem()).getAxis("left")
             axis.setWidth(60)

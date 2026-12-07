@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
         )
         self.export_data_action = self._action("Export Data", self.export_data, "Ctrl+E")
         self.export_figure_action = self._action(
-            "Export Figure", self.export_figure, "Ctrl+Shift+E"
+            "Export figure", self.export_figure, "Ctrl+Shift+E"
         )
         self.send_to_igor_action = self._action("Send to Igor Pro", self.send_to_igor)
         self.edit_graph_action = self._action("Edit current plot in Graph Editor", self.edit_current_plot)
@@ -414,6 +414,9 @@ class MainWindow(QMainWindow):
         self.module_menu = QMenu(self)
         self.module_menu.aboutToShow.connect(self._module_commands)
         self.module_mode.setMenu(self.module_menu)
+        mode_caption = QLabel("Mode:")
+        mode_caption.setProperty("scopeBadge", True)
+        self.main_toolbar.addWidget(mode_caption)
         self.main_toolbar.addWidget(self.module_mode)
         self.analyze = QToolButton()
         self.analyze.setText("Analyze")
@@ -421,6 +424,7 @@ class MainWindow(QMainWindow):
         self.analyze.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.analyze.setProperty("toolbarPopup", True)
         self.module_mode.setProperty("toolbarPopup", True)
+        self.module_mode.setProperty("modeSelector", True)
         self.module_mode.setProperty("mdsLiteralData", True)
         self.analyze.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.analyze_menu = QMenu(self)

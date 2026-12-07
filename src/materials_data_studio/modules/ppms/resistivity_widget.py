@@ -11,7 +11,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -65,7 +64,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import blocking_task
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
@@ -312,7 +311,14 @@ class ResistivityWidget(QWidget):
         if isinstance(canvas, AnalysisCanvas):
             canvas.set_legend(self.legend)
             canvas.set_plot_mode(self.plot_tabs)
-            canvas.add_plot_settings(plot_card)
+            row = canvas.add_plot_settings(plot_card, visible_when={
+                self.display_mode: lambda: self.plot_tabs.currentIndex() == 0,
+                self.arrhenius_x: lambda: self.plot_tabs.currentIndex() == 0 and self.display_mode.currentData() == "arrhenius",
+                self.field_unit: lambda: self.plot_tabs.currentIndex() == 1,
+                self.log_y: lambda: self.plot_tabs.currentIndex() == 1 or self.display_mode.currentData() == "normal",
+            })
+            self.plot_tabs.currentChanged.connect(row.refresh)
+            self.display_mode.currentIndexChanged.connect(row.refresh)
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -673,7 +679,7 @@ class ResistivityWidget(QWidget):
             if isinstance(stored, dict)
             else default_plot_style(int(self.bridge.currentData()) - 1)
         )
-        color = QColorDialog.getColor(QColor(style.color), self)
+        color = get_plot_color(QColor(style.color), self)
         if color.isValid():
             style.color = color.name()
             setting["style"] = style.to_dict()
@@ -861,7 +867,7 @@ class ResistivityWidget(QWidget):
             y_label,
             curves,
             legend_enabled=self.legend.isChecked(),
-            y_log_scale=self.log_y.isChecked() and self.display_mode.currentData() == "normal",
+            y_log_scale=self.log_y.isChecked() and (mode == "rho_h" or self.display_mode.currentData() == "normal"),
             figure_width_cm=self.figure_width.value(),
             figure_height_cm=self.figure_height.value(),
             dpi=self.figure_dpi.value(),

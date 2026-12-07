@@ -17,7 +17,6 @@ from PySide6.QtCore import QPointF, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QDialog,
     QFormLayout,
@@ -116,7 +115,13 @@ from materials_data_studio.ui.panels import (
     install_settings_panel,
     reveal_settings,
 )
-from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, FontEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import (
+    ColorButton,
+    ColorEdit,
+    FontEdit,
+    StyleCombo,
+    get_plot_color,
+)
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import WorkspaceSplitter, install_workspace
 
@@ -655,6 +660,9 @@ class XrdWidget(QWidget):
         compact_forms(plot_card)
         plot_card.setProperty("flatSection", True)
         plot_card.setTitle("")
+        plot_card.setProperty("stackingControls", True)
+        plot_form.setContentsMargins(0, 0, 0, 0)
+        plot_form.setVerticalSpacing(3)
         datasets_layout = self.dataset_list.layout()
         assert isinstance(datasets_layout, QVBoxLayout)
         datasets_layout.insertWidget(datasets_layout.indexOf(self.dataset_list.palette_panel),
@@ -1892,7 +1900,7 @@ class XrdWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = QColorDialog.getColor(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(QColor(dataset.plot_style.color), self)
         if color.isValid():
             old_color = dataset.plot_style.color
             dataset.plot_style.color = color.name()

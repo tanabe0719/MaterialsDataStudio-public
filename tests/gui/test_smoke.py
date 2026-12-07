@@ -49,7 +49,7 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
         "Save Graph Document",
         "Save Graph Document As",
         "Export Data",
-        "Export Figure",
+        "Export figure",
         "Send to Igor Pro",
         "Undo",
         "Redo",

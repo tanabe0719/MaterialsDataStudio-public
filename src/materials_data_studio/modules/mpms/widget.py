@@ -14,7 +14,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -81,7 +80,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import run_task
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
@@ -209,7 +208,7 @@ class MpmsWidget(QWidget):
         self.branch_marker_size = QDoubleSpinBox()
         self.branch_marker_size.setRange(0, 50)
         self.branch_marker_size.setValue(6)
-        self.branch_marker_fill = ColorEdit("#FFFFFF")
+        self.branch_marker_fill = ColorEdit("#FFFFFF", allow_none=True)
         self.branch_legend = QLineEdit()
         for control in (
             self.branch_line_style,
@@ -221,7 +220,7 @@ class MpmsWidget(QWidget):
         ):
             if isinstance(control, QComboBox):
                 control.currentIndexChanged.connect(self._apply_branch_style)
-            elif isinstance(control, QLineEdit):
+            elif isinstance(control, (QLineEdit, ColorEdit)):
                 control.editingFinished.connect(self._apply_branch_style)
             else:
                 control.valueChanged.connect(self._apply_branch_style)
@@ -342,7 +341,13 @@ class MpmsWidget(QWidget):
         if isinstance(canvas, AnalysisCanvas):
             canvas.set_legend(self.legend_enabled)
             canvas.set_plot_mode(self.tabs)
-            canvas.add_plot_settings(display_card, mh_card)
+            row = canvas.add_plot_settings(display_card, mh_card, visible_when={
+                self.mt_mode: lambda: self.tabs.currentIndex() == 0,
+                self.field_unit: lambda: self.tabs.currentIndex() == 1,
+                self.magnetization_unit: lambda: self.tabs.currentIndex() == 1,
+                self.center_zero: lambda: self.tabs.currentIndex() == 1,
+            })
+            self.tabs.currentChanged.connect(row.refresh)
             from materials_data_studio.ui.action_layout import icon_action
             drawer = canvas.findChild(ResultsDrawer)
             if drawer is not None:
@@ -585,7 +590,7 @@ class MpmsWidget(QWidget):
             return
         branch = self.style_branch.currentText()
         style = self._branch_style(dataset, branch)
-        color = QColorDialog.getColor(QColor(style.color), self)
+        color = get_plot_color(QColor(style.color), self)
         if color.isValid():
             style.color = color.name()
             dataset.metadata[f"{branch.lower()}_style"] = style.to_dict()

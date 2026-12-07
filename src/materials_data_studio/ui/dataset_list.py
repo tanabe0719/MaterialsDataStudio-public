@@ -7,7 +7,6 @@ from collections.abc import Callable
 from PySide6.QtCore import QPointF, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
-    QColorDialog,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -39,6 +38,7 @@ from materials_data_studio.ui.action_layout import (
     icon_action,
     palette_section,
 )
+from materials_data_studio.ui.style_inputs import get_plot_color
 
 
 class DatasetList(QWidget):
@@ -269,10 +269,10 @@ class DatasetList(QWidget):
                 item.setIcon(self._style_icon(dataset))
 
     def _choose_custom_palette(self) -> None:
-        start = QColorDialog.getColor(QColor(self._custom_stops[0]), self, "Custom Gradient Start")
+        start = get_plot_color(QColor(self._custom_stops[0]), self, "Custom Gradient Start")
         if not start.isValid():
             return
-        end = QColorDialog.getColor(QColor(self._custom_stops[1]), self, "Custom Gradient End")
+        end = get_plot_color(QColor(self._custom_stops[1]), self, "Custom Gradient End")
         if not end.isValid():
             return
         self._custom_stops = (start.name(), end.name())

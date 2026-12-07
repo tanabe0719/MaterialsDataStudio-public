@@ -13,7 +13,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -65,7 +64,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import WorkspaceSplitter, install_workspace
 
@@ -586,7 +585,7 @@ class GenericPpmsWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = QColorDialog.getColor(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(QColor(dataset.plot_style.color), self)
         if color.isValid():
             dataset.plot_style.color = color.name()
             self.style_color.set_color(color.name())

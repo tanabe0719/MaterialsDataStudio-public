@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
@@ -44,7 +46,7 @@ class AnalysisCanvas(QWidget):
         layout.setContentsMargins(7, 4, 7, 5)
         layout.setSpacing(4)
         self.controls = QHBoxLayout()
-        heading = QLabel("Interactive Plot")
+        heading = QLabel("Interactive plot")
         heading.setProperty("inspectorHeader", True)
         self.controls.addWidget(heading)
         self.controls.addStretch()
@@ -52,8 +54,7 @@ class AnalysisCanvas(QWidget):
         self.auto_range.triggered.connect(self._auto_range)
         self.range_button = action_button(self.auto_range)
         self.controls.addWidget(self.range_button)
-        self.legend_button = action_button(icon_only=True)
-        self.legend_button.setProperty("legendToggle", True)
+        self.legend_button = action_button()
         self.legend_button.setProperty("historyObserved", False)
         self.legend_button.hide()
         self.controls.addWidget(self.legend_button)
@@ -65,6 +66,8 @@ class AnalysisCanvas(QWidget):
         self.controls.addWidget(self.export)
         focus.setIcon(interface_icon("focus"))
         self.focus_button = action_button(focus)
+        for button in (self.legend_button, self.cursor_button, self.focus_button):
+            button.setProperty("plotToggle", True)
         self.controls.addWidget(self.focus_button)
         layout.addLayout(self.controls)
         self.body = QSplitter(Qt.Orientation.Vertical)
@@ -86,10 +89,12 @@ class AnalysisCanvas(QWidget):
         tabs.tabBar().hide()
         self.controls.insertWidget(1, selector)
 
-    def add_plot_settings(self, *cards: QWidget) -> None:
+    def add_plot_settings(
+        self, *cards: QWidget, visible_when: dict[QWidget, Callable[[], bool]] | None = None,
+    ) -> PlotSettingsRow:
         from materials_data_studio.ui.panels import compact_forms
 
-        groups = []
+        groups: list[tuple[QWidget, Callable[[], bool] | None]] = []
         for card in cards:
             compact_forms(card)
             form = card.layout()
@@ -100,6 +105,7 @@ class AnalysisCanvas(QWidget):
                 field = row.fieldItem.widget() if row.fieldItem else None
                 if field is None:
                     continue
+                predicate = (visible_when or {}).get(field)
                 if label is not None:
                     item = QWidget()
                     layout = QVBoxLayout(item)
@@ -107,14 +113,15 @@ class AnalysisCanvas(QWidget):
                     layout.setSpacing(1)
                     layout.addWidget(label)
                     layout.addWidget(field)
-                    groups.append(item)
+                    groups.append((item, predicate))
                 else:
-                    groups.append(field)
+                    groups.append((field, predicate))
             card.deleteLater()
         layout = self.layout()
         assert isinstance(layout, QVBoxLayout)
-        if groups:
-            layout.insertWidget(1, PlotSettingsRow(groups))
+        settings = PlotSettingsRow(groups)
+        layout.insertWidget(1, settings)
+        return settings
 
     def set_legend(self, toggle: QCheckBox) -> None:
         action = QAction(interface_icon("legend"), "Show legend", self)
@@ -232,23 +239,42 @@ def reveal_results(owner: QWidget, index: int = 0) -> None:
 class PlotSettingsRow(QWidget):
     """Keep plot controls together and wrap them within the available canvas width."""
 
-    def __init__(self, fields: list[QWidget]) -> None:
+    def __init__(self, fields: list[tuple[QWidget, Callable[[], bool] | None]]) -> None:
         super().__init__()
         self.fields = fields
-        self.columns = len(fields)
+        self.visible_fields: list[QWidget] = []
+        self.columns = 0
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(4)
-        for index, field in enumerate(fields):
-            self.grid.addWidget(field, 0, index)
+        for field, _predicate in fields:
+            field.setParent(self)
+        self.refresh()
+
+    def refresh(self) -> None:
+        visible = [field for field, predicate in self.fields if predicate is None or predicate()]
+        if self.visible_fields == visible:
+            return
+        self.visible_fields = visible
+        self.columns = 0
+        for field, _predicate in self.fields:
+            field.setVisible(field in visible)
+        self.setVisible(bool(visible))
+        self.reflow()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        widest = max(125, *(field.minimumSizeHint().width() for field in self.fields))
-        columns = max(1, min(len(self.fields), self.width() // (widest + 4)))
+        self.reflow()
+
+    def reflow(self) -> None:
+        fields = self.visible_fields
+        if not fields:
+            return
+        widest = max([125, *(field.minimumSizeHint().width() for field in fields)])
+        columns = max(1, min(len(fields), self.width() // (widest + 4)))
         if columns == self.columns:
             return
         self.columns = columns
-        for index, field in enumerate(self.fields):
+        for index, field in enumerate(fields):
             row, column = divmod(index, columns)
             self.grid.addWidget(field, row, column)

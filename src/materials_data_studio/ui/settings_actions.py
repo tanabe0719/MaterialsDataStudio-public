@@ -26,6 +26,7 @@ class ExecutionFooter(QWidget):
     def __init__(self, cards: list[QGroupBox], parent: QWidget):
         super().__init__(parent)
         self.entries: list[tuple[QGroupBox, QPushButton]] = []
+        self.clear_actions: dict[QGroupBox, QPushButton] = {}
         self.current = 0
         self.pending = False
         self.has_result_drawer = False
@@ -36,7 +37,9 @@ class ExecutionFooter(QWidget):
                     self.entries.append((card, button))
                     button_role(button, "primary")
                     button.hide()
-                elif source.startswith(("Reset ", "Clear fit")):
+                elif source == "Clear fit result":
+                    self.clear_actions[card] = button
+                elif source.startswith("Reset "):
                     button.setProperty("supportAction", True)
                     if not button.property("sidebarIcon"):
                         button_role(button, "secondary")
@@ -73,6 +76,9 @@ class ExecutionFooter(QWidget):
         actions.addStretch()
         actions.addWidget(self.details)
         actions.addWidget(self.execute)
+        for clear in self.clear_actions.values():
+            clear.hide()
+            actions.addWidget(clear)
         layout.addLayout(actions)
         self.result = QLabel()
         self.result.setProperty("mdsLiteralData", True)
@@ -113,6 +119,9 @@ class ExecutionFooter(QWidget):
         self.context.setText(tr("Active analysis") + ": " + card.title())
         self.execute.setText(button.text())
         self.execute.setEnabled(card.isEnabled() and button.isEnabled())
+        for section, clear in self.clear_actions.items():
+            clear.setVisible(section is card)
+            clear.setEnabled(section.isEnabled())
         if self.has_result_drawer:
             return
         labels = [label for label in card.findChildren(QLabel) if label.wordWrap() and not label.property("scopeBadge")]

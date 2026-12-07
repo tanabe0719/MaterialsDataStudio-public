@@ -259,6 +259,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         margin-top: 14px;
         padding: {gap}px 4px {section_gap // 2}px 4px;
     }}
+    QGroupBox[stackingControls="true"] {{ margin-top: 0; padding: 0 2px 2px; }}
     QGroupBox[flatSection="true"]::title {{ left: 4px; padding: 0; }}
     QWidget[analysisCanvas="true"] {{ background: {tokens.surface}; }}
     QWidget[figureDesk="true"] {{ background: {tokens.background}; border: 1px solid {tokens.border}; }}
@@ -439,10 +440,16 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     }}
     QToolButton[disclosureHeading="true"]:hover {{ background: {tokens.hover}; }}
     QToolButton[disclosureHeading="true"]:focus {{ border-color: {tokens.primary}; }}
-    QToolButton[legendToggle="true"]:checked, QToolButton[panelToggle="true"]:checked {{
+    QToolButton[plotToggle="true"]:checked, QToolButton[panelToggle="true"]:checked {{
         background: {tokens.selection}; border-color: {tokens.primary};
     }}
     QToolButton[toolbarPopup="true"] {{ padding-right: 20px; }}
+    QToolButton[modeSelector="true"] {{
+        background: {tokens.selection}; color: {tokens.text};
+        border: 1px solid {tokens.primary}; font-weight: 650;
+    }}
+    QToolButton[modeSelector="true"]:hover {{ background: {tokens.hover}; }}
+    QToolButton[panelToggle="true"]::menu-indicator {{ image: none; width: 0; }}
     QToolButton[toolbarPopup="true"]::menu-indicator {{
         subcontrol-origin: padding; subcontrol-position: right center; right: 4px;
     }}

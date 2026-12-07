@@ -11,7 +11,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QFormLayout,
     QHBoxLayout,
@@ -37,7 +36,7 @@ from materials_data_studio.tools.pxp_render import render_graph, render_wave
 from materials_data_studio.tools.pxp_style import COLORMAPS, igor_rgb, marker
 from materials_data_studio.tools.windows import ToolWindow
 from materials_data_studio.ui.file_dialogs import QFileDialog
-from materials_data_studio.ui.style_inputs import ColorButton
+from materials_data_studio.ui.style_inputs import ColorButton, get_plot_color
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
     install_workspace,
@@ -488,7 +487,7 @@ class PxpViewerWindow(ToolWindow):
                     self._change(graph, "traces", graph.traces[index].name, field, value)
 
             def choose_color() -> None:
-                chosen = QColorDialog.getColor(QColor(color.color()), parent=self)
+                chosen = get_plot_color(QColor(color.color()), parent=self)
                 if chosen.isValid():
                     trace_change("color", chosen.name())
                     color.set_color(chosen.name())

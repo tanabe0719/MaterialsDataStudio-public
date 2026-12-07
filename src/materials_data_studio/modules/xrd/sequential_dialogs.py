@@ -10,7 +10,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
@@ -57,6 +58,7 @@ from materials_data_studio.ui.action_layout import (
 )
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import tr, translate_tree
+from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
 from materials_data_studio.ui.panels import fit_combo_contents
 
 
@@ -406,8 +408,68 @@ class ConditionsDialog(QDialog):
             self.status.setText(str(exc))
 
 
+class FitRangeInput(QWidget):
+    """Editable 2θ endpoints with the existing automatic measured-range option."""
+
+    changed = Signal()
+
+    def __init__(self, value: tuple[float, float] | None = None) -> None:
+        super().__init__()
+        self.measured = QCheckBox("Use measured limits")
+        self.minimum = self._endpoint("Minimum 2θ")
+        self.maximum = self._endpoint("Maximum 2θ")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        fields = QHBoxLayout()
+        fields.setSpacing(4)
+        fields.addWidget(self.minimum)
+        fields.addWidget(QLabel("to"))
+        fields.addWidget(self.maximum)
+        layout.addLayout(fields)
+        layout.addWidget(self.measured)
+        self.measured.toggled.connect(self._automatic_changed)
+        for endpoint in (self.minimum, self.maximum):
+            endpoint.valueChanged.connect(self.changed)
+        self.set_range(value)
+
+    @staticmethod
+    def _endpoint(label: str) -> FlexibleDoubleSpinBox:
+        field = FlexibleDoubleSpinBox()
+        field.setRange(-1.0e9, 1.0e9)
+        field.setDecimals(8)
+        field.setSingleStep(0.1)
+        field.setMinimumWidth(70)
+        field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        field.setAccessibleName(label)
+        return field
+
+    def set_range(self, value: tuple[float, float] | None,
+                  measured: tuple[float, float] | None = None) -> None:
+        lower, upper = value if value is not None else measured or (1.0, 90.0)
+        with QSignalBlocker(self.measured), QSignalBlocker(self.minimum), QSignalBlocker(self.maximum):
+            self.measured.setChecked(value is None)
+            self.minimum.setValue(lower)
+            self.maximum.setValue(upper)
+            self.minimum.setEnabled(value is not None)
+            self.maximum.setEnabled(value is not None)
+
+    def _automatic_changed(self, automatic: bool) -> None:
+        self.minimum.setEnabled(not automatic)
+        self.maximum.setEnabled(not automatic)
+        self.changed.emit()
+
+    def fitted_range(self) -> tuple[float, float] | None:
+        if self.measured.isChecked():
+            return None
+        lower, upper = self.minimum.value(), self.maximum.value()
+        if lower >= upper:
+            raise ValueError(tr("The fit minimum must be below the fit maximum."))
+        return lower, upper
+
+
 class StrategyDialog(QDialog):
-    def __init__(self, strategy: Strategy, parent: QWidget):
+    def __init__(self, strategy: Strategy, parent: QWidget, *, measured: tuple[float, float] | None = None):
         super().__init__(parent)
         self.setWindowTitle("Refinement strategy")
         self.resize(820, 565)
@@ -415,6 +477,7 @@ class StrategyDialog(QDialog):
         root = QVBoxLayout(self)
         tabs = QTabWidget()
         tabs.setProperty("flatTabs", True)
+        tabs.setProperty("sidebarPanel", True)
         root.addWidget(tabs)
         parameter_page = QWidget()
         layout = QVBoxLayout(parameter_page)
@@ -453,9 +516,9 @@ class StrategyDialog(QDialog):
         tabs.addTab(stage_page, "Stages")
         settings_page = QWidget()
         settings = QFormLayout(settings_page)
-        self.fit_range = QLineEdit(self._pair(strategy.fit_range))
+        self.fit_range = FitRangeInput()
+        self.fit_range.set_range(strategy.fit_range, measured)
         self.excluded = QLineEdit("; ".join(map(self._pair, strategy.excluded)))
-        self.fit_range.setPlaceholderText("Use measured limits")
         self.excluded.setPlaceholderText("min,max; min,max")
         self.background = choice(BACKGROUNDS, strategy.background)
         settings.addRow("Background", self.background)
@@ -465,7 +528,7 @@ class StrategyDialog(QDialog):
         self.iterations.setRange(1, 10000)
         self.iterations.setValue(strategy.background_iterations)
         settings.addRow("Maximum iterations", self.iterations)
-        settings.addRow("Fit range (2θ)", self.fit_range)
+        settings.addRow("Fit range (2θ deg)", self.fit_range)
         settings.addRow("Excluded ranges (2θ)", self.excluded)
         self.grouping = self._field(settings, "Grouping factor", strategy.peak_grouping)
         self.weighting = choice(("uniform", "poisson", "custom"), strategy.weighting)
@@ -624,7 +687,7 @@ class StrategyDialog(QDialog):
                 raise ValueError("Background, grouping and quality limits must be valid positive numbers.")
             numbers[key] = value
         return replace(self.strategy, values=values, policies=policies, bounds=bounds, stages=stages,
-                       fit_range=parse_range(self.fit_range.text()), excluded=ranges, background=str(self.background.currentData()),
+                       fit_range=self.fit_range.fitted_range(), excluded=ranges, background=str(self.background.currentData()),
                        background_iterations=self.iterations.value(), weighting=str(self.weighting.currentData()),
                        loss=str(self.loss.currentData()), carry_intensities=self.carry.isChecked(),
                        require_converged=self.converged.isChecked(), failure=str(self.failure.currentData()), **numbers)

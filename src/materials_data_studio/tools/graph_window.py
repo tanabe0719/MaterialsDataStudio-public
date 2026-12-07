@@ -1195,7 +1195,8 @@ class GraphEditorWindow(PxpViewerWindow):
                     value = bool(value)
                 else:
                     control = FontEdit if key in {"font", "font_family"} else ColorEdit if key in {"color", "marker_fill", "marker_edge"} or key.endswith("_color") else QLineEdit
-                    widget = control("" if value is None else str(value))
+                    color_value = "" if value is None else str(value)
+                    widget = ColorEdit(color_value, allow_none=True) if key == "marker_fill" else control(color_value)
                     if parser in {float, int}:
                         widget.setPlaceholderText("Auto / inherited")
                     value = widget.text()
@@ -1238,8 +1239,6 @@ class GraphEditorWindow(PxpViewerWindow):
                     widget.stateChanged.connect(commit_value)
                 else:
                     widget.editingFinished.connect(commit_value)
-                    if isinstance(widget, ColorEdit):
-                        widget.colorChosen.connect(commit_value)
             record["form"] = next(iter(forms.values()), None)
             if kind == "axis":
                 button = QPushButton("New From Auto Ticks")

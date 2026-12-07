@@ -488,3 +488,58 @@ def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
     assert datasets.search.isHidden() and datasets.search.text() == ""
     assert not window.state.modified
     assert all(not datasets.palette_combo.itemIcon(i).isNull() for i in range(datasets.palette_combo.count()))
+
+def test_canvas_controls_follow_plot_mode_and_selection(qtbot: Any, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+    from materials_data_studio.ui.main_window import MainWindow
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Discard)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1320, 700)
+    window.show()
+    canvas = window.active_widget().findChild(AnalysisCanvas)
+    assert canvas.legend_button.text() == "Show legend"
+    assert canvas.legend_button.isChecked()
+    canvas.legend_button.click()
+    assert not canvas.legend_button.isChecked()
+    canvas.cursor_button.click()
+    assert canvas.cursor_button.isChecked()
+    canvas.focus_button.click()
+    assert canvas.focus_button.isChecked()
+
+    window._select_module(1)
+    mpms = window.active_widget()
+    assert mpms.mt_mode.isVisible() and not mpms.field_unit.isVisible()
+    mpms.tabs.setCurrentIndex(1)
+    assert mpms.mt_mode.parentWidget().isHidden() and mpms.field_unit.isVisible()
+
+    window._select_module(2, 1)
+    resistivity = window.active_widget().active_workspace
+    assert resistivity.display_mode.isVisible() and resistivity.field_unit.parentWidget().isHidden()
+    resistivity.display_mode.setCurrentIndex(1)
+    assert resistivity.arrhenius_x.isVisible() and resistivity.log_y.isHidden()
+    resistivity.plot_tabs.setCurrentIndex(1)
+    assert resistivity.arrhenius_x.parentWidget().isHidden() and resistivity.field_unit.isVisible()
+
+
+
+def test_clear_fit_sits_at_right_of_run(qtbot: Any):
+    host = QWidget()
+    qtbot.addWidget(host)
+    layout = QVBoxLayout(host)
+    card = QGroupBox("Fit")
+    card_layout = QVBoxLayout(card)
+    run = QPushButton("Run Fit")
+    clear = QPushButton("Clear fit result")
+    card_layout.addWidget(run)
+    card_layout.addWidget(clear)
+    layout.addWidget(card)
+    footer = ExecutionFooter([card], host)
+    layout.addWidget(footer)
+    host.show()
+    qtbot.wait(10)
+    assert clear.parentWidget() is footer
+    assert clear.x() > footer.execute.x()

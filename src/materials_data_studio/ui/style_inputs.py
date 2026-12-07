@@ -7,9 +7,8 @@ from functools import lru_cache
 from typing import Any
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import QColorDialog, QComboBox, QLineEdit, QPushButton, QWidget
-from shiboken6 import isValid
+from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QColorDialog, QComboBox, QDialogButtonBox, QPushButton, QWidget
 
 from materials_data_studio.ui.preview_assets import pixels_icon, preview_icon
 
@@ -50,22 +49,63 @@ class FontEdit(QComboBox):
 
 def color_swatch_style(color: QColor) -> str:
     if not color.isValid():
-        return ""
+        return "text-align: center;"
     channels = (color.redF(), color.greenF(), color.blueF())
     linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
     luminance = sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
     foreground = "#FFFFFF" if luminance < 0.179 else "#111827"
-    return f"background-color: {color.name()}; color: {foreground}; font-weight: 600;"
+    return f"background-color: {color.name()}; color: {foreground}; font-weight: 600; text-align: center;"
+
+
+def choose_plot_color(
+    initial: QColor, parent: QWidget, title: str = "Choose color", *,
+    alternatives: tuple[tuple[str, str], ...] = (),
+) -> str | None:
+    """Use Qt's color picker with the application palette and optional special values."""
+    from materials_data_studio.ui.localization import tr
+    from materials_data_studio.ui.theme import DARK, LIGHT, current_theme
+
+    dialog = QColorDialog(parent)
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog)
+    dialog.setWindowTitle(tr(title))
+    tokens = DARK if current_theme() == "dark" else LIGHT
+    dialog.setStyleSheet(f"QColorDialog {{ background-color: {tokens.background}; }}")
+    if initial.isValid():
+        dialog.setCurrentColor(initial)
+    value: str | None = None
+
+    def choose_special(selection: str) -> None:
+        nonlocal value
+        value = selection
+        dialog.accept()
+
+    footer = dialog.findChild(QDialogButtonBox)
+    if footer is not None:
+        for caption, selection in alternatives:
+            button = footer.addButton(tr(caption), QDialogButtonBox.ButtonRole.ResetRole)
+            button.clicked.connect(lambda _checked=False, selected=selection: choose_special(selected))
+    try:
+        if dialog.exec() != QColorDialog.DialogCode.Accepted:
+            return None
+        return dialog.selectedColor().name() if value is None else value
+    finally:
+        dialog.deleteLater()
+
+
+def get_plot_color(initial: QColor, parent: QWidget, title: str = "Choose color") -> QColor:
+    selected = choose_plot_color(initial, parent, title)
+    return QColor(selected) if selected is not None else QColor()
 
 
 class ColorButton(QPushButton):
-    """Display the selected color and its hexadecimal value on the same surface."""
+    """One centered hexadecimal value on the selected color."""
 
     def __init__(self, color: str, parent: QWidget | None = None, *, choose: bool = True) -> None:
         super().__init__(parent)
         self.setProperty("mdsLiteralData", True)
-        self.set_color(color)
+        self.setProperty("colorPicker", True)
         self.setAccessibleName("Choose color")
+        self.set_color(color)
         if choose:
             self.clicked.connect(self._choose_color)
 
@@ -78,68 +118,64 @@ class ColorButton(QPushButton):
         self.setStyleSheet(color_swatch_style(selected))
 
     def _choose_color(self) -> None:
-        selected = QColorDialog.getColor(QColor(self.color()), self, "Select plot color")
-        if selected.isValid():
-            self.set_color(selected.name())
+        selected = choose_plot_color(QColor(self.color()), self)
+        if selected is not None:
+            self.set_color(selected)
 
 
-class ColorEdit(QLineEdit):
-    """Keep direct code entry while offering Qt's standard/custom color palette."""
+class ColorEdit(ColorButton):
+    """Color selector with value signals for property and marker controls."""
 
+    textChanged = Signal(str)
+    editingFinished = Signal()
     colorChosen = Signal()
 
-    def __init__(self, value: str = "", parent: Any = None) -> None:
-        super().__init__(value, parent)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setAccessibleName("Choose color")
-        self.swatch = self.addAction(QIcon(), QLineEdit.ActionPosition.TrailingPosition)
-        self.swatch.setToolTip("Choose from color palette")
-        self.swatch.triggered.connect(self.choose)
-        self.textChanged.connect(self.update_swatch)
-        self.textChanged.connect(self._update_surface)
-        self._update_surface()
-        self.update_swatch()
+    def __init__(self, value: str = "", parent: QWidget | None = None, *, allow_none: bool = False) -> None:
+        self._value = ""
+        self._placeholder = ""
+        self.allow_none = allow_none or value.casefold() == "none"
+        super().__init__("", parent, choose=False)
+        self.setText(value)
+        self.clicked.connect(self.choose)
 
-    def _update_surface(self) -> None:
-        self.setStyleSheet(color_swatch_style(QColor(self.text())))
+    def text(self) -> str:
+        return self._value
 
-    def update_swatch(self, *_args: Any) -> None:
-        if not hasattr(self, "swatch") or not isValid(self.swatch):
-            return
-        color = QColor(self.text())
-        if not color.isValid():
-            color = QColor("#808080")
-        icon = QIcon()
-        for group, modes in (
-            (QPalette.ColorGroup.Active, (QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Selected)),
-            (QPalette.ColorGroup.Disabled, (QIcon.Mode.Disabled,)),
-        ):
-            pixmap = QPixmap(18, 18)
-            pixmap.fill(color)
-            painter = QPainter(pixmap)
-            # The field's text color contrasts with its surface in either theme.
-            # Draw inside the icon so its border cannot be clipped by the action.
-            painter.setPen(self.palette().color(group, QPalette.ColorRole.Text))
-            painter.drawRect(0, 0, 17, 17)
-            painter.end()
-            for mode in modes:
-                # Qt's generated disabled icon would alter the selected color.
-                icon.addPixmap(pixmap, mode)
-        self.swatch.setIcon(icon)
+    def set_color(self, color: str) -> None:
+        self.setText(color)
 
-    def changeEvent(self, event: Any) -> None:
-        super().changeEvent(event)
-        if event.type() in {
-            QEvent.Type.PaletteChange,
-            QEvent.Type.StyleChange,
-            QEvent.Type.EnabledChange,
-        }:
-            self.update_swatch()
+    def setText(self, value: str) -> None:
+        from materials_data_studio.ui.localization import tr
+
+        changed = value != self._value
+        self._value = value
+        self.allow_none |= value.casefold() == "none"
+        selected = QColor(value)
+        caption = (selected.name().upper() if selected.isValid()
+                   else tr("No fill") if value.casefold() == "none" else value or self._placeholder or tr("Automatic"))
+        if super().text() != caption:
+            super().setText(caption)
+        style = color_swatch_style(selected)
+        if self.styleSheet() != style:
+            self.setStyleSheet(style)
+        if changed:
+            self.textChanged.emit(value)
+
+    def setPlaceholderText(self, value: str) -> None:
+        self._placeholder = value
+        self.setText(self._value)
+
+    def refresh_language(self) -> None:
+        self.setText(self._value)
 
     def choose(self) -> None:
-        color = QColorDialog.getColor(QColor(self.text()), self, "Choose color")
-        if color.isValid():
-            self.setText(color.name())
+        alternatives = (("Automatic", ""),)
+        if self.allow_none:
+            alternatives += (("No fill", "none"),)
+        selected = choose_plot_color(QColor(self.text()), self, alternatives=alternatives)
+        if selected is not None:
+            self.setText(selected)
+            self.editingFinished.emit()
             self.colorChosen.emit()
 
 
@@ -178,7 +214,6 @@ class StyleCombo(QComboBox):
             self.refresh_icons()
 
     def refresh_icons(self) -> None:
-        from PySide6.QtCore import Qt
         from PySide6.QtGui import QFont, QPen
 
         patterns = {

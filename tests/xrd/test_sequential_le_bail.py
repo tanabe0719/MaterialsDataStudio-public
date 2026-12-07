@@ -241,6 +241,24 @@ def test_sequence_window_runs_and_keeps_session_results(qtbot, monkeypatch):
     manual.close()
     assert module.serialize_state()["sequential_le_bail"]["sequences"][0]["results"]
 
+    import pyqtgraph as pg
+
+    window.fit_range.measured.setChecked(False)
+    window.fit_range.minimum.setValue(25.1)
+    window.fit_range.maximum.setValue(66.0)
+    assert window.sequence.strategy.fit_range == (25.1, 66.0)
+    assert all(record["status"] == "Stale" for record in window.sequence.results.values())
+    region = next(item for item in window.pattern_plot.items() if isinstance(item, pg.LinearRegionItem))
+    region.setRegion((26., 64.))
+    assert window.sequence.strategy.fit_range == (26.0, 64.0)
+    serialized = module.serialize_state()["sequential_le_bail"]["sequences"][0]
+    restored = Sequence.restore(serialized)
+    assert restored.strategy.fit_range == (26.0, 64.0)
+    limited, _ = configuration(datasets[2], phase, restored.strategy, restored.patterns[2], [], Event(), {})
+    assert limited.fit_range == (26.0, 64.0)
+    window.fit_range.measured.setChecked(True)
+    assert window.sequence.strategy.fit_range is None
+
 
 def test_quality_uses_structured_le_bail_convergence_and_measured_rwp():
     phase, datasets, sequence = synthetic_series()

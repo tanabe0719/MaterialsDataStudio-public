@@ -126,6 +126,7 @@ class PhaseSearchWindow(QDialog):
         self.form = SearchForm(1.540598)
         self.tabs = QTabWidget()
         self.tabs.setProperty("flatTabs", True)
+        self.tabs.setProperty("sidebarPanel", True)
         self.peak_table = table(["Use", "2θ (deg)", "Intensity", "Width (deg)", "Origin"])
         peak_page = QWidget()
         peak_layout = QVBoxLayout(peak_page)
@@ -227,6 +228,7 @@ class PhaseSearchWindow(QDialog):
         self.cif_button = self._button("View CIF / structure", self.view_cif)
         button_role(self.add_button, "primary")
         use_results = QGroupBox("Working with results")
+        use_results.setProperty("flatSection", True)
         use_layout = QVBoxLayout(use_results)
         for button, caption in ((self.add_button, "Add calculated pattern"),
                                 (self.markers_button, "Add matched markers"), (self.ticks_button, "Add phase ticks")):
@@ -234,6 +236,7 @@ class PhaseSearchWindow(QDialog):
             button.setText(caption)
             use_layout.addWidget(button)
         references = QGroupBox("Reference information")
+        references.setProperty("flatSection", True)
         reference_layout = QVBoxLayout(references)
         reference_layout.addWidget(self.url_button)
         reference_layout.addWidget(self.cif_button)
@@ -250,6 +253,7 @@ class PhaseSearchWindow(QDialog):
         split.addWidget(left)
         split.addWidget(center)
         review = self._scroll(right)
+        review.setProperty("sidebarPanel", True)
         review.setMinimumWidth(208)
         split.addWidget(review)
         split.setSizes([300, 720, 282])

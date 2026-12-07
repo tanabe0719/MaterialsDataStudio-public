@@ -182,7 +182,7 @@ def create_plot_widget(*, cursor: bool = True) -> pg.PlotWidget:
     if cursor:
         from materials_data_studio.plotting.interactive_cursor import PlotCursor
 
-        cursor_action = QAction("Plot Cursor", widget)
+        cursor_action = QAction("Plot cursor", widget)
         cursor_action.setCheckable(True)
         options = plot_item.getMenu()
         assert options is not None
