@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
@@ -231,7 +232,6 @@ def test_main_window_pinned_actions_remain_inside_small_viewport(qtbot: Any):
     mpms = window._ensure_module_widget(1)
     window.module_tabs.setCurrentIndex(1)
     mpms.splitter.panel_actions[1].setChecked(True)
-    mpms.findChild(QTabWidget, "InspectorScope").setCurrentIndex(0)
     tabs = mpms.findChild(QTabWidget, "SettingsNavigation")
     tabs.setCurrentIndex(2)
     qtbot.wait(30)
@@ -243,15 +243,16 @@ def test_main_window_pinned_actions_remain_inside_small_viewport(qtbot: Any):
     window.undo_history.reset(clean=True)
 
 
-def test_analyze_menu_and_empty_plot_scope_keep_existing_routes(qtbot: Any):
+def test_analyze_menu_and_empty_canvas_keep_existing_routes(qtbot: Any):
     from materials_data_studio.ui.main_window import MainWindow
 
     window = MainWindow()
     qtbot.addWidget(window)
     xrd = window.active_widget()
-    scopes = xrd.findChild(QTabWidget, "InspectorScope")
-    scopes.setCurrentIndex(1)
-    assert scopes.currentWidget().isAncestorOf(xrd.display_axis)
+    assert xrd.findChild(QTabWidget, "InspectorScope") is None
+    from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+
+    assert xrd.splitter.findChild(AnalysisCanvas) is not None
     assert xrd.display_axis.isEnabled()
     clicked = []
     xrd.open_phase_search_button.clicked.disconnect()
@@ -437,3 +438,52 @@ def test_command_collapse_keeps_draft_and_reopens(qtbot: Any, monkeypatch: Any, 
     qtbot.addWidget(restored)
     assert restored.command_workspace.console_expanded
     assert style_sheet("light", "compact") != style_sheet("light", "comfortable")
+
+
+def test_results_drawer_returns_space_to_plot_and_opens_completed_result(qtbot: Any):
+    from PySide6.QtWidgets import QSplitter
+
+    from materials_data_studio.ui.analysis_canvas import ResultsDrawer, reveal_results
+
+    splitter = QSplitter(Qt.Orientation.Vertical)
+    qtbot.addWidget(splitter)
+    chart = QWidget()
+    splitter.addWidget(chart)
+    result = QTabWidget()
+    result.addTab(QLabel("First calculated result"), "First")
+    result.addTab(QLabel("Second calculated result"), "Second")
+    drawer = ResultsDrawer(result, splitter)
+    splitter.addWidget(drawer)
+    splitter.resize(640, 420)
+    splitter.show()
+    qtbot.wait(10)
+    collapsed_height = chart.height()
+    reveal_results(splitter, 1)
+    qtbot.wait(10)
+    assert result.currentIndex() == 1 and result.isVisible()
+    assert chart.height() < collapsed_height
+    drawer.toggle.click()
+    qtbot.wait(10)
+    assert result.isHidden()
+    assert chart.height() == collapsed_height
+
+
+def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
+    from materials_data_studio.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    datasets = window.active_widget().dataset_list
+    toolbar = datasets.toolbar
+    row = toolbar.layout()
+    assert isinstance(row, QHBoxLayout)
+    buttons = [row.itemAt(i).widget() for i in range(row.count()) if row.itemAt(i).widget()]
+    assert buttons[0].accessibleName() == "Import XRD Data"
+    assert buttons[1].accessibleName() == "Check all"
+    assert datasets.search.isHidden()
+    buttons[-1].click()
+    assert not datasets.search.isHidden()
+    datasets.search.setText("synthetic")
+    buttons[-1].click()
+    assert datasets.search.isHidden() and datasets.search.text() == ""
+    assert all(not datasets.palette_combo.itemIcon(i).isNull() for i in range(datasets.palette_combo.count()))

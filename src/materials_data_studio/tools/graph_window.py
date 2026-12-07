@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLayout,
@@ -308,6 +309,18 @@ class GraphEditorWindow(PxpViewerWindow):
         fit_page.triggered.connect(lambda: self.page_zoom.setCurrentIndex(0))
         self.quick_toolbar.addWidget(self.page_zoom)
         self.quick_toolbar.addAction(fit_page)
+        from materials_data_studio.ui.workspace_layout import panel_button
+
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.quick_toolbar.addWidget(spacer)
+        self.pane_controls = QWidget()
+        row = QHBoxLayout(self.pane_controls)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        for action in self.splitter.panel_actions:
+            row.addWidget(panel_button(action))
+        self.quick_toolbar.addWidget(self.pane_controls)
         self.update_icons()
         self.drawing_grid_overlay = DrawingGridOverlay(self.canvas)
         self.drawing_selection_overlay = DrawingSelectionOverlay(self)
@@ -368,7 +381,6 @@ class GraphEditorWindow(PxpViewerWindow):
         self.history_memory = QLabel()
         self.history_memory.setProperty("mdsLiteralData", True)
         self.statusBar().addPermanentWidget(self.history_memory)
-        from PySide6.QtWidgets import QHBoxLayout
 
         from materials_data_studio.tools.graph_actions import graph_action
         self.start_panel = QWidget()

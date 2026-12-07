@@ -98,16 +98,16 @@ class DatasetList(QWidget):
             dataset_action(control, name)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(self.search, 1)
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
-        layout.addLayout(filter_row)
-        layout.addWidget(dataset_toolbar(self.density, self._set_all_visible, self._move))
+        self.toolbar = dataset_toolbar(self.density, self._set_all_visible, self._move, self.search)
+        layout.addWidget(self.toolbar)
+        layout.addWidget(self.search)
         layout.addWidget(self.list_widget, 1)
         layout.addWidget(diagnostic_row(self.details, self, [duplicate, rename, remove]))
         layout.addSpacing(6)
-        layout.addWidget(self._palette_section([apply_palette, custom_palette], str(module_filter)))
+        self.palette_panel = self._palette_section([apply_palette, custom_palette], str(module_filter))
+        layout.addWidget(self.palette_panel)
         self.refresh()
 
     def _filter(self) -> None:
@@ -276,13 +276,31 @@ class DatasetList(QWidget):
         if not end.isValid():
             return
         self._custom_stops = (start.name(), end.name())
+        self._refresh_palette_icons()
         self.palette_combo.setCurrentText("Custom")
         self._refresh_palette_preview()
 
     def _palette_section(self, buttons, key):
+        from PySide6.QtCore import QSize
         from PySide6.QtWidgets import QFrame
 
         self._palette_reversed = False
+        self.palette_combo.setIconSize(QSize(54, 12))
+        self.palette_combo.setMinimumContentsLength(6)
+        self.palette_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        dataset_action(buttons[-1], "palette")
+
+        def update_swatches():
+            for index, stops in enumerate((*PALETTE_STOPS.values(), self._custom_stops)):
+                pixmap = QPixmap(54, 12)
+                painter = QPainter(pixmap)
+                for column, color in enumerate(gradient_colors(tuple(reversed(stops)) if self._palette_reversed else stops, 18)):
+                    painter.fillRect(column * 3, 0, 3, 12, QColor(color))
+                painter.end()
+                self.palette_combo.setItemIcon(index, QIcon(pixmap))
+
+        update_swatches()
+        self._refresh_palette_icons = update_swatches
         preview = QWidget()
         row = QHBoxLayout(preview)
         row.setContentsMargins(0, 0, 0, 0)
@@ -299,6 +317,7 @@ class DatasetList(QWidget):
 
         def reverse():
             self._palette_reversed = not self._palette_reversed
+            update_swatches()
             refresh()
             self._apply_palette()
 

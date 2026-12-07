@@ -221,10 +221,10 @@ class SequentialLeBailWindow(QMainWindow):
         self.tabs.currentChanged.connect(self.update_view)
         self.build_inspector(splitter)
         install_workspace(layout, splitter, "sequential_le_bail", canvas_controls=False)
-        from materials_data_studio.ui.analysis_canvas import action_button
-        for index, action in enumerate(splitter.panel_actions):
-            action.setIcon(interface_icon("dock" if index == 0 else "settings"))
-            toolbar.addWidget(action_button(action, icon_only=True))
+        from materials_data_studio.ui.workspace_layout import panel_button
+
+        for action in splitter.panel_actions:
+            toolbar.addWidget(panel_button(action))
         self.statusBar().addPermanentWidget(button("Send to Graph Editor", self.send_graph, icon="graph"))
         self.progress.connect(self.show_progress)
         menu = self.menuBar().addMenu("File")

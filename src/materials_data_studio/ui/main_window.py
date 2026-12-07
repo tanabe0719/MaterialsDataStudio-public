@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
-from PySide6.QtCore import QByteArray, QSignalBlocker, QSize, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QByteArray, QSize, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QUndoStack
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -390,7 +390,8 @@ class MainWindow(QMainWindow):
         """Keep document and analysis navigation in one row."""
         from PySide6.QtWidgets import QSizePolicy
 
-        from materials_data_studio.ui.analysis_canvas import action_button
+        from materials_data_studio.ui.icons import interface_icon
+        from materials_data_studio.ui.workspace_layout import panel_button
 
         self.main_toolbar = self.addToolBar("Quick Actions")
         self.main_toolbar.setObjectName("QuickActionsToolbar")
@@ -404,15 +405,23 @@ class MainWindow(QMainWindow):
         self.document_caption.setMaximumWidth(320)
         self.main_toolbar.addWidget(self.document_caption)
         self.main_toolbar.addAction(self.save_action)
+        self.main_toolbar.addAction(self.undo_action)
+        self.main_toolbar.addAction(self.redo_action)
         self.main_toolbar.addSeparator()
-        self.module_mode = QComboBox()
+        self.module_mode = QToolButton()
+        self.module_mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.module_mode.setAccessibleName("Analysis module")
-        for module in self.registry.modules():
-            self.module_mode.addItem(module.display_name, module.module_id)
-        self.module_mode.currentIndexChanged.connect(self.module_tabs.setCurrentIndex)
+        self.module_menu = QMenu(self)
+        self.module_menu.aboutToShow.connect(self._module_commands)
+        self.module_mode.setMenu(self.module_menu)
         self.main_toolbar.addWidget(self.module_mode)
         self.analyze = QToolButton()
         self.analyze.setText("Analyze")
+        self.analyze.setIcon(interface_icon("analyze"))
+        self.analyze.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.analyze.setProperty("toolbarPopup", True)
+        self.module_mode.setProperty("toolbarPopup", True)
+        self.module_mode.setProperty("mdsLiteralData", True)
         self.analyze.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.analyze_menu = QMenu(self)
         self.analyze_menu.aboutToShow.connect(self._analysis_commands)
@@ -424,10 +433,39 @@ class MainWindow(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.main_toolbar.addWidget(spacer)
-        self.panel_buttons = [action_button(icon_only=True), action_button(icon_only=True)]
+        self.panel_buttons = [panel_button(QAction(self)), panel_button(QAction(self))]
         for button in self.panel_buttons:
             self.main_toolbar.addWidget(button)
         self._refresh_document_caption()
+
+    def _module_commands(self) -> None:
+        self.module_menu.clear()
+        for index in range(self.module_tabs.count()):
+            title = self.module_tabs.tabText(index)
+            module = self.module_tabs.widget(index)
+            tabs = getattr(module, "tabs", None) if hasattr(module, "active_workspace") else None
+            if self.registry.modules()[index].module_id == "ppms":
+                submenu = self.module_menu.addMenu(title)
+                from materials_data_studio.ui.localization import tr
+
+                labels = ("Heat Cap.", "Resistivity", "Custom Plot")
+                for mode, label in enumerate(labels):
+                    action = submenu.addAction(tabs.tabText(mode) if isinstance(tabs, QTabWidget) else tr(label))
+                    action.setCheckable(True)
+                    action.setChecked(index == self.module_tabs.currentIndex() and isinstance(tabs, QTabWidget) and mode == tabs.currentIndex())
+                    action.triggered.connect(lambda _checked=False, i=index, m=mode: self._select_module(i, m))
+            else:
+                action = self.module_menu.addAction(title)
+                action.setCheckable(True)
+                action.setChecked(index == self.module_tabs.currentIndex())
+                action.triggered.connect(lambda _checked=False, i=index: self._select_module(i))
+
+    def _select_module(self, index: int, mode: int | None = None) -> None:
+        self.module_tabs.setCurrentIndex(index)
+        if mode is not None:
+            tabs = getattr(self.module_tabs.widget(index), "tabs", None)
+            if isinstance(tabs, QTabWidget):
+                tabs.setCurrentIndex(mode)
 
     def _observe_workspace_navigation(self, widget: QWidget) -> None:
         from materials_data_studio.ui.analysis_canvas import ResultsDrawer
@@ -453,18 +491,20 @@ class MainWindow(QMainWindow):
 
     def _refresh_workspace_bar(self, *_args) -> None:
         from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
-        from materials_data_studio.ui.icons import interface_icon
         from materials_data_studio.ui.workspace_layout import WorkspaceSplitter
 
-        with QSignalBlocker(self.module_mode):
-            self.module_mode.setCurrentIndex(self.module_tabs.currentIndex())
+        index = self.module_tabs.currentIndex()
         widget = self.module_tabs.currentWidget()
+        title = self.module_tabs.tabText(index)
+        tabs = getattr(widget, "tabs", None) if hasattr(widget, "active_workspace") else None
+        if isinstance(tabs, QTabWidget):
+            title = f"{title} · {tabs.tabText(tabs.currentIndex())}"
+        self.module_mode.setText(title)
         workspace = getattr(widget, "active_workspace", widget)
         splitter = getattr(workspace, "splitter", None)
         for index, button in enumerate(self.panel_buttons):
             if isinstance(splitter, WorkspaceSplitter):
                 action = splitter.panel_actions[index]
-                action.setIcon(interface_icon("dock" if index == 0 else "settings"))
                 button.setDefaultAction(action)
             button.setVisible(isinstance(splitter, WorkspaceSplitter))
         if not isinstance(splitter, WorkspaceSplitter):
@@ -992,6 +1032,7 @@ class MainWindow(QMainWindow):
         title = tr("Materials Analysis")
         self.setWindowTitle(f"{title} — {self.state.path.name}" if self.state.path else title)
         self._refresh_document_caption()
+        self._refresh_workspace_bar()
 
     def refresh_recent_files(self) -> None:
         self.recent_menu.clear()

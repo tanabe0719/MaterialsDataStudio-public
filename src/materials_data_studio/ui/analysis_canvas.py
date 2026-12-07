@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -16,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from materials_data_studio.ui.icons import interface_icon
+from materials_data_studio.ui.icons import disclosure_icon, interface_icon
 
 
 def action_button(action: QAction | None = None, *, icon_only: bool = False) -> QToolButton:
@@ -48,6 +52,10 @@ class AnalysisCanvas(QWidget):
         self.auto_range.triggered.connect(self._auto_range)
         self.range_button = action_button(self.auto_range)
         self.controls.addWidget(self.range_button)
+        self.legend_button = action_button(icon_only=True)
+        self.legend_button.setProperty("legendToggle", True)
+        self.legend_button.hide()
+        self.controls.addWidget(self.legend_button)
         self.cursor_button = action_button()
         self.cursor_button.hide()
         self.controls.addWidget(self.cursor_button)
@@ -64,6 +72,58 @@ class AnalysisCanvas(QWidget):
         self.body.setStretchFactor(0, 1)
         layout.addWidget(self.body, 1)
         self.plot = None
+
+    def set_plot_mode(self, tabs: QTabWidget) -> None:
+        selector = QComboBox()
+        selector.setAccessibleName("Plot mode")
+        selector.setProperty("mdsTranslateItems", True)
+        selector.setProperty("historyObserved", True)
+        selector.addItems([tabs.tabText(i).split(" / ")[0] for i in range(tabs.count())])
+        selector.setCurrentIndex(tabs.currentIndex())
+        selector.currentIndexChanged.connect(tabs.setCurrentIndex)
+        tabs.currentChanged.connect(selector.setCurrentIndex)
+        tabs.tabBar().hide()
+        self.controls.insertWidget(1, selector)
+
+    def add_plot_settings(self, *cards: QWidget) -> None:
+        from materials_data_studio.ui.panels import compact_forms
+
+        groups = []
+        for card in cards:
+            compact_forms(card)
+            form = card.layout()
+            assert isinstance(form, QFormLayout)
+            while form.rowCount():
+                row = form.takeRow(0)
+                label = row.labelItem.widget() if row.labelItem else None
+                field = row.fieldItem.widget() if row.fieldItem else None
+                if field is None:
+                    continue
+                if label is not None:
+                    item = QWidget()
+                    layout = QVBoxLayout(item)
+                    layout.setContentsMargins(0, 0, 0, 0)
+                    layout.setSpacing(1)
+                    layout.addWidget(label)
+                    layout.addWidget(field)
+                    groups.append(item)
+                else:
+                    groups.append(field)
+            card.deleteLater()
+        layout = self.layout()
+        assert isinstance(layout, QVBoxLayout)
+        if groups:
+            layout.insertWidget(1, PlotSettingsRow(groups))
+
+    def set_legend(self, toggle: QCheckBox) -> None:
+        action = QAction(interface_icon("legend"), "Show legend", self)
+        action.setCheckable(True)
+        action.setChecked(toggle.isChecked())
+        action.toggled.connect(toggle.setChecked)
+        toggle.toggled.connect(action.setChecked)
+        self.legend_button.setDefaultAction(action)
+        self.legend_button.show()
+        toggle.hide()
 
     def add_results(self, entries: list[tuple[str, QWidget]]) -> None:
         deck = QTabWidget()
@@ -117,27 +177,76 @@ class ResultsDrawer(QWidget):
         layout.setSpacing(3)
         row = QHBoxLayout()
         self.toggle = QToolButton()
+        self.toggle.setProperty("disclosureHeading", True)
         self.toggle.setProperty("historyObserved", True)
         self.toggle.setText("Results")
         self.toggle.setCheckable(True)
-        self.toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self.toggle.setIcon(disclosure_icon(False))
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setIconSize(QSize(14, 14))
         row.addWidget(self.toggle)
         self.summary = QLabel()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setProperty("mdsLiteralData", True)
         row.addWidget(self.summary, 1)
+        self.header = row
+        self.content = content
         layout.addLayout(row)
         layout.addWidget(content, 1)
         content.hide()
         expanded_height = self.maximumHeight()
-        self.setMaximumHeight(self.toggle.sizeHint().height() + 4)
+        self.setFixedHeight(row.sizeHint().height())
 
         def toggle_result(visible: bool) -> None:
-            self.toggle.setArrowType(Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow)
+            self.toggle.setIcon(disclosure_icon(visible))
             content.setVisible(visible)
-            self.setMaximumHeight(expanded_height if visible else self.toggle.sizeHint().height() + 4)
             if visible:
-                splitter.setSizes([max(300, splitter.height() - 220), 220])
+                self.setMinimumHeight(0)
+                self.setMaximumHeight(expanded_height)
+            else:
+                self.setFixedHeight(row.sizeHint().height())
+            splitter.setStretchFactor(0, 1)
+            splitter.setStretchFactor(1, 0)
+            height = 220 if visible else self.maximumHeight()
+            splitter.setSizes([max(0, splitter.height() - height), height])
 
         self.toggle.toggled.connect(toggle_result)
+
+    def add_header_action(self, action: QWidget) -> None:
+        self.header.addWidget(action)
+        if not self.toggle.isChecked():
+            self.setFixedHeight(self.header.sizeHint().height())
+
+
+def reveal_results(owner: QWidget, index: int = 0) -> None:
+    """Open the appropriate result after a user-triggered analysis completes."""
+    drawer = owner.findChild(ResultsDrawer)
+    if drawer is not None:
+        if isinstance(drawer.content, QTabWidget):
+            drawer.content.setCurrentIndex(index)
+        drawer.toggle.setChecked(True)
+
+
+class PlotSettingsRow(QWidget):
+    """Keep plot controls together and wrap them within the available canvas width."""
+
+    def __init__(self, fields: list[QWidget]) -> None:
+        super().__init__()
+        self.fields = fields
+        self.columns = len(fields)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(4)
+        for index, field in enumerate(fields):
+            self.grid.addWidget(field, 0, index)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        widest = max(125, *(field.minimumSizeHint().width() for field in self.fields))
+        columns = max(1, min(len(self.fields), self.width() // (widest + 4)))
+        if columns == self.columns:
+            return
+        self.columns = columns
+        for index, field in enumerate(self.fields):
+            row, column = divmod(index, columns)
+            self.grid.addWidget(field, row, column)

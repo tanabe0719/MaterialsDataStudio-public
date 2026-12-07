@@ -72,7 +72,8 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     render_plot,
 )
 from materials_data_studio.plotting.styles import default_plot_style
-from materials_data_studio.ui.action_layout import button_role
+from materials_data_studio.ui.action_layout import button_role, install_dataset_import
+from materials_data_studio.ui.analysis_canvas import AnalysisCanvas, ResultsDrawer, reveal_results
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.measurement_tree import MeasurementTree
@@ -80,7 +81,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo
 from materials_data_studio.ui.tasks import run_task
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
@@ -196,7 +197,7 @@ class MpmsWidget(QWidget):
         self.style_branch = QComboBox()
         self.style_branch.addItems(["ZFC", "FC"])
         self.style_branch.currentTextChanged.connect(self._load_branch_style)
-        self.branch_color = QPushButton("Choose…")
+        self.branch_color = ColorButton("#2563EB", choose=False)
         self.branch_color.clicked.connect(self._choose_branch_color)
         self.branch_line_style = StyleCombo("line")
         self.branch_line_style.addItems(["-", "--", ":", "-.", "none"])
@@ -248,7 +249,7 @@ class MpmsWidget(QWidget):
         import_button = QPushButton("Import MPMS Data")
         button_role(import_button, "primary")
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.insertWidget(0, import_button)
+        install_dataset_import(self.dataset_list.toolbar, import_button)
 
         plot_splitter = QSplitter(Qt.Orientation.Vertical)
         plot_splitter.addWidget(self.tabs)
@@ -308,26 +309,20 @@ class MpmsWidget(QWidget):
         style_form.addRow(self.reset_branch_style)
         figure_card = QGroupBox("Export")
         figure_form = QFormLayout(figure_card)
-        figure_form.addRow(self.legend_enabled)
         figure_form.addRow("Width (cm)", self.figure_width)
         figure_form.addRow("Height (cm)", self.figure_height)
         figure_form.addRow("DPI", self.figure_dpi)
         figure_form.addRow(self.transparent)
         figure_form.addRow(self.export_current_view)
-        analysis_log = QPushButton("Export Analysis Log")
-        analysis_log.clicked.connect(self.export_analysis_log)
-        figure_form.addRow(analysis_log)
         controls_layout.addWidget(sample_card)
-        controls_layout.addWidget(display_card)
         controls_layout.addWidget(mt_card)
-        controls_layout.addWidget(mh_card)
         controls_layout.addWidget(style_card)
         controls_layout.addWidget(figure_card)
         controls_layout.addStretch(1)
         controls_scroll = QScrollArea()
         controls_scroll.setWidgetResizable(True)
         install_settings_panel(controls_scroll, controls, "mpms", "File-shared sample", sections={
-            display_card: "Plot", mh_card: "Plot", mt_card: "Analysis",
+            mt_card: "Analysis",
             style_card: "Style", figure_card: "Export",
         })
 
@@ -343,6 +338,15 @@ class MpmsWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         install_workspace(layout, splitter, "mpms", results=[("Curie–Weiss", self.fit_result)])
+        canvas = splitter.widget(1)
+        if isinstance(canvas, AnalysisCanvas):
+            canvas.set_legend(self.legend_enabled)
+            canvas.set_plot_mode(self.tabs)
+            canvas.add_plot_settings(display_card, mh_card)
+            from materials_data_studio.ui.action_layout import icon_action
+            drawer = canvas.findChild(ResultsDrawer)
+            if drawer is not None:
+                drawer.add_header_action(icon_action("Export Analysis Log", "export", self.export_analysis_log))
 
     def choose_import_files(self) -> None:
         """Open a multi-file MPMS chooser."""
@@ -551,7 +555,7 @@ class MpmsWidget(QWidget):
         self.branch_legend.setText(
             style.legend_text or f"{dataset.display_name} {self.style_branch.currentText()}"
         )
-        self.branch_color.setStyleSheet(f"background-color: {style.color};")
+        self.branch_color.set_color(style.color)
         for control in controls:
             control.blockSignals(False)
 
@@ -587,7 +591,7 @@ class MpmsWidget(QWidget):
             dataset.metadata[f"{branch.lower()}_style"] = style.to_dict()
             if dataset.metadata.get("measurement_parent"):
                 dataset.plot_style = style
-            self.branch_color.setStyleSheet(f"background-color: {color.name()};")
+            self.branch_color.set_color(color.name())
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()
@@ -749,6 +753,7 @@ class MpmsWidget(QWidget):
         self, dataset: Dataset, fit_t: np.ndarray, fit_y: np.ndarray, result: FitResult, options: dict[str, Any] | None = None
     ) -> None:
         dataset.analysis_results["curie_weiss_fit"] = dataclasses.asdict(result)
+        reveal_results(self)
         dataset.metadata.pop("analysis_status", None)
         from materials_data_studio.core.processing import record_operation
         record_operation(dataset, "curie_weiss", {"x": "__mpms_temperature", "y": "__mpms_inverse", "minimum_k": result.t_min, "maximum_k": result.t_max, **(options or {"c_init": result.c, "theta_init": result.theta, "chi0_init": result.chi0, "branch": result.branch})})

@@ -286,6 +286,27 @@ def _source_profiles(
     return primary
 
 
+class _ProfileCache:
+    """Keep the last geometry's profiles while consecutive fit steps reuse them."""
+
+    def __init__(self, x: NDArray[np.float64], configuration: FitConfiguration) -> None:
+        self.x = x
+        self.configuration = configuration
+        self.spacing = np.abs(np.gradient(x)) if configuration.intensity_mode == "independent" else np.empty(0)
+        self.key: tuple[bytes, float, float, float, float] | None = None
+        self.profiles: list[NDArray[np.float64]] = []
+
+    def get(self, centers: NDArray[np.float64], fwhm: float, eta: float,
+            parameters: dict[str, FitParameter], geometry: dict[str, float] | None = None) -> list[NDArray[np.float64]]:
+        zero = geometry["zero_shift"] if geometry is not None else parameters["zero_shift"].value
+        displacement = geometry["displacement"] if geometry is not None else parameters["displacement"].value
+        key = centers.tobytes(), fwhm, eta, zero, displacement
+        if key != self.key:
+            self.profiles = _source_profiles(self.x, centers, fwhm, eta, self.configuration, parameters, geometry)
+            self.key = key
+        return self.profiles
+
+
 def _solve_linear(
     x: NDArray[np.float64],
     observed: NDArray[np.float64],
@@ -300,8 +321,10 @@ def _solve_linear(
     *,
     solve_peak_areas: bool = True,
     geometry: dict[str, float] | None = None,
+    profile_cache: _ProfileCache | None = None,
 ) -> _LinearSolution:
-    profiles = _source_profiles(x, centers, fwhm, eta, configuration, parameters, geometry)
+    profiles = (profile_cache.get(centers, fwhm, eta, parameters, geometry) if profile_cache is not None
+                else _source_profiles(x, centers, fwhm, eta, configuration, parameters, geometry))
     fixed = np.zeros(len(x), dtype=float)
     terms: list[NDArray[np.float64]] = []
     names: list[str] = []
@@ -467,10 +490,10 @@ def _le_bail_intensity_cycle(
     eta: float,
     parameters: dict[str, FitParameter],
     intensity_floor: float,
-    configuration: FitConfiguration,
+    profile_cache: _ProfileCache,
 ) -> float:
     """Apply one Rietveld-decomposition intensity redistribution cycle."""
-    profiles = np.asarray(_source_profiles(x, centers, fwhm, eta, configuration, parameters))
+    profiles = np.asarray(profile_cache.get(centers, fwhm, eta, parameters))
     areas = np.asarray(
         [
             max(parameters[f"area_{group.group_id}"].value, 1.0e-12)
@@ -481,7 +504,6 @@ def _le_bail_intensity_cycle(
     contributions = areas[:, None] * profiles
     calculated_signal = np.sum(contributions, axis=0)
     observed_signal = np.maximum(observed - background, 0.0)
-    spacing = np.abs(np.gradient(x))
     active = mask & np.isfinite(observed_signal) & np.isfinite(calculated_signal)
     peak_floor = max(
         float(np.nanmax(calculated_signal)) * 1.0e-12,
@@ -490,18 +512,19 @@ def _le_bail_intensity_cycle(
     )
     active &= calculated_signal > peak_floor
     denominator = np.maximum(calculated_signal, peak_floor)
-    ratio = np.zeros_like(observed_signal)
-    ratio[active] = observed_signal[active] / denominator[active]
+    ratio = observed_signal[active] / denominator[active]
+    spacing = profile_cache.spacing[active]
     maximum_change = 0.0
     for index, group in enumerate(groups):
         parameter = parameters[f"area_{group.group_id}"]
         if not parameter.refine:
             continue
-        coverage = float(np.sum(profiles[index, active] * spacing[active]))
+        profile = profiles[index, active]
+        coverage = float(np.sum(profile * spacing))
         if coverage <= 0:
             continue
         updated = areas[index] * float(
-            np.sum(profiles[index, active] * ratio[active] * spacing[active])
+            np.sum(profile * ratio * spacing)
         ) / coverage
         updated = float(np.clip(updated, max(0.0, parameter.lower), parameter.upper))
         relative_change = abs(updated - parameter.value) / max(
@@ -776,6 +799,7 @@ def fit_pattern(
             "The fit is underdetermined: observations must exceed refined parameters."
         )
 
+    profile_cache = _ProfileCache(x, configuration)
     last_linear: _LinearSolution | None = None
     last_centers = np.empty(0)
     last_d = np.empty(0)
@@ -818,6 +842,7 @@ def fit_pattern(
             fit_parameters,
             solve_peak_areas=configuration.intensity_mode != "independent",
             geometry=value_map,
+            profile_cache=profile_cache,
         )
         return solution, centers, spacings
 
@@ -882,7 +907,7 @@ def fit_pattern(
                 solution, centers, _ = evaluate(values, trial_parameters=trial)
                 _le_bail_intensity_cycle(
                     x, observed, fit_mask, solution.background, groups, centers,
-                    trial["fwhm"].value, trial["eta"].value, trial, configuration.intensity_floor, configuration,
+                    trial["fwhm"].value, trial["eta"].value, trial, configuration.intensity_floor, profile_cache,
                 )
                 solution, _, _ = evaluate(values, trial_parameters=trial)
                 residual = solution.calculated[fit_mask] - observed[fit_mask]
@@ -943,7 +968,7 @@ def fit_pattern(
                 value_map["eta"],
                 parameters,
                 configuration.intensity_floor,
-                configuration,
+                profile_cache,
             )
         if nonlinear_names:
             refined = least_squares(

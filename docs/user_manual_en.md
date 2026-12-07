@@ -147,7 +147,7 @@ palette row to apply a color scheme.
 The main window contains:
 
 - **Menu bar:** `File`, `Tools`, `View`, and `Help`.
-- **Work bar:** document name and save status, Save, the analysis module,
+- **Work bar:** document name and save status, Save, Undo, Redo, the analysis module,
   **Analyze**, and the two side-panel controls.
 - **Datasets:** visibility check boxes, the active editing selection, and a
   line/marker sample matching each plotted curve.
@@ -159,14 +159,11 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Choose XRD, MPMS or PPMS from the work bar. M–T/M–H, PPMS measurement types,
-and heat-capacity/resistivity plot modes use tabs within their workspaces.
+Choose XRD or MPMS from the work bar. Under PPMS, choose Heat Cap., Resistivity, or Custom Plot. Use the selector beside **Interactive Plot** to switch between the available plot modes.
 
-Dataset names can be filtered above the list without changing visibility checks.
+Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
-The right panel groups dataset Data, Style and Analysis under **Selection**.
-Use **Plot** for settings shared by the displayed curves. Lattice, occupancy,
-and background controls are under **Selection → Analysis**.
+The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. MPMS and PPMS display controls are directly above the graph. The legend icon on the chart toolbar toggles its visibility. Lattice, occupancy and background controls are under **Analysis**.
 Line/marker selectors show visual samples, and fill-color fields offer a palette.
 
 `Undo` and `Redo` cover import, duplication, removal, names, ordering,
@@ -202,20 +199,19 @@ to open one side at a time. These controls apply to the current workspace.
 
 ![The same diffraction series with both side panes temporarily hidden](screenshots/109_xrd_plot_focus.png)
 
-In **Inspector → Selection**, edit the current file or branch and check its
-conditions and style. Selecting a dataset does not change its visibility.
-Select one row to edit its settings. **Inspector → Plot** controls the whole
-plot, including axes, display scale and stacking where available. It is also
-available with no dataset selected. Section captions distinguish branch
-settings from sample information shared by a file. XRD's Apply to All
-controls show the number of XRD datasets affected, including those hidden by the filter.
+Use the **Inspector** to edit the current file or branch and review its
+conditions and style. The editing selection and visibility checkboxes are
+independent. XRD's Apply to All controls show the number of XRD datasets
+affected, including those hidden by the filter.
 
-Below the Datasets filter, use the check and uncheck icons to change all checkboxes, and the up and down icons to reorder the selected item. The display icon opens the Compact and Detailed choices. Series colors shows a palette preview and an icon to reverse its order.
+Use the check and uncheck icons to change all checkboxes and the up and down icons to reorder the selected item. The display icon opens Compact and Detailed, followed by Search. **Series colors** shows color previews in the palette list. Use the palette icon to edit custom colors and the reverse icon to change color order.
 
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.
 The short diagnostic has a **Details…** button for the complete message.
 Import is above the dataset filter. Color-panel and section expansion states are remembered.
+
+A completed analysis opens **Results** automatically. Select its chevron to return space to the graph. MPMS analysis logs can be exported from the Results header.
 
 Use **Analyze** on the work bar to open Peak Fitting, Search–Match or
 Sequential Le Bail in XRD. In MPMS and PPMS it opens the selected analysis's

@@ -91,6 +91,13 @@ class _LineIcon(QIconEngine):
 
 
 _INTERFACE_ICONS = {
+    "chevron_right": (((6, 3), (11, 8), (6, 13)),),
+    "chevron_down": (((3, 6), (8, 11), (13, 6)),),
+    "search": (((7, 2), (10, 3), (12, 6), (11, 9), (8, 11), (5, 11), (2, 8), (2, 5), (4, 3), (7, 2)), ((10, 10), (14, 14))),
+    "analyze": (((2, 13), (5, 13), (8, 3), (11, 13), (14, 13)), ((2, 9), (5, 9)), ((11, 9), (14, 9))),
+    "legend": (((2, 3), (14, 3), (14, 13), (2, 13), (2, 3)), ((4, 6), (6, 6)), ((8, 6), (12, 6)), ((4, 10), (6, 10)), ((8, 10), (12, 10))),
+    "panel_left": (((2, 3), (14, 3), (14, 13), (2, 13), (2, 3)), ((6, 3), (6, 13)), ((4, 6), (4, 10))),
+    "panel_right": (((2, 3), (14, 3), (14, 13), (2, 13), (2, 3)), ((10, 3), (10, 13)), ((12, 6), (12, 10))),
     "compact": (((2, 4), (14, 4)), ((2, 8), (14, 8)), ((2, 12), (14, 12))),
     "detailed": (((2, 3), (14, 3)), ((2, 6), (9, 6)), ((2, 10), (14, 10)), ((2, 13), (9, 13))),
     "reverse": (((2, 5), (14, 5)), ((11, 2), (14, 5), (11, 8)),
@@ -146,7 +153,12 @@ _INTERFACE_ICONS = {
 }
 
 
-@lru_cache(maxsize=len(_INTERFACE_ICONS))
+@lru_cache(maxsize=128)
 def interface_icon(name: str, *, tone: str = "text_muted") -> QIcon:
     """Theme-aware line icons for compact interface actions."""
     return QIcon(_LineIcon(_INTERFACE_ICONS[name], tone))
+
+
+def disclosure_icon(expanded: bool) -> QIcon:
+    """Use the same chevron for all collapsible sections."""
+    return interface_icon("chevron_down" if expanded else "chevron_right")

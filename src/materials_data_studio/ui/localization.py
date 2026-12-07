@@ -21,7 +21,6 @@ from materials_data_studio.core.settings import create_settings
 
 JA = {
     "Analyze": "解析",
-    "Analysis module": "解析モジュール",
     "Selection": "選択対象",
     "Display and stacking": "表示軸と重ね方",
     "Radiation and calibration": "放射線と較正",
@@ -116,6 +115,10 @@ JA = {
     "Advanced search settings…": "詳細な検索条件…",
     "Filter experiment objects…": "実験オブジェクトを絞り込む…",
     "Search settings…": "設定項目を検索…",
+    "Search datasets": "データセットを検索",
+    "Plot mode": "プロットの種類",
+    "Analysis module": "解析モジュール",
+    "Background estimated. Enable subtraction to apply it.": "バックグラウンドを推定しました。差し引きを有効にすると適用できます。",
     "Dataset display": "データセット表示",
     "Compact": "コンパクト",
     "Detailed": "詳細",

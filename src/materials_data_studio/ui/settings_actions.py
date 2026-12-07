@@ -5,6 +5,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
@@ -14,7 +15,6 @@ from PySide6.QtWidgets import (
 )
 
 from materials_data_studio.ui.action_layout import (
-    ActionBar,
     button_role,
     compact_action,
     show_details,
@@ -69,7 +69,11 @@ class ExecutionFooter(QWidget):
         self.details = QPushButton("Result details…")
         compact_action(self.details, "info")
         self.details.clicked.connect(self.result_details)
-        layout.addWidget(ActionBar([[self.execute], [self.details]]))
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(self.details)
+        actions.addWidget(self.execute)
+        layout.addLayout(actions)
         self.result = QLabel()
         self.result.setProperty("mdsLiteralData", True)
         self.result.setMaximumHeight(30)

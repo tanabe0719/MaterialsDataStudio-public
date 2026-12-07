@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from materials_data_studio.core.settings import create_settings
+from materials_data_studio.ui.icons import interface_icon
 from materials_data_studio.ui.localization import tr
 
 
@@ -86,6 +87,7 @@ class WorkspaceSplitter(QSplitter):
                 pane.setVisible(shown)
             with QSignalBlocker(action):
                 action.setChecked(shown)
+            action.setIcon(panel_icon(side, shown))
         widths = list(self.expanded_sizes)
         available = self.width() - self.handleWidth() * sum(visible)
         if available > 0:
@@ -297,3 +299,16 @@ def populate_view_menu(menu: QMenu, splitter: WorkspaceSplitter, *, prepend: boo
         menu.insertAction(anchor, action) if anchor is not None else menu.addAction(action)
     if anchor is not None:
         menu.insertSeparator(anchor)
+
+
+def panel_icon(side: int, visible: bool):
+    return interface_icon("panel_left" if side == 0 else "panel_right",
+                          tone="primary" if visible else "text_muted")
+
+
+def panel_button(action: QAction):
+    from materials_data_studio.ui.analysis_canvas import action_button
+
+    button = action_button(action, icon_only=True)
+    button.setProperty("panelToggle", True)
+    return button

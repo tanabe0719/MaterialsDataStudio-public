@@ -101,9 +101,11 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     update_rendered_plot_data,
 )
 from materials_data_studio.plotting.styles import default_plot_style
-from materials_data_studio.ui.action_layout import button_role
+from materials_data_studio.ui.action_layout import button_role, install_dataset_import
+from materials_data_studio.ui.analysis_canvas import AnalysisCanvas, reveal_results
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.localization import tr
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
@@ -113,7 +115,7 @@ from materials_data_studio.ui.panels import (
     install_settings_panel,
     reveal_settings,
 )
-from materials_data_studio.ui.style_inputs import ColorEdit, FontEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, FontEdit, StyleCombo
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import WorkspaceSplitter, install_workspace
 
@@ -282,7 +284,7 @@ class XrdWidget(QWidget):
             field.setDecimals(6)
             field.valueChanged.connect(self._apply_selected_settings)
 
-        self.style_color = QPushButton("Choose…")
+        self.style_color = ColorButton("#2563EB", choose=False)
         self.style_color.clicked.connect(self._choose_style_color)
         self.line_style = StyleCombo("line")
         self.line_style.addItems(["-", "--", ":", "-.", "none"])
@@ -453,7 +455,7 @@ class XrdWidget(QWidget):
         import_button = QPushButton("Import XRD Data")
         button_role(import_button, "primary")
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.insertWidget(0, import_button)
+        install_dataset_import(self.dataset_list.toolbar, import_button)
 
         center = QWidget()
         center_layout = QVBoxLayout(center)
@@ -463,7 +465,6 @@ class XrdWidget(QWidget):
         right_layout = QVBoxLayout(right)
         plot_card = QGroupBox("Display and stacking")
         plot_form = QFormLayout(plot_card)
-        plot_form.addRow("Display axis", self.display_axis)
         plot_form.addRow(self.log_y_axis)
         plot_form.addRow("Stacking", self.stacking)
         plot_form.addRow(self.stack_value_label, self.stacking_offset)
@@ -547,7 +548,6 @@ class XrdWidget(QWidget):
         style_form.addRow(self.reset_style_button)
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
-        figure_form.addRow(self.legend_enabled)
         figure_form.addRow("Width (cm)", self.figure_width)
         figure_form.addRow("Height (cm)", self.figure_height)
         figure_form.addRow("DPI", self.figure_dpi)
@@ -564,6 +564,7 @@ class XrdWidget(QWidget):
             background_layout.addWidget(button)
         self.lattice_card = QGroupBox("Lattice Parameters")
         lattice_form = QFormLayout(self.lattice_card)
+        self.lattice_card.setProperty("wrapInspectorRows", True)
         lattice_form.addRow("Symmetry", self.lattice_symmetry)
         for name, label in (
             ("a", "a (Å)"),
@@ -609,7 +610,6 @@ class XrdWidget(QWidget):
             peak_fitting_layout.addWidget(action_button)
             action_button.hide()
         peak_fitting_layout.addWidget(self.peak_fitting_availability)
-        right_layout.addWidget(plot_card)
         right_layout.addWidget(axis_card)
         right_layout.addWidget(processing_card)
         right_layout.addWidget(style_card)
@@ -626,7 +626,7 @@ class XrdWidget(QWidget):
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
         install_settings_panel(right_scroll, right, "xrd", "Selected dataset", sections={
-            plot_card: "Plot", style_card: "Style", figure_card: "Export",
+            style_card: "Style", figure_card: "Export",
             self.background_card: "Analysis", self.lattice_card: "Analysis",
             self.size_strain_card: "Analysis", self.orientation_card: "Analysis",
             self.peak_fitting_card: "Analysis",
@@ -643,10 +643,22 @@ class XrdWidget(QWidget):
         self.splitter = splitter
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
-        install_workspace(layout, splitter, "xrd")
-        from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+        self.background_result = QLabel()
+        self.background_result.setWordWrap(True)
+        install_workspace(layout, splitter, "xrd", results=[("arPLS Background", self.background_result)])
+        from materials_data_studio.ui.action_layout import sidebar_disclosure
+        from materials_data_studio.ui.panels import compact_forms
+
+        compact_forms(plot_card)
+        plot_card.setProperty("flatSection", True)
+        plot_card.setTitle("")
+        datasets_layout = self.dataset_list.layout()
+        assert isinstance(datasets_layout, QVBoxLayout)
+        datasets_layout.insertWidget(datasets_layout.indexOf(self.dataset_list.palette_panel),
+                                     sidebar_disclosure("Display and stacking", plot_card, "xrd-stacking"))
         canvas = splitter.widget(1)
         if isinstance(canvas, AnalysisCanvas):
+            canvas.set_legend(self.legend_enabled)
             axis = QComboBox()
             axis.setAccessibleName("Display axis")
             axis.setProperty("mdsTranslateItems", True)
@@ -654,6 +666,7 @@ class XrdWidget(QWidget):
             for index in range(self.display_axis.count()):
                 axis.addItem(self.display_axis.itemText(index), self.display_axis.itemData(index))
             axis.setCurrentIndex(self.display_axis.currentIndex())
+            self.display_axis.hide()
             axis.currentIndexChanged.connect(self.display_axis.setCurrentIndex)
             self.display_axis.currentIndexChanged.connect(axis.setCurrentIndex)
             canvas.controls.insertWidget(1, axis)
@@ -1369,7 +1382,7 @@ class XrdWidget(QWidget):
         self.marker_width.setValue(dataset.plot_style.marker_edge_width)
         self.marker_fill.setText(dataset.plot_style.marker_fill_color or "none")
         self.legend_text.setText(dataset.plot_style.legend_text or dataset.display_name)
-        self.style_color.setStyleSheet(f"background-color: {dataset.plot_style.color};")
+        self.style_color.set_color(dataset.plot_style.color)
         is_cif = bool(dataset.metadata.get("is_simulated_phase"))
         has_structure = is_cif and not dataset.metadata.get("is_reference_pattern")
         self.background_card.setVisible(not is_cif and not kind)
@@ -1883,7 +1896,7 @@ class XrdWidget(QWidget):
                     self.marker_fill.setText(color.name())
                     self.marker_fill.blockSignals(False)
                 dataset.plot_style.marker_edge_color = color.name()
-            self.style_color.setStyleSheet(f"background-color: {color.name()};")
+            self.style_color.set_color(color.name())
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()
@@ -1991,6 +2004,8 @@ class XrdWidget(QWidget):
     def _finish_background(
         self, dataset: Dataset, background: np.ndarray, options: dict[str, Any]
     ) -> None:
+        self.background_result.setText(tr("Background estimated. Enable subtraction to apply it."))
+        reveal_results(self)
         dataset.processed_data["background"] = background
         dataset.metadata["background_method"] = "arpls"
         dataset.metadata["arpls_smoothness"] = options["smoothness"]

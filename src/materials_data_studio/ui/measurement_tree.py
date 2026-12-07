@@ -8,7 +8,6 @@ from typing import Any, cast
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QHBoxLayout,
     QInputDialog,
     QLineEdit,
     QMenu,
@@ -77,12 +76,11 @@ class MeasurementTree(QWidget):
         self.details.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(self.search, 1)
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
-        layout.addLayout(filter_row)
-        layout.addWidget(dataset_toolbar(self.density, self._set_all_visible, self._move))
+        self.toolbar = dataset_toolbar(self.density, self._set_all_visible, self._move, self.search)
+        layout.addWidget(self.toolbar)
+        layout.addWidget(self.search)
         layout.addWidget(self.list_widget, 1)
         self.palette_combo = QComboBox()
         self.palette_combo.addItems([*PALETTE_STOPS, "Custom"])
@@ -107,7 +105,8 @@ class MeasurementTree(QWidget):
             selected_buttons.append(button)
         layout.addWidget(diagnostic_row(self.details, self, selected_buttons))
         layout.addSpacing(6)
-        layout.addWidget(self._palette_section(palette_buttons, kind or str(module_filter)))
+        self.palette_panel = self._palette_section(palette_buttons, kind or str(module_filter))
+        layout.addWidget(self.palette_panel)
         self.datasets_changed.connect(self._sync_styles)
 
     def _palette_section(self, buttons, key):

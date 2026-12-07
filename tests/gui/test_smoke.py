@@ -17,9 +17,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_main_window_has_registered_tabs(qtbot) -> None:  # type: ignore[no-untyped-def]
+def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QMessageBox
+
     from materials_data_studio.ui.main_window import MainWindow
 
+    monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.StandardButton.Discard)
     window = MainWindow()
     qtbot.addWidget(window)
     assert [window.module_tabs.tabText(index) for index in range(3)] == [
@@ -83,7 +86,15 @@ def test_main_window_has_registered_tabs(qtbot) -> None:  # type: ignore[no-unty
     assert widgets.index(window.document_caption) < widgets.index(window.module_mode) < widgets.index(window.analyze)
     assert all(button in widgets for button in window.panel_buttons)
     assert toolbar.iconSize().width() == 15
-    assert [window.module_mode.itemText(index) for index in range(window.module_mode.count())] == ["XRD", "MPMS", "PPMS"]
+    window._module_commands()
+    actions = window.module_menu.actions()
+    assert [action.text() for action in actions] == ["XRD", "MPMS", "PPMS"]
+    ppms = actions[2].menu()
+    assert ppms is not None
+    assert [action.text() for action in ppms.actions()] == ["Heat Cap.", "Resistivity", "Custom Plot"]
+    ppms.actions()[1].trigger()
+    assert window.module_mode.text() == "PPMS · Resistivity"
+    actions[0].trigger()
     window._analysis_commands()
     assert [action.text() for action in window.analyze_menu.actions() if not action.isSeparator()] == [
         "Peak Fitting…", "Search–Match…", "Sequential Le Bail…", "Analysis Workbench…",

@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
-from PySide6.QtCore import QEvent, QSize, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import QColorDialog, QComboBox, QLineEdit
+from PySide6.QtWidgets import QColorDialog, QComboBox, QLineEdit, QPushButton, QWidget
 from shiboken6 import isValid
 
 from materials_data_studio.ui.preview_assets import pixels_icon, preview_icon
@@ -48,6 +48,41 @@ class FontEdit(QComboBox):
         self.setCurrentText(value)
 
 
+def color_swatch_style(color: QColor) -> str:
+    if not color.isValid():
+        return ""
+    channels = (color.redF(), color.greenF(), color.blueF())
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    luminance = sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
+    foreground = "#FFFFFF" if luminance < 0.179 else "#111827"
+    return f"background-color: {color.name()}; color: {foreground}; font-weight: 600;"
+
+
+class ColorButton(QPushButton):
+    """Display the selected color and its hexadecimal value on the same surface."""
+
+    def __init__(self, color: str, parent: QWidget | None = None, *, choose: bool = True) -> None:
+        super().__init__(parent)
+        self.setProperty("mdsLiteralData", True)
+        self.set_color(color)
+        self.setAccessibleName("Choose color")
+        if choose:
+            self.clicked.connect(self._choose_color)
+
+    def color(self) -> str:
+        return self.text()
+
+    def set_color(self, color: str) -> None:
+        selected = QColor(color)
+        self.setText(selected.name().upper() if selected.isValid() else color)
+        self.setStyleSheet(color_swatch_style(selected))
+
+    def _choose_color(self) -> None:
+        selected = QColorDialog.getColor(QColor(self.color()), self, "Select plot color")
+        if selected.isValid():
+            self.set_color(selected.name())
+
+
 class ColorEdit(QLineEdit):
     """Keep direct code entry while offering Qt's standard/custom color palette."""
 
@@ -55,11 +90,18 @@ class ColorEdit(QLineEdit):
 
     def __init__(self, value: str = "", parent: Any = None) -> None:
         super().__init__(value, parent)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAccessibleName("Choose color")
         self.swatch = self.addAction(QIcon(), QLineEdit.ActionPosition.TrailingPosition)
         self.swatch.setToolTip("Choose from color palette")
         self.swatch.triggered.connect(self.choose)
         self.textChanged.connect(self.update_swatch)
+        self.textChanged.connect(self._update_surface)
+        self._update_surface()
         self.update_swatch()
+
+    def _update_surface(self) -> None:
+        self.setStyleSheet(color_swatch_style(QColor(self.text())))
 
     def update_swatch(self, *_args: Any) -> None:
         if not hasattr(self, "swatch") or not isValid(self.swatch):

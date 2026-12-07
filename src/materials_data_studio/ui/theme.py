@@ -433,6 +433,19 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QComboBox::drop-down:hover {{ background: {tokens.hover}; }}
     QPushButton, QLineEdit {{ min-height: {control_height - 12}px; }}
     QTabBar QToolButton {{ padding: 2px 4px; min-height: 16px; }}
+    QToolButton[disclosureHeading="true"] {{
+        background: transparent; border: 1px solid transparent;
+        color: {tokens.text}; font-weight: 650; padding: 3px 4px;
+    }}
+    QToolButton[disclosureHeading="true"]:hover {{ background: {tokens.hover}; }}
+    QToolButton[disclosureHeading="true"]:focus {{ border-color: {tokens.primary}; }}
+    QToolButton[legendToggle="true"]:checked, QToolButton[panelToggle="true"]:checked {{
+        background: {tokens.selection}; border-color: {tokens.primary};
+    }}
+    QToolButton[toolbarPopup="true"] {{ padding-right: 20px; }}
+    QToolButton[toolbarPopup="true"]::menu-indicator {{
+        subcontrol-origin: padding; subcontrol-position: right center; right: 4px;
+    }}
     QToolButton[sectionToggle="true"]::menu-indicator {{ image: none; }}
     QTreeView::item {{ min-height: {control_height - 4}px; padding: 1px 3px; }}
     QTableView::item {{ padding: {gap // 2}px 5px; }}
