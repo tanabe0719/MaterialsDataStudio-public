@@ -483,6 +483,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QDialog#PlotColorDialog, QDialog#PlotColorDialog QTabWidget::pane {{
         background: {tokens.background}; color: {tokens.text}; border: none;
     }}
+    QDialog#PlotColorDialog QTabBar,
+    QDialog#PlotColorDialog QTabBar::tab,
+    QDialog#PlotColorDialog QTabBar::tab:selected,
+    QDialog#PlotColorDialog QTabBar::tab:hover:!selected {{
+        background: {tokens.background};
+    }}
     QMenu::item {{ border-radius: 5px; padding: 5px 22px 5px 12px; }}
     QMenu::item:disabled {{ color: {tokens.text_muted}; }}
     QMenu::separator {{ height: 1px; background: {tokens.border}; margin: 4px 8px; }}
