@@ -206,7 +206,7 @@ affected, including those hidden by the filter.
 
 Use the check and uncheck icons to change all checkboxes and the up and down icons to reorder the selected item. The display icon opens Compact and Detailed, followed by Search. **Series colors** shows color previews in the palette list. Use the palette icon to edit custom colors and the reverse icon to change color order.
 
-Click a color control to choose a preset or enter a hexadecimal value or RGB channels. Use **Opacity** to adjust transparency. It starts at 100% for a fully opaque color.
+Click a color control and choose **Standard** for a grid of presets or **Custom color** for the continuous palette, lightness, RGB/HSL values, and hexadecimal entry. Both tabs share **Opacity** and show **Current color** and **New color**. A new color starts at 100% opacity.
 
 Under Datasets, **Series colors** expands the optional palette controls. **Apply colors**
 changes the selected series; Duplicate / Rename and Remove are separate action groups.

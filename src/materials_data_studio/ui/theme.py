@@ -106,7 +106,9 @@ def resolve_theme(theme: str) -> str:
 def apply_application_theme(app: QApplication, theme: str) -> None:
     """Update native widget roles and QSS only when a theme is requested."""
     from materials_data_studio.core.settings import create_settings
+    from materials_data_studio.ui.popup_style import install_popup_style
 
+    install_popup_style(app)
     theme = resolve_theme(theme)
     density = app.property("materialsDensity")
     if density not in DENSITIES:
@@ -416,6 +418,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         selection-background-color: {tokens.selection};
         selection-color: {tokens.text};
     }}
+    QComboBox {{ combobox-popup: 0; }}
     QComboBox, QSpinBox, QDoubleSpinBox {{ min-height: {control_height - 10}px; padding: 4px 25px 4px 6px; }}
     QComboBox::drop-down {{
         subcontrol-origin: padding; subcontrol-position: center right; width: 22px;
@@ -443,8 +446,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         background: {tokens.selection}; border-color: {tokens.primary};
     }}
     QToolButton[panelToggle="true"]::menu-indicator {{ image: none; width: 0; }}
-    QToolButton[toolbarPopup="true"]::menu-indicator {{
-        subcontrol-origin: padding; subcontrol-position: right center; right: 4px;
+    QToolButton[modeSelector="true"]::menu-indicator {{
+        image: url("{chevron}"); width: 12px; height: 8px;
+        subcontrol-origin: padding; subcontrol-position: right center; right: 5px;
+    }}
+    QToolButton[menuOnly="true"]::menu-indicator, QToolButton[workspaceButton="true"]::menu-indicator {{
+        image: none; width: 0;
     }}
     QToolButton[sectionToggle="true"]::menu-indicator {{ image: none; }}
     QTreeView::item {{ min-height: {control_height - 4}px; padding: 1px 3px; }}
@@ -458,8 +465,26 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QTreeView::item:selected {{ background: {tokens.selection}; color: {tokens.text}; }}
     QTreeView::item:hover:!selected {{ background: {tokens.hover}; }}
     QTableView::item:selected {{ background: {tokens.selection}; color: {tokens.text}; }}
-    QComboBox QAbstractItemView {{ background: {tokens.surface}; color: {tokens.text}; selection-background-color: {tokens.selection}; }}
-    QMenu::item {{ padding: 5px 22px 5px 12px; }}
+    QMenu {{
+        background: {tokens.background}; color: {tokens.text};
+        border: 1px solid {tokens.border}; border-radius: 9px; padding: 5px;
+    }}
+    QWidget[mdsChoicePopup="true"] QAbstractItemView, QComboBox QAbstractItemView {{
+        background: {tokens.background}; color: {tokens.text};
+        border: none; padding: 0; outline: 0;
+        selection-color: {tokens.text}; selection-background-color: {tokens.selection};
+    }}
+    QComboBox QAbstractItemView::item {{
+        background: transparent; border-radius: 5px; padding: 4px 7px; min-height: 19px;
+    }}
+    QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {{
+        background: {tokens.selection}; color: {tokens.text};
+    }}
+    QDialog#PlotColorDialog, QDialog#PlotColorDialog QTabWidget::pane {{
+        background: {tokens.background}; color: {tokens.text}; border: none;
+    }}
+    QMenu::item {{ border-radius: 5px; padding: 5px 22px 5px 12px; }}
+    QMenu::item:disabled {{ color: {tokens.text_muted}; }}
     QMenu::separator {{ height: 1px; background: {tokens.border}; margin: 4px 8px; }}
     QProgressBar {{ background: {tokens.surface_muted}; border: 1px solid {tokens.border}; border-radius: 3px; text-align: center; }}
     QProgressBar::chunk {{ background: {tokens.primary}; }}
@@ -487,7 +512,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         padding: 6px;
         font-weight: 600;
     }}
-    QMenu, QScrollArea, QAbstractScrollArea {{
+    QScrollArea, QAbstractScrollArea {{
         background: {tokens.surface};
         color: {tokens.text};
     }}
@@ -605,11 +630,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QPushButton[primary="true"]:disabled, QPushButton[danger="true"]:disabled {{
         color: {tokens.text_muted}; background: {tokens.surface_muted}; border-color: {tokens.border};
     }}
-    QToolBar QToolButton[toolbarPopup="true"] {{ padding: 3px 22px 3px 7px; }}
+    QToolBar QToolButton[modeSelector="true"] {{ padding: 3px 22px 3px 7px; }}
     QToolBar QToolButton[modeSelector="true"] {{
         background: {tokens.selection}; border: 1px solid {tokens.primary};
         color: {tokens.text}; font-weight: 650;
     }}
+    QToolBar QToolButton[menuOnly="true"] {{ padding: 3px 7px; }}
     QToolBar QToolButton[modeSelector="true"]:hover {{ background: {tokens.hover}; }}
     QToolBar QToolButton:disabled {{
         background: transparent;

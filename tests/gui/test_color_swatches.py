@@ -75,6 +75,38 @@ def test_opacity_is_preserved_without_recoloring_the_picker(qtbot, monkeypatch):
     assert dialog.current_color().getRgb() == (180, 81, 35, 128)
 
 
+def test_custom_hsl_palette_hex_and_shared_opacity(qtbot):
+    from PySide6.QtCore import QPoint, Qt
+
+    button = ColorEdit("#225588")
+    qtbot.addWidget(button)
+    dialog = PlotColorDialog(QColor("#225588"), button, "Choose color")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog.tabs.count() == 2
+    qtbot.mouseClick(dialog.standard, Qt.MouseButton.LeftButton, pos=QPoint(52, 35))
+    assert dialog.current_color() != QColor("#225588")
+    assert dialog.previous.color == QColor("#225588")
+    dialog.opacity_slider.setValue(625)
+    assert dialog.opacity.value() == 62.5
+    dialog.tabs.setCurrentIndex(1)
+    dialog.model.setCurrentText("HSL")
+    for (_, field), value in zip(dialog.channels, (120, 100, 50), strict=True):
+        field.setValue(value)
+    assert dialog.hex_edit.text() == "#00FF00"
+    assert dialog.proposed.color == QColor(0, 255, 0, 159)
+    dialog.lightness.picked.emit(.5, .75)
+    assert dialog.channels[2][1].value() == 25
+    assert dialog.hex_edit.text() == "#008000"
+    dialog.hex_edit.selectAll()
+    qtbot.keyClicks(dialog.hex_edit, "336699")
+    dialog.model.setCurrentText("RGB")
+    assert [field.value() for _, field in dialog.channels] == [51, 102, 153]
+    dialog.tabs.setCurrentIndex(0)
+    assert dialog.opacity_slider.value() == 625
+    assert dialog.current_color() == QColor(51, 102, 153, 159)
+
+
 def test_rgba_stays_visible_as_selected_in_the_plot_and_saved_graph(qtbot, tmp_path, monkeypatch):
     from dataclasses import replace
 
@@ -116,3 +148,29 @@ def test_rgba_stays_visible_as_selected_in_the_plot_and_saved_graph(qtbot, tmp_p
     commands = IgorStyleMapper.commands("Trace", style, [])
     assert "rgb(Trace)=(46260,20817,8995,32896)" in commands[0]
     assert "mrkFillRGB(Trace)=(4626,26471,48316,16448)" in commands[0]
+
+
+def test_themed_choice_popup_keeps_all_short_list_rows_accessible(qapp, qtbot):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QComboBox
+
+    palette, stylesheet = qapp.palette(), qapp.styleSheet()
+    previous = qapp.property("materialsTheme")
+    try:
+        apply_application_theme(qapp, "dark")
+        combo = QComboBox()
+        qtbot.addWidget(combo)
+        combo.addItems([f"Choice {i}" for i in range(9)])
+        combo.setCurrentIndex(1)
+        combo.show()
+        combo.showPopup()
+        view = combo.view()
+        assert view.window().property("mdsChoicePopup")
+        qtbot.waitUntil(lambda: view.verticalScrollBar().maximum() == 0)
+        qtbot.keyClick(view, Qt.Key.Key_End)
+        qtbot.keyClick(view, Qt.Key.Key_Return)
+        assert combo.currentIndex() == 8
+    finally:
+        qapp.setPalette(palette)
+        qapp.setProperty("materialsTheme", previous)
+        qapp.setStyleSheet(stylesheet)

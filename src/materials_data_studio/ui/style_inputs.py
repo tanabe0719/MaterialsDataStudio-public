@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
-from PySide6.QtCore import QEvent, QRegularExpression, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFontDatabase,
@@ -14,23 +14,16 @@ from PySide6.QtGui import (
     QIcon,
     QPainter,
     QPixmap,
-    QRegularExpressionValidator,
 )
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
-    QDialogButtonBox,
-    QDoubleSpinBox,
-    QFormLayout,
-    QGridLayout,
-    QLineEdit,
     QPushButton,
-    QSpinBox,
-    QVBoxLayout,
     QWidget,
 )
 
 from materials_data_studio.plotting.colors import color_code, qt_color, rgb_channels
+from materials_data_studio.ui.color_picker import PlotColorDialog as PlotColorDialog
 from materials_data_studio.ui.preview_assets import pixels_icon, preview_icon
 
 
@@ -83,102 +76,10 @@ def color_swatch_style(color: QColor, background: QColor) -> str:
     return f"background-color: {color.name(background_format)}; color: {foreground}; font-weight: 600; text-align: center;"
 
 
-_COLOR_PRESETS = (
-    "#000000", "#52525B", "#A1A1AA", "#FFFFFF", "#4F46E5", "#7C3AED",
-    "#1D4ED8", "#0891B2", "#0F766E", "#15803D", "#4D7C0F", "#A16207",
-    "#B45309", "#C2410C", "#B91C1C", "#BE185D", "#F472B6", "#FDE047",
-)
-
-
-class PlotColorDialog(QDialog):
-    """Explicit RGB and opacity controls with a palette that stays fixed."""
-
-    def __init__(self, initial: QColor, parent: QWidget, title: str) -> None:
-        super().__init__(parent)
-        from materials_data_studio.ui.localization import tr
-
-        self.setWindowTitle(tr(title))
-        self.setMinimumWidth(285)
-        initial = initial if initial.isValid() else QColor("#000000")
-        self.selection: str | None = None
-        layout = QVBoxLayout(self)
-        presets = QGridLayout()
-        presets.setSpacing(4)
-        for index, code in enumerate(_COLOR_PRESETS):
-            swatch = QPushButton()
-            swatch.setFixedWidth(33)
-            swatch.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-            swatch.setAutoDefault(False)
-            swatch.setToolTip(code)
-            swatch.setAccessibleName(code)
-            swatch.setStyleSheet(f"QPushButton {{ background: {code}; }}")
-            swatch.clicked.connect(lambda _checked=False, value=code: self.set_rgb(QColor(value)))
-            presets.addWidget(swatch, index // 6, index % 6)
-        layout.addLayout(presets)
-
-        form = QFormLayout()
-        self.hex_edit = QLineEdit()
-        self.hex_edit.setProperty("mdsLiteralData", True)
-        self.hex_edit.setValidator(QRegularExpressionValidator(QRegularExpression("#?[0-9A-Fa-f]{6}"), self.hex_edit))
-        self.hex_edit.textEdited.connect(self._hex_edited)
-        form.addRow(tr("Hex color"), self.hex_edit)
-        self.rgb_fields: list[QSpinBox] = []
-        for label in ("R", "G", "B"):
-            field = QSpinBox()
-            field.setRange(0, 255)
-            field.valueChanged.connect(self._rgb_edited)
-            self.rgb_fields.append(field)
-            form.addRow(label, field)
-        self.opacity = QDoubleSpinBox()
-        self.opacity.setRange(0, 100)
-        self.opacity.setDecimals(1)
-        self.opacity.setSuffix(" %")
-        self.opacity.setValue(initial.alphaF() * 100)
-        form.addRow(tr("Opacity"), self.opacity)
-        layout.addLayout(form)
-
-        self.footer = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.footer.accepted.connect(self.accept)
-        self.footer.rejected.connect(self.reject)
-        layout.addWidget(self.footer)
-        self.set_rgb(initial)
-        self.hex_edit.selectAll()
-        self.hex_edit.setFocus()
-
-    def set_rgb(self, color: QColor) -> None:
-        self.hex_edit.setText(color.name().upper())
-        for field, channel in zip(self.rgb_fields, rgb_channels(color), strict=True):
-            with QSignalBlocker(field):
-                field.setValue(channel)
-        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
-
-    def _hex_edited(self, text: str) -> None:
-        valid = self.hex_edit.hasAcceptableInput()
-        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(valid)
-        if valid:
-            for field, channel in zip(self.rgb_fields, rgb_channels(QColor("#" + text.removeprefix("#"))), strict=True):
-                with QSignalBlocker(field):
-                    field.setValue(channel)
-
-    def _rgb_edited(self) -> None:
-        self.hex_edit.setText(self.current_color().name().upper())
-        self.footer.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
-
-    def current_color(self) -> QColor:
-        red, green, blue = (field.value() for field in self.rgb_fields)
-        return QColor(red, green, blue, round(self.opacity.value() * 255 / 100))
-
-    def accept(self) -> None:
-        if self.selection is not None or self.hex_edit.hasAcceptableInput():
-            super().accept()
-
-
 def choose_plot_color(
     initial: QColor, parent: QWidget, title: str = "Choose color", *,
     alternatives: tuple[tuple[str, str], ...] = (),
 ) -> str | None:
-    from materials_data_studio.ui.localization import tr
-
     dialog = PlotColorDialog(initial, parent, title)
 
     def choose_special(selection: str) -> None:
@@ -186,8 +87,7 @@ def choose_plot_color(
         dialog.accept()
 
     for caption, selection in alternatives:
-        button = dialog.footer.addButton(tr(caption), QDialogButtonBox.ButtonRole.ResetRole)
-        button.clicked.connect(lambda _checked=False, selected=selection: choose_special(selected))
+        dialog.add_alternative(caption, lambda selected=selection: choose_special(selected))
     try:
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None

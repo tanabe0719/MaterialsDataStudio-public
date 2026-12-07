@@ -543,3 +543,34 @@ def test_clear_fit_sits_at_right_of_run(qtbot: Any):
     qtbot.wait(10)
     assert clear.parentWidget() is footer
     assert clear.x() > footer.execute.x()
+
+
+def test_lattice_controls_fit_the_narrowest_inspector(qtbot):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QScrollArea, QTabWidget
+    from tests.xrd.test_sequential_le_bail import synthetic_series
+
+    from materials_data_studio.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1100, 795)
+    phase, _scans, _sequence = synthetic_series()
+    window.state.add_dataset(phase)
+    window.show()
+    xrd = window._ensure_module_widget(0)
+    xrd.refresh()
+    xrd.splitter.setSizes([230, 610, 1])
+    items = xrd.dataset_list.list_widget
+    items.setCurrentItem(items.topLevelItem(0))
+    xrd.findChild(QTabWidget, "SettingsNavigation").setCurrentIndex(2)
+    qtbot.waitUntil(xrd.lattice_card.isVisible)
+    viewport = xrd.findChild(QScrollArea, "SettingsPanel").viewport()
+    fields = [*xrd.lattice_fields.values(), xrd.lattice_relative_scale, xrd.lattice_fwhm, xrd.occupancy_value]
+    sliders = [*xrd.lattice_sliders.values(), xrd.lattice_relative_scale_slider,
+               xrd.lattice_fwhm_slider, xrd.occupancy_slider]
+    assert len({field.width() for field in fields}) == 1
+    for control in (*fields, *sliders):
+        x = control.mapTo(viewport, QPoint()).x()
+        assert x >= 0 and x + control.width() <= viewport.width()
+    window.undo_history.reset(clean=True)

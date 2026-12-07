@@ -336,7 +336,6 @@ class XrdWidget(QWidget):
             field = QDoubleSpinBox()
             field.setSingleStep(0.01 if name in {"a", "b", "c"} else 0.1)
             field.setDecimals(8)
-            field.setMinimumWidth(104)
             field.setRange(
                 0.000001,
                 1_000_000.0 if name in {"a", "b", "c"} else 179.999999,
@@ -579,6 +578,14 @@ class XrdWidget(QWidget):
         lattice_form = QFormLayout(self.lattice_card)
         lattice_form.setProperty("wrapInspectorRows", True)
         lattice_form.addRow("Symmetry", self.lattice_symmetry)
+        def add_slider_field(label: str, field: QDoubleSpinBox, slider: QSlider) -> None:
+            field.setFixedWidth(138)
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            row.addWidget(field)
+            row.addWidget(slider, 1)
+            lattice_form.addRow(label, row)
+
         for name, label in (
             ("a", "a (Å)"),
             ("b", "b (Å)"),
@@ -587,26 +594,14 @@ class XrdWidget(QWidget):
             ("beta", "β (deg)"),
             ("gamma", "γ (deg)"),
         ):
-            row = QHBoxLayout()
-            row.addWidget(self.lattice_fields[name])
-            row.addWidget(self.lattice_sliders[name], 1)
-            lattice_form.addRow(label, row)
-        scale_row = QHBoxLayout()
-        scale_row.addWidget(self.lattice_relative_scale)
-        scale_row.addWidget(self.lattice_relative_scale_slider, 1)
-        lattice_form.addRow("Relative scale", scale_row)
-        fwhm_row = QHBoxLayout()
-        fwhm_row.addWidget(self.lattice_fwhm)
-        fwhm_row.addWidget(self.lattice_fwhm_slider, 1)
-        lattice_form.addRow("FWHM (deg)", fwhm_row)
+            add_slider_field(label, self.lattice_fields[name], self.lattice_sliders[name])
+        add_slider_field("Relative scale", self.lattice_relative_scale, self.lattice_relative_scale_slider)
+        add_slider_field("FWHM (deg)", self.lattice_fwhm, self.lattice_fwhm_slider)
         occupancy_heading = QLabel("Site occupancy")
         occupancy_heading.setProperty("sectionHeading", True)
         lattice_form.addRow(occupancy_heading)
         lattice_form.addRow("Atom site", self.occupancy_site)
-        occupancy_row = QHBoxLayout()
-        occupancy_row.addWidget(self.occupancy_value)
-        occupancy_row.addWidget(self.occupancy_slider, 1)
-        lattice_form.addRow("Occupancy", occupancy_row)
+        add_slider_field("Occupancy", self.occupancy_value, self.occupancy_slider)
         live_note = QLabel("Changes are symmetry-constrained and recalculated automatically.")
         live_note.setWordWrap(True)
         lattice_form.addRow(live_note)

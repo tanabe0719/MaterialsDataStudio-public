@@ -414,14 +414,39 @@ def test_package_selection_keeps_windows_only_changes_separate():
     assert package_targets([".github/workflows/release.yml"]) == {"linux", "macos", "windows"}
 
 
-def test_ci_plan_classifies_only_known_low_impact_changes():
+def test_ci_plan_classifies_shared_ui_and_scientific_changes():
     assert plan(["README.md", "docs/user_manual.md"]) == ("docs", set())
     assert plan(["README.md", "src/materials_data_studio/modules/xrd/cache.py"]) == ("focused", {"xrd"})
     assert plan(["src/materials_data_studio/plotting/backend.py", "tests/ppms/test_session.py"]) == (
         "focused", {"plotting", "ppms"},
     )
-    assert plan(["uv.lock", "tests/xrd/test_parser.py"]) == ("full", set())
-    assert plan(["src/materials_data_studio/app.py"]) == ("full", set())
+    assert plan(["uv.lock", "tests/xrd/test_parser.py"]) == ("focused", {"shared", "xrd"})
+    assert plan(["src/materials_data_studio/app.py"]) == ("focused", {"application"})
+    assert plan(["docs/screenshots/101_materials_analysis.png"]) == ("docs", set())
+    assert plan(["scripts/render_graph_previews.py"]) == ("focused", {"previews"})
+
+
+def test_ci_profiles_keep_safety_and_run_detailed_changes_on_primary_python():
+    from scripts.ci_test_plan import SAFETY, selectors
+
+    changed = ("tests/gui/test_color_swatches.py", "tests/xrd/test_sequential_le_bail.py")
+    scopes = {"xrd", "ui"}
+    primary = selectors("focused", "windows", "3.12", scopes, changed)
+    assert set(SAFETY) <= set(primary)
+    assert set(changed) <= set(primary)
+    assert "tests/xrd/test_cif_simulation.py" in primary
+    assert "tests/tools/test_graph_examples.py" not in primary
+    for platform, version in (("windows", "3.14"), ("linux", "3.14")):
+        compact = selectors("focused", platform, version, scopes, changed)
+        assert set(SAFETY) <= set(compact)
+        assert "tests/xrd/test_native_xrd.py" in compact
+        assert not set(changed).intersection(compact)
+        assert "--cov-fail-under=80" not in compact
+    verified = selectors("release", "windows", "3.12", set())
+    assert set(SAFETY) <= set(verified)
+    assert "tests/xrd/test_cif_simulation.py" not in verified
+    assert "tests/xrd/test_cif_simulation.py" in selectors("release-fallback", "windows", "3.12", set())
+    assert "--cov-fail-under=80" in selectors("full", "windows", "3.12", set())
 
 
 def test_release_reuses_only_successful_ci_for_the_exact_tree(monkeypatch):
