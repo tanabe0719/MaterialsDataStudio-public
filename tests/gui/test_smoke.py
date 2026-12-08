@@ -89,11 +89,19 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
     window._module_commands()
     actions = window.module_menu.actions()
     assert [action.text() for action in actions] == ["XRD", "MPMS", "PPMS"]
+    assert window.module_menu.property("modeChoices")
+    assert [action.isChecked() for action in actions] == [True, False, False]
     ppms = actions[2].menu()
     assert ppms is not None
     assert [action.text() for action in ppms.actions()] == ["Heat Cap.", "Resistivity", "Custom Plot"]
     ppms.actions()[1].trigger()
     assert window.module_mode.text() == "PPMS · Resistivity"
+    window._module_commands()
+    actions = window.module_menu.actions()
+    active = actions[2].menu()
+    assert active is not None and active.property("modeChoices")
+    assert [action.isChecked() for action in actions] == [False, False, True]
+    assert [action.isChecked() for action in active.actions()] == [False, True, False]
     actions[0].trigger()
     window._analysis_commands()
     assert [action.text() for action in window.analyze_menu.actions() if not action.isSeparator()] == [

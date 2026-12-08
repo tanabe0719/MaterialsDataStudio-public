@@ -417,6 +417,7 @@ class MainWindow(QMainWindow):
         self.module_mode.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self.module_mode.setAccessibleName("Analysis module")
         self.module_menu = QMenu(self)
+        self.module_menu.setProperty("modeChoices", True)
         self.module_menu.aboutToShow.connect(self._module_commands)
         self.module_mode.setMenu(self.module_menu)
         mode_caption = QLabel("Mode:")
@@ -451,6 +452,10 @@ class MainWindow(QMainWindow):
             tabs = getattr(module, "tabs", None) if hasattr(module, "active_workspace") else None
             if self.registry.modules()[index].module_id == "ppms":
                 submenu = self.module_menu.addMenu(title)
+                submenu.setProperty("modeChoices", True)
+                parent_action = submenu.menuAction()
+                parent_action.setCheckable(True)
+                parent_action.setChecked(index == self.module_tabs.currentIndex())
                 from materials_data_studio.ui.localization import tr
 
                 labels = ("Heat Cap.", "Resistivity", "Custom Plot")

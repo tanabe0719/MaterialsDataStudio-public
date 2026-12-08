@@ -26,10 +26,12 @@ LGPLライブラリの改変・差替えと、その改変のデバッグに必�
 Qtの第三者コードもソースツリーに保持します。ソース内の告知には、実行アプリに含まれないモジュールやサンプルのものもあります。
 
 `source-manifest.json`／`packaging/corresponding_sources.json` に版、公式URL、SHA-256を固定し、
-Releaseの `SHA256SUMS` で配布物を検証できます。有償サポートへの申込みは不要です。
+Releaseの `release-manifest.json` で配布物を検証できます。有償サポートへの申込みは不要です。
 配布バイナリと同じ版のソースを提供し、受領者が対応する部品を再ビルドできるようにします。
 Linux・macOS のビルドも固定した公式ソースとビルド環境から告知を収録します。Qt Wayland と psutil の告知を含みます。
 [ネイティブビルド手順](cross_platform.md)
+
+旧版のソースは、最新版のReleaseにある `SourceArchive-01.zip` などを展開し、使用している版のソースZIPを選んでください。
 
 ## MDSの再ビルド・ライブラリの差替え
 

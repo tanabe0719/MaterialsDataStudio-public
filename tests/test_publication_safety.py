@@ -533,6 +533,30 @@ def test_ci_upload_rejects_unexpected_file_before_emitting_paths(tmp_path, monke
         releases.record_ci_build(())
 
 
+
+def test_current_release_archives_preserve_original_source_bytes(tmp_path, monkeypatch):
+    folder = tmp_path / "release_assets"
+    folder.mkdir()
+    monkeypatch.setattr(releases, "ROOT", tmp_path)
+    monkeypatch.setattr(releases, "MAX_ASSET_BYTES", 1600)
+    names = ("MaterialsDataStudio-v1.0.0-ApplicationSource.zip", "MaterialsDataStudio-v1.0.0-CorrespondingSources.zip")
+    for name in names:
+        with zipfile.ZipFile(folder / name, "w") as source:
+            source.writestr("README.md", name)
+    hashes = {name: releases.digest(folder / name) for name in names}
+    archives = releases.bundle_sources(folder, "1.1.0", names)
+    assert archives == ["MaterialsDataStudio-v1.1.0-SourceArchive-01.zip", "MaterialsDataStudio-v1.1.0-SourceArchive-02.zip"]
+    indexed = {name: {"digest": "sha256:" + releases.digest(folder / name)} for name in archives}
+    releases.verify_retained_sources(indexed, names)
+    for name in names:
+        (folder / name).unlink()
+    previous = [{"draft": False, "tag_name": "v1.1.0", "assets": [{"name": name, **info} for name, info in indexed.items()]}]
+    assert releases.retain_sources("owner/project", previous) == names
+    assert {name: releases.digest(folder / name) for name in names} == hashes
+    with pytest.raises(ValueError, match="does not preserve"):
+        releases.verify_retained_sources({archives[0]: indexed[archives[0]]}, names)
+
+
 def test_public_draft_requires_successful_build_verification_before_upload(tmp_path, monkeypatch):
     monkeypatch.setattr(releases, "policy", dict)
     monkeypatch.setattr(releases, "release_context", lambda: (

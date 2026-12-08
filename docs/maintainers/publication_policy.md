@@ -56,10 +56,11 @@
    were explicitly authorized for v0.15.0. Respect opt-out and keep automatic
    apply-on-startup disabled. Never ship a PAT or private repository credential. Avoid build
    artifacts on ordinary source pushes; release artifacts must include sources.
-10. **Latest-only listing.** Before removing an old Release, transfer its versioned
-    application/corresponding-source assets to the new latest Release and verify
-    them. Never delete a package referenced by the active feed. Retain source for
-    any binary still offered; honor any additional source-offer retention duties.
+10. **Latest-only listing.** List the current version's assets on the latest Release.
+    Preserve the previous application and corresponding-source ZIPs inside
+    the current version’s source archives. Verify the original checksums and
+    the uploaded archives before retiring the previous Release. Keep active
+    feed targets and honor source retention duties.
 11. **Before public visibility.** Resolve and record the pending MP current-Terms
     review and signing plan. Enable available secret protection/private reporting,
     restrict Actions/write permissions and branches/tags, and repeat the audit.
@@ -115,7 +116,7 @@ SHA-256. Application images still require their normal image and provenance chec
 7. README、導入・DB・ソース案内、対応マニュアル、Release説明を日英で揃える。利用者向けは作業順で整理し、開発情報はこの文書群へ分ける。
 8. 正しいtag、ソースとの一致、Setup、告知・対応ソース、DB、fullパッケージ、feed、hashをdraftで検証してから配布する。掲載済みassetとtagは上書きせず、次の版を増加させる。Apple Silicon用DMGも同じタグのCIでビルドする。Developer ID署名・Appleの公証なしと日英で明記し、配布前にマウントした中身を監査する。対応ソース内の上流テスト用画像やアーカイブを読み取れない場合は、上流アーカイブのSHA-256を照合した上でそのファイルをバイナリとテキストとして検査する。アプリの画像には従来どおり画像と出所の検査を行う。
 9. Velopackのpackage id、channel、x64を維持し、full更新を常に用意する。v0.15.0で起動時確認と確認後の取得・適用が明示許可された。無効化設定を守り、起動時の自動適用は無効のままにする。PATを埋め込まない。通常のsource pushでは不要な配布バイナリをActionsへ置かない。
-10. 最新Releaseだけを残す前に、旧版の対応ソース・MDSソースを新Releaseへ移し、検証する。稼働中feedが参照するファイルや、配布中バイナリの必要なソースを削除しない。適用されるsource offerの保存義務も守る。
+10. 最新ReleaseのAssetsには現行版のファイルを掲載する。旧版のMDSソース・対応ソースは現行版名のSourceArchiveにまとめ、元ZIPとアップロード後のハッシュを照合してから旧Releaseの掲載を終了する。稼働中の更新フィードの参照先と対応ソースを保持する。
 11. public化前にMP現行規約の確認・署名方針・GitHub保護・再監査を終える。根拠なくreadinessを完了にしない。可視性の変更には別の明示指示が必要。
 12. 各Releaseの前に、完了した依存関係スキャンを確認し、lockと実配布物の版に照合する。初回解析の完了前に空の応答が返っても安全確認済みと扱わない。影響する依存は修正し、告知・対応ソースを更新する。版情報だけでなく実装・証明書も検証し、版を上げて再ビルドする。見かけ上の完了のために警告を終了しない。
 13. 「実装して」「pushして」は通常、開発ブランチへの保存またはPR作成までとし、Release公開の許可と解釈しない。「正式配布して」「Releasesを更新して」の明示指示後に公開する。公開用mainはPRと、最新baseに対するGitHub Actionsの `test (3.12)`・`test (3.14)` 成功を必須とする。直接push・保護の回避は認めない。個人開発のため他者のレビュー承認は必須にしない。CIの利用制限時もローカル検査を行うが、PRは未マージで保持し、CI必須条件を緩めない。開発中は安定版Release・更新feedを維持する。正式配布前には配布対象ソースのCI成功を確認し、GitHub ActionsでWindows版をビルドしてdraft配布物を検証する。

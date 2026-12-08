@@ -78,11 +78,11 @@ Before public distribution, resolve `packaging/publication.json` readiness items
 current MP Terms review and a signing plan. The user explicitly selected unsigned distribution on 2026-10-30; only NotSigned or Valid is accepted, never an invalid signature. MP database assets are not distributed pending the pre-redistribution contact. The existing v0.14.7 binaries/tag remain unchanged. Secret keys and
 PFX files never enter Git, source archives or release assets.
 
-Only latest should remain listed by default. On a later release, safely transfer
-older versioned ApplicationSource/CorrespondingSources assets to latest before
-removing the old Release; verify their hashes. A cleanup must not remove a
-package used by the active feed or source needed for any still-offered binary.
-No automatic historical cleanup is allowed unless those checks succeed.
+Keep the latest Release listed with its versioned assets. The current version's
+`SourceArchive-01.zip` and any additional parts carry earlier application and
+corresponding-source ZIPs. The release tool verifies the ZIPs byte for byte
+and verifies the uploaded archive hashes before retiring a previous Release.
+Keep packages in the active feed available and retain matching source.
 
 ## 日本語
 
@@ -144,8 +144,9 @@ v0.15.0のWindows導入版はHTTPSのfull feedで更新します。起動時確�
 public配布前に `packaging/publication.json` の現行MP規約確認・Authenticode署名方針を解決します。
 2026-10-30の明示指示により当面未署名配布とし、NotSignedまたはValidのみ許容します。不正な署名は拒否します。MPのDBは事前連絡が未実施のため配布しません。既存v0.14.7のバイナリ・tagは変更しません。秘密鍵やPFXをGit・ソースZIP・配布assetに入れません。
 
-既定はlatestだけを掲載します。次のRelease作成時は、旧版のMDSソース・対応ソースassetを最新へ移してhashを検証してから旧Releaseを整理します。
-稼働中feedの参照先、配布中バイナリの必要ソースを削除しないよう検査し、検査に通らない自動削除は行いません。
+最新のReleaseに現行版の配布ファイルを掲載します。旧版のMDSソースと対応ソースは現行版名の
+`SourceArchive-01.zip` などにまとめ、元の各ZIPとアップロード後のアーカイブのハッシュを
+照合してから旧Releaseの掲載を終了します。稼働中の更新フィードの参照先と対応ソースを保持します。
 
 
 ## Native package verification / ネイティブ配布物の検証

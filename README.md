@@ -5,11 +5,9 @@
 A desktop application for importing, comparing and analyzing XRD, MPMS
 and PPMS measurements, and preparing publication figures in an independent Graph Editor.
 
-**Current version: 0.18.1 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
+**Current version: 0.18.2 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
 
-**Next version: v0.18.2.** The workspace screenshots below show the v0.18.2 interface, including the updated color picker and rounded menus.
-
-Version 0.18.1 adds sequential Le Bail refinement for diffraction series, condition trends, and diffraction maps with multiple HKL overlays. Maps and fits can be sent to Graph Editor. Dataset controls, analysis dialogs, and the periodic-table property views have been updated. Windows continues to support in-app updates. The Apple Silicon DMG is distributed without a Developer ID signature or Apple notarization.
+Version 0.18.2 refreshes the desktop interface in light and dark mode. Materials Analysis puts plot controls beside the graph title and groups MPMS and PPMS display settings below the graph. A shared color picker offers a standard palette, RGB/HSL controls and opacity. Windows supports in-app updates. The Apple Silicon DMG is distributed without Developer ID signing or Apple notarization.
 
 Newly saved sessions require v0.15.2 or another version supporting the newer
 session format; keep an original copy when continuing to use an older version.
@@ -51,7 +49,7 @@ for startup preferences, direct file opening and Windows taskbar tasks.
 
 ![Stacked diffraction scans and CIF simulation in Materials Analysis](docs/screenshots/103_portfolio_diffraction.png)
 
-![Le Bail fit with observed, calculated and residual patterns](docs/screenshots/06b_peak_fitting_progress.png)
+![Sequential Le Bail refinement with observed, calculated and residual patterns](docs/screenshots/105_sequential_le_bail.png)
 
 ![Graph Editor with four panels showing response, diffraction, a transition and a heat map](docs/screenshots/104_portfolio_figure.png)
 

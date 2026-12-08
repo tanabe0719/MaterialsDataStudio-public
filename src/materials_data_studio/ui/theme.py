@@ -524,6 +524,11 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         background: transparent; border: none;
     }}
     QGroupBox[popupForm="true"] {{ padding: 0; }}
+    QMenu[modeChoices="true"]::indicator:non-exclusive {{
+        width: 6px; height: 6px; border: none; border-radius: 3px;
+        background: transparent; image: none;
+    }}
+    QMenu[modeChoices="true"]::indicator:non-exclusive:checked {{ background: {tokens.text_muted}; }}
     QMenu::item {{ border-radius: 5px; padding: 5px 22px 5px 12px; }}
     QMenu::item:disabled {{ color: {tokens.text_muted}; }}
     QMenu::separator {{ height: 1px; background: {tokens.border}; margin: 4px 8px; }}
