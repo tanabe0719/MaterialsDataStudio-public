@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QWidget,
+    QWidgetAction,
 )
 
 
@@ -106,7 +107,7 @@ class _FrostedPopup(QGraphicsEffect):
         outline.addRoundedRect(self.sourceBoundingRect().adjusted(.5, .5, -.5, -.5), 9, 9)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fill = QColor(tokens.background)
+        fill = QColor(tokens.control_fill)
         fill.setAlpha(POPUP_ALPHA)
         painter.fillPath(outline, fill)
         if not self.backdrop.isNull():
@@ -130,6 +131,15 @@ def _prepare_popup(frame: QWidget) -> None:
     frame.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
 
+def prepare_menu_tree(menu: QMenu) -> None:
+    """Prepare menus already polished by a widget library before MDS applied its theme."""
+    _prepare_popup(menu)
+    for action in menu.actions():
+        submenu = action.menu()
+        if isinstance(submenu, QMenu):
+            prepare_menu_tree(submenu)
+
+
 class _PopupStyle(QObject):
     """Apply alpha-capable frames before Qt creates their native popup windows."""
 
@@ -140,6 +150,17 @@ class _PopupStyle(QObject):
             if event.type() == QEvent.Type.Polish:
                 _prepare_popup(watched)
             if event.type() == QEvent.Type.Show:
+                for action in watched.actions():
+                    form = action.defaultWidget() if isinstance(action, QWidgetAction) else None
+                    if form is None or form.property("popupForm"):
+                        continue
+                    form.setProperty("popupForm", True)
+                    form.setAutoFillBackground(False)
+                    form.style().unpolish(form)
+                    form.style().polish(form)
+                    layout = form.layout()
+                    if layout is not None:
+                        layout.setContentsMargins(6, 6, 6, 6)
                 self._show_backdrop(watched)
             elif event.type() == QEvent.Type.Hide:
                 self._remove_backdrop(watched)

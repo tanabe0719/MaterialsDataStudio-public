@@ -27,6 +27,7 @@ from materials_data_studio.plotting.marker_symbols import qt_symbol
 from materials_data_studio.plotting.matplotlib_backend import export_figure
 from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.popup_style import prepare_menu_tree
 
 _PEN_STYLES = {
     "solid": Qt.PenStyle.SolidLine,
@@ -169,6 +170,13 @@ def create_plot_widget(*, cursor: bool = True) -> pg.PlotWidget:
     # equivalent to enabling Auto Scale on both axes, as users expect from the
     # X axis and Y axis context-menu controls.
     menu = view_box.getMenu(None)
+    options = plot_item.getMenu()
+    # PyQtGraph creates both menus without parents. Tie their nested forms
+    # to this plot's window so the popup can sample its proper backdrop.
+    for popup in (menu, options):
+        if popup is not None:
+            popup.setParent(widget, popup.windowFlags())
+            prepare_menu_tree(popup)
     if menu is not None and hasattr(menu, "viewAll"):
         menu.viewAll.triggered.disconnect()
         menu.viewAll.triggered.connect(
@@ -185,7 +193,6 @@ def create_plot_widget(*, cursor: bool = True) -> pg.PlotWidget:
 
         cursor_action = QAction("Plot cursor", widget)
         cursor_action.setCheckable(True)
-        options = plot_item.getMenu()
         assert options is not None
         plot_item.install_trace_order_action(widget)
         options.addAction(cursor_action)

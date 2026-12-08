@@ -116,7 +116,11 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setVisible(False)
         self.progress.setMaximumWidth(220)
-        self.statusBar().addPermanentWidget(self.progress)
+        self.progress.setMaximumHeight(13)
+        status = self.statusBar()
+        status.setObjectName("MaterialsAnalysisStatus")
+        status.setSizeGripEnabled(False)
+        status.addPermanentWidget(self.progress)
         self.history_memory = QLabel()
         self.history_memory.setProperty("mdsLiteralData", True)
         self.statusBar().addPermanentWidget(self.history_memory)
@@ -431,9 +435,6 @@ class MainWindow(QMainWindow):
         self.analyze_menu.aboutToShow.connect(self._analysis_commands)
         self.analyze.setMenu(self.analyze_menu)
         self.main_toolbar.addWidget(self.analyze)
-        self.canvas_export_menu = QMenu(self)
-        self.canvas_export_menu.addActions([self.export_figure_action, self.export_data_action,
-                                            self.edit_graph_action, self.send_to_igor_action])
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.main_toolbar.addWidget(spacer)
@@ -517,7 +518,9 @@ class MainWindow(QMainWindow):
         canvas = splitter.widget(1)
         if isinstance(canvas, AnalysisCanvas):
             _widget, _workspace, plot = self._active_interactive_plot()
-            canvas.bind_plot(plot, self.export_figure_action, self.canvas_export_menu)
+            canvas.bind_plot(plot, (
+                self.export_figure_action, self.export_data_action, self.edit_graph_action, self.send_to_igor_action,
+            ))
 
     def _analysis_commands(self) -> None:
         from materials_data_studio.ui.localization import tr

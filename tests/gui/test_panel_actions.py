@@ -490,9 +490,14 @@ def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
     assert all(not datasets.palette_combo.itemIcon(i).isNull() for i in range(datasets.palette_combo.count()))
 
 def test_canvas_controls_follow_plot_mode_and_selection(qtbot: Any, monkeypatch):
+    from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QMessageBox
 
-    from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+    from materials_data_studio.ui.analysis_canvas import (
+        AnalysisCanvas,
+        PlotSettingsRow,
+        ResultsDrawer,
+    )
     from materials_data_studio.ui.main_window import MainWindow
 
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Discard)
@@ -512,12 +517,24 @@ def test_canvas_controls_follow_plot_mode_and_selection(qtbot: Any, monkeypatch)
 
     window._select_module(1)
     mpms = window.active_widget()
+    options = mpms.findChild(PlotSettingsRow)
+    drawer = mpms.findChild(ResultsDrawer)
+    assert options is not None and drawer is not None
+    assert options.isVisible() and options.content.isHidden()
+    assert not mpms.mt_mode.isVisible() and not mpms.field_unit.isVisible()
+    assert options.mapToGlobal(QPoint()).y() < drawer.mapToGlobal(QPoint()).y()
+    options.toggle.click()
     assert mpms.mt_mode.isVisible() and not mpms.field_unit.isVisible()
     mpms.tabs.setCurrentIndex(1)
     assert mpms.mt_mode.parentWidget().isHidden() and mpms.field_unit.isVisible()
+    options.toggle.click()
+    assert options.content.isHidden() and not mpms.field_unit.isVisible()
 
     window._select_module(2, 1)
     resistivity = window.active_widget().active_workspace
+    options = resistivity.findChild(PlotSettingsRow)
+    assert options is not None and options.content.isHidden()
+    options.toggle.click()
     assert resistivity.display_mode.isVisible() and resistivity.field_unit.parentWidget().isHidden()
     resistivity.display_mode.setCurrentIndex(1)
     assert resistivity.arrhenius_x.isVisible() and resistivity.log_y.isHidden()

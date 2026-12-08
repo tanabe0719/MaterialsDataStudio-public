@@ -41,9 +41,9 @@ class ThemeTokens:
 
 
 LIGHT = ThemeTokens(
-    background="#EEF1F3",
+    background="#F2F2F2",
     surface="#FFFFFF",
-    control_fill="#F7F8FA",
+    control_fill="#F9F9F9",
     surface_muted="#F7F9FA",
     text="#18262E",
     text_muted="#657188",
@@ -166,7 +166,8 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     chevron = (cursor_icons / f"chevron_{mode}.svg").as_posix()
     up = (cursor_icons / f"chevron_up_{mode}.svg").as_posix()
     down = (cursor_icons / f"chevron_down_{mode}.svg").as_posix()
-    check_icon = (resource_root() / "resources/icons/controls" / ("check_dark.svg" if tokens == DARK else "check_light.svg")).as_posix()
+    check_icon = (cursor_icons / f"check_{mode}.svg").as_posix()
+    mixed_icon = (cursor_icons / f"check_mixed_{mode}.svg").as_posix()
     if tokens == DARK:
         block_colors = {
             "s": ("#1E3A5F", "#DBEAFE", "#3B82F6"),
@@ -206,23 +207,33 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QLabel, QCheckBox, QRadioButton {{
         background: transparent;
     }}
-    QCheckBox::indicator, QRadioButton::indicator {{
-        width: 14px;
-        height: 14px;
+    QCheckBox {{ spacing: 6px; }}
+    QCheckBox::indicator, QAbstractItemView::indicator, QGroupBox::indicator, QMenu::indicator:non-exclusive {{
+        width: 13px; height: 13px;
         border: 1px solid {tokens.text_muted};
         background: {tokens.control_fill};
-        border-radius: 3px;
+        border-radius: 4px;
     }}
-    QRadioButton::indicator {{ border-radius: 7px; }}
-    QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
-        background: {tokens.primary};
-        border: 2px solid {tokens.on_primary};
+    QCheckBox::indicator:hover, QAbstractItemView::indicator:hover, QGroupBox::indicator:hover {{
+        border-color: {tokens.primary};
     }}
-    QCheckBox::indicator:checked {{ image: url("{check_icon}"); }}
-    QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{
-        border-color: {tokens.border};
-        background: {tokens.surface_muted};
+    QCheckBox::indicator:checked, QAbstractItemView::indicator:checked,
+    QGroupBox::indicator:checked, QMenu::indicator:non-exclusive:checked {{
+        background: {tokens.primary}; border-color: {tokens.primary}; image: url("{check_icon}");
     }}
+    QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {{
+        background: {tokens.primary}; border-color: {tokens.primary}; image: url("{mixed_icon}");
+    }}
+    QCheckBox::indicator:disabled:unchecked, QAbstractItemView::indicator:disabled:unchecked,
+    QGroupBox::indicator:disabled:unchecked {{
+        border-color: {tokens.border}; background: {tokens.surface_muted};
+    }}
+    QRadioButton::indicator {{
+        width: 13px; height: 13px;
+        border: 1px solid {tokens.text_muted}; background: {tokens.control_fill}; border-radius: 7px;
+    }}
+    QRadioButton::indicator:checked {{ background: {tokens.primary}; border: 2px solid {tokens.on_primary}; }}
+    QRadioButton::indicator:disabled:unchecked {{ border-color: {tokens.border}; background: {tokens.surface_muted}; }}
     QFrame[card="true"], QGroupBox {{
         background: {tokens.surface};
         border: 1px solid {tokens.border};
@@ -456,7 +467,13 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     }}
     QToolButton[disclosureHeading="true"]:hover {{ background: {tokens.hover}; }}
     QToolButton[disclosureHeading="true"]:focus {{ border-color: {tokens.primary}; }}
-    QToolButton[plotToggle="true"]:checked, QToolButton[panelToggle="true"]:checked {{
+    QToolButton[plotToolbar="true"], QToolButton[plotToolbar="true"]:disabled {{
+        background: transparent; border: 1px solid transparent; min-height: 19px; padding: 2px 4px;
+    }}
+    QToolButton[plotToolbar="true"]:hover {{ background: {tokens.hover}; }}
+    QToolButton[plotToolbar="true"]:checked {{ background: {tokens.selection}; }}
+    QToolButton[plotToolbar="true"]:focus {{ border-color: {tokens.primary}; }}
+    QToolButton[panelToggle="true"]:checked {{
         background: {tokens.selection}; border-color: {tokens.primary};
     }}
     QToolButton[panelToggle="true"]::menu-indicator {{ image: none; width: 0; }}
@@ -503,6 +520,10 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QDialog#PlotColorDialog QTabBar::tab:hover:!selected {{
         background: {tokens.background};
     }}
+    QWidget[popupForm="true"], QWidget[popupForm="true"] QFrame {{
+        background: transparent; border: none;
+    }}
+    QGroupBox[popupForm="true"] {{ padding: 0; }}
     QMenu::item {{ border-radius: 5px; padding: 5px 22px 5px 12px; }}
     QMenu::item:disabled {{ color: {tokens.text_muted}; }}
     QMenu::separator {{ height: 1px; background: {tokens.border}; margin: 4px 8px; }}
@@ -663,6 +684,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     }}
     QStatusBar {{ background: {tokens.background}; border: none; }}
     QStatusBar::item {{ border: none; }}
+    QStatusBar#MaterialsAnalysisStatus {{ max-height: 20px; }}
     QSplitter::handle {{
         background: transparent;
         width: 7px;

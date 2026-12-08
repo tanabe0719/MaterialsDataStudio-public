@@ -159,11 +159,11 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. The selector beside **Interactive plot** changes the plot mode. The controls directly below it follow that selection.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. The selector beside **Interactive plot** changes the plot mode. Expand **Plot options** below the graph and above **Results** to see the controls for the selected MPMS or PPMS plot.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
-The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. MPMS and PPMS display controls are directly above the graph. The legend icon on the chart toolbar toggles its visibility. Lattice, occupancy and background controls are under **Analysis**.
+The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. Use the icons at the right of **Interactive plot** to auto-range, toggle the legend or cursor, export the figure or data, open Graph Editor, send to Igor Pro, or focus the plot. Hover over any icon to see its name. Lattice, occupancy and background controls are under **Analysis**.
 Line and marker selectors show samples. Click the color code to open the palette. Marker fill can be set to **No fill**.
 
 `Undo` and `Redo` cover import, duplication, removal, names, ordering,
@@ -240,8 +240,8 @@ Dropdowns and numeric fields do not change value with the mouse wheel, even whil
 The wheel scrolls the surrounding panel. Change values by clicking, typing, using keyboard arrows
 or the field's step buttons. Wheel zoom over a plot remains available.
 
-The row directly above the figure includes Auto range, Plot Cursor and Export
-Figure. The Export arrow also opens data export, Graph Editor and Igor transfer.
+The icons above the figure provide **Auto range**, **Show legend**, **Plot cursor**,
+**Export figure**, **Export Data**, Graph Editor, Igor transfer, and **Focus plot**.
 In the default `Mouse mode: 3 button`, left-drag pans, the wheel zooms, and
 right-drag zooms to a rectangular region. Right-click and choose `View All` to
 auto-scale both axes. `Plot Options > Legends` toggles the legend. Top and right

@@ -253,6 +253,8 @@ JA = {
     "Maximum 2θ": "2θの上限",
     "The fit minimum must be below the fit maximum.": "フィット範囲の下限を上限より小さくしてください。",
     "Interactive plot": "対話型グラフ",
+    "Plot options": "グラフ表示設定",
+    "Plot Options": "グラフ表示設定",
     "Plot": "表示量",
     "Field unit": "磁場の単位",
     "Vertical unit": "縦軸の単位",

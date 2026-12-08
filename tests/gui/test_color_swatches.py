@@ -60,10 +60,11 @@ def test_opacity_is_preserved_without_recoloring_the_picker(qtbot, monkeypatch):
     def select(dialog):
         assert dialog.opacity.value() == 100
         palette = dialog.palette()
+        input_palette = dialog.hex_edit.palette()
         dialog.set_rgb(QColor("#b45123"))
         dialog.opacity.setValue(50)
         assert dialog.palette() == palette
-        assert dialog.hex_edit.palette().base().color() == palette.base().color()
+        assert dialog.hex_edit.palette() == input_palette
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(PlotColorDialog, "exec", select)

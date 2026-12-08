@@ -99,9 +99,19 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
     assert [action.text() for action in window.analyze_menu.actions() if not action.isSeparator()] == [
         "Peak Fitting…", "Search–Match…", "Sequential Le Bail…", "Analysis Workbench…",
     ]
-    assert window.canvas_export_menu.actions() == [
-        window.export_figure_action, window.export_data_action, window.edit_graph_action, window.send_to_igor_action,
-    ]
+    from PySide6.QtCore import Qt
+
+    from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+
+    canvas = window.active_widget().findChild(AnalysisCanvas)
+    assert canvas is not None
+    actions = [window.export_figure_action, window.export_data_action, window.edit_graph_action, window.send_to_igor_action]
+    assert [button.defaultAction() for button in canvas.export_buttons] == actions
+    button_order = [canvas.controls.indexOf(button) for button in (*canvas.export_buttons, canvas.focus_button)]
+    assert button_order == sorted(button_order)
+    for button in (canvas.range_button, canvas.legend_button, canvas.cursor_button, *canvas.export_buttons, canvas.focus_button):
+        assert not button.icon().isNull() and button.menu() is None
+        assert button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
 
 
 def test_view_menu_tracks_active_interactive_plot(qtbot):  # type: ignore[no-untyped-def]
@@ -124,6 +134,34 @@ def test_view_menu_tracks_active_interactive_plot(qtbot):  # type: ignore[no-unt
     assert not mpms._materials_cursor.action.isChecked()
     window.state.modified = False
     window.undo_history.reset(clean=True)
+
+
+def test_nested_plot_options_use_translucent_menu_forms(qtbot):  # type: ignore[no-untyped-def]
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtWidgets import QWidgetAction
+
+    from materials_data_studio.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    _, _, plot = window._active_interactive_plot()
+    options = plot.getPlotItem().getMenu()
+    average = next(action.menu() for action in options.actions() if action.text() == "Average")
+    assert average is not None
+    action = next(action for action in average.actions() if isinstance(action, QWidgetAction))
+    form = action.defaultWidget()
+    assert form is not None
+
+    average.popup(window.mapToGlobal(QPoint(180, 100)))
+    qtbot.waitUntil(average.isVisible)
+    assert form.property("popupForm") and not form.autoFillBackground()
+    assert average.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    pixels = average.grab().toImage()
+    scale = pixels.devicePixelRatio()
+    position = form.mapTo(average, QPoint(3, form.height() - 12))
+    assert 0 < pixels.pixelColor(round(position.x() * scale), round(position.y() * scale)).alpha() < 255
+    average.close()
 
 
 def test_fresh_main_window_remains_clean_and_closes(
