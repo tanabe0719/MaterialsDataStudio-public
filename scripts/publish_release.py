@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP_PLATFORMS = {"linux": "linux", "darwin": "macos"}
+SOURCE_NAME = re.compile(r"MaterialsDataStudio-v(\d+\.\d+\.\d+)-(?:CorrespondingSources|ApplicationSource(?:Supplement)?)\.zip")
+SOURCE_ARCHIVE = re.compile(r"MaterialsDataStudio-v(\d+\.\d+\.\d+)-SourceArchive-\d+\.zip")
+MAX_ASSET_BYTES = 2 * 1024**3
 
 
 def digest(path: Path) -> str:
@@ -160,9 +164,7 @@ def assemble(*, desktop: tuple[str, ...] = (), retained: tuple[str, ...] = ()) -
              f"MaterialsDataStudio-{version}-full.nupkg", "releases.win.json", app_source.name, manual_archive.name,
              f"MaterialsDataStudio-v{version}-CorrespondingSources.zip",
              *notices, *(item["name"] for item in references)]
-    # Retain versioned corresponding/application source previously offered with
-    # binaries when using a latest-only release listing.
-    names.extend(retained)
+    names.extend(bundle_sources(folder, version, retained))
     if desktop:
         packages = desktop_package_names(version)
         for platform in desktop:
@@ -217,6 +219,10 @@ def verify_local(*, desktop: tuple[str, ...] = ()) -> dict:
         name = item["name"]
         if Path(name).name != name or item["bytes"] != (folder / name).stat().st_size or digest(folder / name) != item["sha256"]:
             raise ValueError("Release asset mismatch: " + name)
+    for name in expected:
+        match = SOURCE_NAME.fullmatch(name) or SOURCE_ARCHIVE.fullmatch(name)
+        if match is not None and match[1] != version:
+            raise ValueError("Only current-version source assets may be listed")
     validate_feed(folder, version)
     validate_checksum_pair(folder, sums, f"MaterialsDataStudio-v{version}-Setup.exe")
     for platform, name in desktop_package_names(version).items():
@@ -237,6 +243,44 @@ def all_releases(repository: str) -> list[dict]:
         page += 1
 
 
+def source_members(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+    members = archive.infolist()
+    names = {member.filename for member in members}
+    if (not members or len(names) != len(members) or archive.comment
+            or any(not SOURCE_NAME.fullmatch(member.filename) or member.comment for member in members)):
+        raise ValueError("Invalid historical source archive contents")
+    return members
+
+
+def bundle_sources(folder: Path, version: str, retained: tuple[str, ...]) -> list[str]:
+    """Build current-version assets containing the original older source ZIPs."""
+    if not retained:
+        return []
+    groups: list[list[str]] = [[]]
+    size = 0
+    for name in retained:
+        if not SOURCE_NAME.fullmatch(name):
+            raise ValueError("Invalid retained source filename")
+        # Reserve room for ZIP headers in addition to the stored source size.
+        needed = (folder / name).stat().st_size + 1024
+        if not 0 < needed < MAX_ASSET_BYTES:
+            raise ValueError("Historical source ZIP is too large for a release asset")
+        if size + needed >= MAX_ASSET_BYTES:
+            groups.append([])
+            size = 0
+        groups[-1].append(name)
+        size += needed
+    assets = []
+    for number, names in enumerate(groups, 1):
+        filename = f"MaterialsDataStudio-v{version}-SourceArchive-{number:02}.zip"
+        with zipfile.ZipFile(folder / filename, "w", compression=zipfile.ZIP_STORED) as archive:
+            for name in names:
+                with (folder / name).open("rb") as source, archive.open(zipfile.ZipInfo(name), "w", force_zip64=True) as target:
+                    shutil.copyfileobj(source, target)
+        assets.append(filename)
+    return assets
+
+
 def retain_sources(repository: str, releases: list[dict]) -> tuple[str, ...]:
     folder = ROOT / "release_assets"
     folder.mkdir(exist_ok=True)
@@ -245,15 +289,50 @@ def retain_sources(repository: str, releases: list[dict]) -> tuple[str, ...]:
         if release["draft"]:
             continue
         for asset in release["assets"]:
-            if not re.fullmatch(r"MaterialsDataStudio-v\d+\.\d+\.\d+-(?:CorrespondingSources|ApplicationSource(?:Supplement)?)\.zip", asset["name"]):
+            name = asset["name"]
+            individual = SOURCE_NAME.fullmatch(name)
+            if not individual and not SOURCE_ARCHIVE.fullmatch(name):
                 continue
-            path = folder / asset["name"]
+            path = folder / name
             if not path.is_file():
-                gh("release", "download", release["tag_name"], "--repo", repository, "--pattern", asset["name"], "--dir", str(folder))
+                gh("release", "download", release["tag_name"], "--repo", repository, "--pattern", name, "--dir", str(folder))
             if "sha256:" + digest(path) != asset["digest"]:
-                raise ValueError("Historical corresponding-source checksum mismatch")
-            retained.add(asset["name"])
+                raise ValueError("Historical source asset checksum mismatch")
+            if individual:
+                retained.add(name)
+                continue
+            with zipfile.ZipFile(path) as archive:
+                for member in source_members(archive):
+                    target = folder / member.filename
+                    with archive.open(member) as source:
+                        if target.is_file():
+                            if hashlib.file_digest(source, "sha256").hexdigest() != digest(target):
+                                raise ValueError("Historical source copies differ")
+                        else:
+                            partial = target.with_suffix(".zip.partial")
+                            try:
+                                with partial.open("wb") as stream:
+                                    shutil.copyfileobj(source, stream)
+                                partial.replace(target)
+                            finally:
+                                partial.unlink(missing_ok=True)
+                    retained.add(member.filename)
     return tuple(sorted(retained))
+
+
+def verify_retained_sources(expected: dict, retained: tuple[str, ...]) -> None:
+    folder = ROOT / "release_assets"
+    found = {}
+    for name in expected:
+        if SOURCE_ARCHIVE.fullmatch(name):
+            with zipfile.ZipFile(folder / name) as archive:
+                for member in source_members(archive):
+                    if member.filename in found:
+                        raise ValueError("Duplicate archived source across release assets")
+                    with archive.open(member) as source:
+                        found[member.filename] = hashlib.file_digest(source, "sha256").hexdigest()
+    if found != {name: digest(folder / name) for name in retained}:
+        raise ValueError("The new release does not preserve the exact historical sources")
 
 
 def render_release_notes(template: str, version: str, repository: str, desktop: tuple[str, ...]) -> str:
@@ -409,9 +488,30 @@ def checked_assets(desktop: tuple[str, ...], *, build_files: dict[str, str] | No
         if digest(folder / audit_name) != build_files[audit_name]:
             raise ValueError("macOS audit archive differs from the official build record")
     for name in expected:
-        with (folder / name).open("rb") as asset:
-            audit.scan(name, asset)
-        if "sha256:" + digest(folder / name) != expected[name]["digest"]:
+        path = folder / name
+        if SOURCE_ARCHIVE.fullmatch(name):
+            with zipfile.ZipFile(path) as archive:
+                for member in source_members(archive):
+                    with archive.open(member) as source, tempfile.TemporaryFile() as copy:
+                        shutil.copyfileobj(source, copy)
+                        match = SOURCE_NAME.fullmatch(member.filename)
+                        assert match is not None
+                        # The corresponding source for an older installer is pinned by its tag.
+                        previous = audit.upstream_sources
+                        if member.filename.endswith("-CorrespondingSources.zip"):
+                            tag = "v" + match[1]
+                            manifest = subprocess.check_output(
+                                ["git", "show", f"{tag}:packaging/corresponding_sources.json"], cwd=ROOT,
+                            )
+                            audit.upstream_sources = {item["name"]: item["sha256"] for item in json.loads(manifest)["sources"]}
+                        try:
+                            audit.scan(member.filename, copy)
+                        finally:
+                            audit.upstream_sources = previous
+        else:
+            with path.open("rb") as asset:
+                audit.scan(name, asset)
+        if "sha256:" + digest(path) != expected[name]["digest"]:
             raise ValueError("File changed while the publication audit was running")
     print(f"Local privacy and checksum verification passed on {len(expected)} release files.", flush=True)
     return expected
@@ -432,6 +532,7 @@ def draft(*, desktop: tuple[str, ...] = (), build_archive: Path) -> None:
         build_manual.main()
         assemble(desktop=desktop, retained=retained)
     expected = checked_assets(desktop, build_files=build_files)
+    verify_retained_sources(expected, retained)
     notes = render_release_notes(
         (ROOT / "packaging/release_notes.md").read_text(encoding="utf-8"), version, repository, desktop,
     )
@@ -469,6 +570,7 @@ def promote(approved_manifest: str, *, keep_previous: bool = False, desktop: tup
     expected = checked_assets(desktop, build_files=build_files)
     if expected["release-manifest.json"]["digest"] != "sha256:" + approved_manifest:
         raise ValueError("Draft manifest differs from the explicitly approved digest")
+    verify_retained_sources(expected, retain_sources(repository, prior))
     verify_remote(repository, current["id"], expected)
     api(f"repos/{repository}/releases/{current['id']}", method="PATCH", payload={"draft": False, "make_latest": "true"})
     if not keep_previous:

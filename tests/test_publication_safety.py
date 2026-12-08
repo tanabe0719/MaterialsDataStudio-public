@@ -414,14 +414,39 @@ def test_package_selection_keeps_windows_only_changes_separate():
     assert package_targets([".github/workflows/release.yml"]) == {"linux", "macos", "windows"}
 
 
-def test_ci_plan_classifies_only_known_low_impact_changes():
+def test_ci_plan_classifies_shared_ui_and_scientific_changes():
     assert plan(["README.md", "docs/user_manual.md"]) == ("docs", set())
     assert plan(["README.md", "src/materials_data_studio/modules/xrd/cache.py"]) == ("focused", {"xrd"})
     assert plan(["src/materials_data_studio/plotting/backend.py", "tests/ppms/test_session.py"]) == (
         "focused", {"plotting", "ppms"},
     )
-    assert plan(["uv.lock", "tests/xrd/test_parser.py"]) == ("full", set())
-    assert plan(["src/materials_data_studio/app.py"]) == ("full", set())
+    assert plan(["uv.lock", "tests/xrd/test_parser.py"]) == ("focused", {"shared", "xrd"})
+    assert plan(["src/materials_data_studio/app.py"]) == ("focused", {"application"})
+    assert plan(["docs/screenshots/101_materials_analysis.png"]) == ("docs", set())
+    assert plan(["scripts/render_graph_previews.py"]) == ("focused", {"previews"})
+
+
+def test_ci_profiles_keep_safety_and_run_detailed_changes_on_primary_python():
+    from scripts.ci_test_plan import SAFETY, selectors
+
+    changed = ("tests/gui/test_color_swatches.py", "tests/xrd/test_sequential_le_bail.py")
+    scopes = {"xrd", "ui"}
+    primary = selectors("focused", "windows", "3.12", scopes, changed)
+    assert set(SAFETY) <= set(primary)
+    assert set(changed) <= set(primary)
+    assert "tests/xrd/test_cif_simulation.py" in primary
+    assert "tests/tools/test_graph_examples.py" not in primary
+    for platform, version in (("windows", "3.14"), ("linux", "3.14")):
+        compact = selectors("focused", platform, version, scopes, changed)
+        assert set(SAFETY) <= set(compact)
+        assert "tests/xrd/test_native_xrd.py" in compact
+        assert not set(changed).intersection(compact)
+        assert "--cov-fail-under=80" not in compact
+    verified = selectors("release", "windows", "3.12", set())
+    assert set(SAFETY) <= set(verified)
+    assert "tests/xrd/test_cif_simulation.py" not in verified
+    assert "tests/xrd/test_cif_simulation.py" in selectors("release-fallback", "windows", "3.12", set())
+    assert "--cov-fail-under=80" in selectors("full", "windows", "3.12", set())
 
 
 def test_release_reuses_only_successful_ci_for_the_exact_tree(monkeypatch):
@@ -506,6 +531,30 @@ def test_ci_upload_rejects_unexpected_file_before_emitting_paths(tmp_path, monke
         (upload / name).write_text("synthetic", encoding="utf-8")
     with pytest.raises(ValueError, match="missing or unexpected"):
         releases.record_ci_build(())
+
+
+
+def test_current_release_archives_preserve_original_source_bytes(tmp_path, monkeypatch):
+    folder = tmp_path / "release_assets"
+    folder.mkdir()
+    monkeypatch.setattr(releases, "ROOT", tmp_path)
+    monkeypatch.setattr(releases, "MAX_ASSET_BYTES", 1600)
+    names = ("MaterialsDataStudio-v1.0.0-ApplicationSource.zip", "MaterialsDataStudio-v1.0.0-CorrespondingSources.zip")
+    for name in names:
+        with zipfile.ZipFile(folder / name, "w") as source:
+            source.writestr("README.md", name)
+    hashes = {name: releases.digest(folder / name) for name in names}
+    archives = releases.bundle_sources(folder, "1.1.0", names)
+    assert archives == ["MaterialsDataStudio-v1.1.0-SourceArchive-01.zip", "MaterialsDataStudio-v1.1.0-SourceArchive-02.zip"]
+    indexed = {name: {"digest": "sha256:" + releases.digest(folder / name)} for name in archives}
+    releases.verify_retained_sources(indexed, names)
+    for name in names:
+        (folder / name).unlink()
+    previous = [{"draft": False, "tag_name": "v1.1.0", "assets": [{"name": name, **info} for name, info in indexed.items()]}]
+    assert releases.retain_sources("owner/project", previous) == names
+    assert {name: releases.digest(folder / name) for name in names} == hashes
+    with pytest.raises(ValueError, match="does not preserve"):
+        releases.verify_retained_sources({archives[0]: indexed[archives[0]]}, names)
 
 
 def test_public_draft_requires_successful_build_verification_before_upload(tmp_path, monkeypatch):

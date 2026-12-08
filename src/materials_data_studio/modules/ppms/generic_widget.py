@@ -10,10 +10,8 @@ from typing import Any
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -43,6 +41,7 @@ from materials_data_studio.modules.ppms.generic import (
     parse_generic_ppms_text,
 )
 from materials_data_studio.modules.ppms.io import read_ppms_text
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
     export_figure,
@@ -55,7 +54,8 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     render_plot,
 )
 from materials_data_studio.plotting.styles import default_plot_style
-from materials_data_studio.ui.action_layout import ActionBar, button_role
+from materials_data_studio.ui.action_layout import ActionBar, button_role, install_dataset_import
+from materials_data_studio.ui.analysis_canvas import AnalysisCanvas, reveal_results
 from materials_data_studio.ui.array_table import ArrayTableModel
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
@@ -64,7 +64,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import WorkspaceSplitter, install_workspace
 
@@ -145,7 +145,7 @@ class GenericPpmsWidget(QWidget):
         self.legend.toggled.connect(self.refresh_plot)
         self.log_y = QCheckBox("Logarithmic y axis")
         self.log_y.toggled.connect(self.refresh_plot)
-        self.style_color = QPushButton("Choose…")
+        self.style_color = ColorButton("#2563EB", choose=False)
         self.style_color.clicked.connect(self._choose_color)
         self.line_style = StyleCombo("line")
         self.line_style.addItems(["-", "--", ":", "-.", "none"])
@@ -183,7 +183,7 @@ class GenericPpmsWidget(QWidget):
         import_button = QPushButton("Import arbitrary PPMS DAT")
         import_button.setProperty("primary", True)
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        install_dataset_import(self.dataset_list.toolbar, import_button)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
@@ -217,8 +217,9 @@ class GenericPpmsWidget(QWidget):
         plot_form.addRow("y axis", self.y_axis)
         style_card = QGroupBox("Plot Style")
         style_form = QFormLayout(style_card)
-        style_form.addRow(self.log_y)
-        style_form.addRow(self.legend)
+        display_card = QGroupBox("Display")
+        display_form = QFormLayout(display_card)
+        display_form.addRow(self.log_y)
         style_form.addRow("Color", self.style_color)
         style_form.addRow("Line style", self.line_style)
         style_form.addRow("Marker", self.marker)
@@ -232,7 +233,6 @@ class GenericPpmsWidget(QWidget):
         fit_form.addRow("Maximum x", self.fit_max)
         fit_form.addRow(self.run_fit)
         fit_form.addRow(self.clear_fit)
-        fit_form.addRow(self.fit_result)
 
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
@@ -244,7 +244,6 @@ class GenericPpmsWidget(QWidget):
             sample_card,
             columns_card,
             calculation_card,
-            plot_card,
             style_card,
             fit_card,
             figure_card,
@@ -253,7 +252,10 @@ class GenericPpmsWidget(QWidget):
         right_layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        install_settings_panel(scroll, right, "generic", "Selected dataset / branch")
+        install_settings_panel(scroll, right, "generic", "Selected dataset / branch", sections={
+            style_card: "Style", calculation_card: "Analysis",
+            fit_card: "Analysis", figure_card: "Export",
+        })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
         splitter.addWidget(self.plot_widget)
@@ -261,7 +263,11 @@ class GenericPpmsWidget(QWidget):
         splitter.setSizes([280, 850, 380])
         self.splitter = splitter
         layout = QVBoxLayout(self)
-        install_workspace(layout, splitter, "generic")
+        install_workspace(layout, splitter, "generic", results=[("Curve Fitting", self.fit_result)])
+        canvas = splitter.widget(1)
+        if isinstance(canvas, AnalysisCanvas):
+            canvas.set_legend(self.legend)
+            canvas.add_plot_settings(plot_card, display_card)
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -365,6 +371,7 @@ class GenericPpmsWidget(QWidget):
         self.line_style.setCurrentText(dataset.plot_style.line_style)
         self.marker.setCurrentText(dataset.plot_style.marker)
         self.marker_size.setValue(dataset.plot_style.marker_size)
+        self.style_color.set_color(dataset.plot_style.color)
         self.marker_fill.setText(dataset.plot_style.marker_fill_color or "none")
         self._refresh_fit_result(dataset)
         self.refresh_plot()
@@ -578,9 +585,10 @@ class GenericPpmsWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = QColorDialog.getColor(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(qt_color(dataset.plot_style.color), self)
         if color.isValid():
-            dataset.plot_style.color = color.name()
+            dataset.plot_style.color = color_code(color)
+            self.style_color.set_color(color_code(color))
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()
@@ -714,6 +722,7 @@ class GenericPpmsWidget(QWidget):
         upper: float,
         fit: Any,
     ) -> None:
+        reveal_results(self)
         dataset.analysis_results["generic_fit"] = {
             "formula": formula,
             "minimum_x": lower,
@@ -821,7 +830,7 @@ class GenericPpmsWidget(QWidget):
             "figure_height": self.figure_height.value(),
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.session_sizes(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -834,9 +843,7 @@ class GenericPpmsWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
-        sizes = state.get("splitter_sizes")
-        if isinstance(sizes, list):
-            self.splitter.setSizes([int(value) for value in sizes])
+        self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
         for combo, key in (
             (self.x_axis, state.get("x_key")),

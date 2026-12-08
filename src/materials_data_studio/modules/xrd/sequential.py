@@ -106,6 +106,8 @@ class Strategy:
     @classmethod
     def restore(cls, data: dict[str, Any]) -> Strategy:
         options = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        if isinstance(options.get("fit_range"), list):
+            options["fit_range"] = tuple(options["fit_range"])
         if "stages" in options:
             options["stages"] = [Stage(**stage) for stage in options["stages"]]
         return cls(**options)

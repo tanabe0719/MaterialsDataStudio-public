@@ -7,12 +7,10 @@ from collections.abc import Callable
 from PySide6.QtCore import QPointF, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
-    QColorDialog,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QHBoxLayout,
     QInputDialog,
     QLineEdit,
     QListWidget,
@@ -25,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from materials_data_studio.core.models import Dataset, ModuleType
 from materials_data_studio.core.project_state import ProjectState
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.palettes import PALETTE_STOPS, gradient_colors
 from materials_data_studio.ui.action_layout import (
     DATASET_SUBTITLE,
@@ -39,6 +38,7 @@ from materials_data_studio.ui.action_layout import (
     icon_action,
     palette_section,
 )
+from materials_data_studio.ui.style_inputs import get_plot_color
 
 
 class DatasetList(QWidget):
@@ -98,16 +98,16 @@ class DatasetList(QWidget):
             dataset_action(control, name)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(self.search, 1)
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
-        layout.addLayout(filter_row)
-        layout.addWidget(dataset_toolbar(self.density, self._set_all_visible, self._move))
+        self.toolbar = dataset_toolbar(self.density, self._set_all_visible, self._move, self.search)
+        layout.addWidget(self.toolbar)
+        layout.addWidget(self.search)
         layout.addWidget(self.list_widget, 1)
         layout.addWidget(diagnostic_row(self.details, self, [duplicate, rename, remove]))
         layout.addSpacing(6)
-        layout.addWidget(self._palette_section([apply_palette, custom_palette], str(module_filter)))
+        self.palette_panel = self._palette_section([apply_palette, custom_palette], str(module_filter))
+        layout.addWidget(self.palette_panel)
         self.refresh()
 
     def _filter(self) -> None:
@@ -172,10 +172,10 @@ class DatasetList(QWidget):
             start = 3.0 + index * segment_width
             painter.drawLine(QPointF(start, 9), QPointF(start + segment_width, 9))
         if dataset.plot_style.marker.lower() != "none":
-            color = QColor(dataset.plot_style.color)
-            painter.setPen(QPen(QColor(dataset.plot_style.marker_edge_color or color.name()), 1.2))
+            color = qt_color(dataset.plot_style.color)
+            painter.setPen(QPen(qt_color(dataset.plot_style.marker_edge_color or color_code(color)), 1.2))
             fill = dataset.plot_style.marker_fill_color
-            painter.setBrush(Qt.BrushStyle.NoBrush if fill == "none" else QBrush(QColor(fill or color.name())))
+            painter.setBrush(Qt.BrushStyle.NoBrush if fill == "none" else QBrush(qt_color(fill or color_code(color))))
             symbol = dataset.plot_style.marker
             if symbol == "o":
                 painter.drawEllipse(QPointF(16, 9), 3, 3)
@@ -269,43 +269,43 @@ class DatasetList(QWidget):
                 item.setIcon(self._style_icon(dataset))
 
     def _choose_custom_palette(self) -> None:
-        start = QColorDialog.getColor(QColor(self._custom_stops[0]), self, "Custom Gradient Start")
+        start = get_plot_color(qt_color(self._custom_stops[0]), self, "Custom Gradient Start")
         if not start.isValid():
             return
-        end = QColorDialog.getColor(QColor(self._custom_stops[1]), self, "Custom Gradient End")
+        end = get_plot_color(qt_color(self._custom_stops[1]), self, "Custom Gradient End")
         if not end.isValid():
             return
-        self._custom_stops = (start.name(), end.name())
+        self._custom_stops = (color_code(start), color_code(end))
+        self._refresh_palette_icons()
         self.palette_combo.setCurrentText("Custom")
-        self._refresh_palette_preview()
 
     def _palette_section(self, buttons, key):
-        from PySide6.QtWidgets import QFrame
+        from PySide6.QtCore import QSize
 
         self._palette_reversed = False
-        preview = QWidget()
-        row = QHBoxLayout(preview)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(1)
-        swatches = [QFrame(preview) for _ in range(12)]
-        for swatch in swatches:
-            swatch.setFixedHeight(10)
-            row.addWidget(swatch, 1)
-        preview.setAccessibleName("Series colors")
+        self.palette_combo.setIconSize(QSize(54, 12))
+        self.palette_combo.setMinimumContentsLength(6)
+        self.palette_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        dataset_action(buttons[-1], "palette")
 
-        def refresh():
-            for swatch, color in zip(swatches, gradient_colors(self._palette_stops(), len(swatches)), strict=True):
-                swatch.setStyleSheet(f"background-color: {color};")
+        def update_swatches():
+            for index, stops in enumerate((*PALETTE_STOPS.values(), self._custom_stops)):
+                pixmap = QPixmap(54, 12)
+                painter = QPainter(pixmap)
+                for column, color in enumerate(gradient_colors(tuple(reversed(stops)) if self._palette_reversed else stops, 18)):
+                    painter.fillRect(column * 3, 0, 3, 12, qt_color(color))
+                painter.end()
+                self.palette_combo.setItemIcon(index, QIcon(pixmap))
+
+        update_swatches()
+        self._refresh_palette_icons = update_swatches
 
         def reverse():
             self._palette_reversed = not self._palette_reversed
-            refresh()
+            update_swatches()
             self._apply_palette()
 
-        self._refresh_palette_preview = refresh
-        self.palette_combo.currentIndexChanged.connect(refresh)
-        refresh()
-        return palette_section(self.palette_combo, [*buttons, icon_action("Reverse color order", "reverse", reverse)], key, preview)
+        return palette_section(self.palette_combo, [*buttons, icon_action("Reverse color order", "reverse", reverse)], key)
 
     def _palette_stops(self):
         stops = self._custom_stops if self.palette_combo.currentText() == "Custom" else PALETTE_STOPS[self.palette_combo.currentText()]
@@ -462,7 +462,7 @@ class DatasetList(QWidget):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        if dialog.exec() == QDialog.DialogCode.Accepted and QColor(color.text()).isValid():
+        if dialog.exec() == QDialog.DialogCode.Accepted and qt_color(color.text()).isValid():
             for dataset in selected:
                 dataset.plot_style.color, dataset.plot_style.line_style, dataset.plot_style.marker = color.text(), line.currentText(), marker.currentText()
             self.state.modified = True

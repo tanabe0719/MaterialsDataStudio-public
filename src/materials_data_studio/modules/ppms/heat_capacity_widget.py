@@ -10,10 +10,8 @@ from typing import Any
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -49,6 +47,7 @@ from materials_data_studio.modules.ppms.heat_capacity_parser import (
     parse_heat_capacity_text,
 )
 from materials_data_studio.modules.ppms.io import read_ppms_text
+from materials_data_studio.plotting.colors import color_code, qt_color
 from materials_data_studio.plotting.matplotlib_backend import (
     FIGURE_FILE_FILTERS,
     export_figure,
@@ -61,7 +60,8 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     render_plot,
 )
 from materials_data_studio.plotting.styles import default_plot_style
-from materials_data_studio.ui.action_layout import button_role
+from materials_data_studio.ui.action_layout import button_role, install_dataset_import
+from materials_data_studio.ui.analysis_canvas import AnalysisCanvas, reveal_results
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.measurement_tree import MeasurementTree
@@ -69,7 +69,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
-from materials_data_studio.ui.style_inputs import ColorEdit, StyleCombo
+from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import (
     WorkspaceSplitter,
@@ -164,7 +164,7 @@ class HeatCapacityWidget(QWidget):
         self.legend = QCheckBox("Show legend")
         self.legend.setChecked(True)
         self.legend.toggled.connect(self.refresh_plot)
-        self.style_color = QPushButton("Choose…")
+        self.style_color = ColorButton("#2563EB", choose=False)
         self.style_color.clicked.connect(self._choose_style_color)
         self.line_style = StyleCombo("line")
         self.line_style.addItems(["-", "--", ":", "-.", "none"])
@@ -245,7 +245,7 @@ class HeatCapacityWidget(QWidget):
         import_button = QPushButton("Import Heat Capacity DAT")
         import_button.setProperty("primary", True)
         import_button.clicked.connect(self.choose_import_files)
-        left_layout.addWidget(import_button)
+        install_dataset_import(self.dataset_list.toolbar, import_button)
 
         center = QSplitter(Qt.Orientation.Vertical)
         center.addWidget(self.plot_tabs)
@@ -255,6 +255,7 @@ class HeatCapacityWidget(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         sample_card = QGroupBox("Sample Information")
+        sample_card.setProperty("sampleScope", True)
         sample_form = QFormLayout(sample_card)
         sample_form.addRow("Sample mass (mg)", self.mass)
         sample_form.addRow("Mass source", self.mass_source)
@@ -272,9 +273,10 @@ class HeatCapacityWidget(QWidget):
         # Branch bounds are edited in the raw-data branch dialog.
         style_card = QGroupBox("Plot Style")
         style_form = QFormLayout(style_card)
-        style_form.addRow("Heat-capacity unit", self.unit)
-        style_form.addRow(self.log_y)
-        style_form.addRow(self.legend)
+        display_card = QGroupBox("Display")
+        display_form = QFormLayout(display_card)
+        display_form.addRow("Heat-capacity unit", self.unit)
+        display_form.addRow(self.log_y)
         style_form.addRow("Color", self.style_color)
         style_form.addRow("Line style", self.line_style)
         style_form.addRow("Marker", self.marker)
@@ -288,7 +290,6 @@ class HeatCapacityWidget(QWidget):
         low_form.addRow(self.fix_low_gamma)
         low_form.addRow(self.run_low)
         low_form.addRow(self.show_low_residual)
-        low_form.addRow(self.low_result)
         de_card = QGroupBox("Debye–Einstein Fit")
         de_form = QFormLayout(de_card)
         for label, widget in (
@@ -319,13 +320,11 @@ class HeatCapacityWidget(QWidget):
         de_form.addRow("Excluded T ranges", self.excluded_ranges)
         de_form.addRow(self.run_de)
         de_form.addRow(self.show_de_residual)
-        de_form.addRow(self.de_result)
         entropy_card = QGroupBox("Residual Entropy")
         entropy_form = QFormLayout(entropy_card)
         entropy_form.addRow("Minimum T (K)", self.entropy_min)
         entropy_form.addRow("Maximum T (K)", self.entropy_max)
         entropy_form.addRow(self.run_entropy)
-        entropy_form.addRow(self.entropy_result)
         figure_card = QGroupBox("Figure Export")
         figure_form = QFormLayout(figure_card)
         figure_form.addRow("Width (cm)", self.figure_width)
@@ -345,7 +344,10 @@ class HeatCapacityWidget(QWidget):
         right_layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        install_settings_panel(scroll, right, "heat_capacity", "File-shared sample")
+        install_settings_panel(scroll, right, "heat_capacity", "File-shared sample", sections={
+            style_card: "Style", low_card: "Analysis",
+            de_card: "Analysis", entropy_card: "Analysis", figure_card: "Export",
+        })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
         splitter.addWidget(with_residual_controls(center, self.residual_widget, "heat_capacity"))
@@ -353,7 +355,15 @@ class HeatCapacityWidget(QWidget):
         splitter.setSizes([280, 850, 360])
         self.splitter = splitter
         layout = QVBoxLayout(self)
-        install_workspace(layout, splitter, "heat_capacity")
+        install_workspace(layout, splitter, "heat_capacity", results=[
+            ("Low-T fit", self.low_result), ("Debye–Einstein", self.de_result),
+            ("Residual Entropy", self.entropy_result),
+        ])
+        canvas = splitter.widget(1)
+        if isinstance(canvas, AnalysisCanvas):
+            canvas.set_legend(self.legend)
+            canvas.set_plot_mode(self.plot_tabs)
+            canvas.add_plot_settings(display_card)
 
     def choose_import_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(
@@ -522,7 +532,7 @@ class HeatCapacityWidget(QWidget):
         self.marker.setCurrentText(dataset.plot_style.marker)
         self.marker_size.setValue(dataset.plot_style.marker_size)
         self.marker_fill.setText(dataset.plot_style.marker_fill_color or "none")
-        self.style_color.setStyleSheet(f"background-color: {dataset.plot_style.color};")
+        self.style_color.set_color(dataset.plot_style.color)
         self.mass_source.setText(str(dataset.metadata.get("mass_source", "")))
         self.molar_mass_source.setText(str(dataset.metadata.get("molar_mass_source", "")))
         self.atoms_source.setText(str(dataset.metadata.get("atoms_source", "")))
@@ -660,10 +670,10 @@ class HeatCapacityWidget(QWidget):
         dataset = self.dataset_list.current_dataset()
         if dataset is None:
             return
-        color = QColorDialog.getColor(QColor(dataset.plot_style.color), self)
+        color = get_plot_color(qt_color(dataset.plot_style.color), self)
         if color.isValid():
-            dataset.plot_style.color = color.name()
-            self.style_color.setStyleSheet(f"background-color: {color.name()};")
+            dataset.plot_style.color = color_code(color)
+            self.style_color.set_color(color_code(color))
             self.state.modified = True
             self.dataset_list.refresh_style_indicators()
             self.refresh_plot()
@@ -885,6 +895,7 @@ class HeatCapacityWidget(QWidget):
                 dataset.processed_data["low_t_fit"] = full
                 stored.update(segment_id=segment.segment_id, branch=segment.direction, fix_gamma_zero=options["fix_gamma_zero"])
                 dataset.analysis_results["low_temperature"] = stored
+                reveal_results(self, 0)
                 from materials_data_studio.core.processing import record_operation
                 record_operation(dataset, "low_temperature", {"x": "__heat_temperature", "y": "__heat_cp_molar", "sigma": "__heat_sigma" if weighted else None,
                     **{k: v for k, v in options.items() if k != "atoms_per_formula_unit"}})
@@ -992,6 +1003,7 @@ class HeatCapacityWidget(QWidget):
         full_residual[indices] = result.residuals
         dataset.processed_data["debye_einstein_fit"] = full_fit
         dataset.processed_data["debye_einstein_residual"] = full_residual
+        reveal_results(self, 1)
         dataset.analysis_results["debye_einstein"] = {
             "parameters": result.parameters,
             "standard_errors": result.standard_errors,
@@ -1028,6 +1040,7 @@ class HeatCapacityWidget(QWidget):
                 minimum_k=self.entropy_min.value(),
                 maximum_k=self.entropy_max.value(),
             )
+            reveal_results(self, 2)
             dataset.analysis_results["entropy"] = {
                 "value_j_mol_k": value,
                 "minimum_k": self.entropy_min.value(),
@@ -1151,7 +1164,7 @@ class HeatCapacityWidget(QWidget):
             "figure_height": self.figure_height.value(),
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.session_sizes(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -1178,9 +1191,7 @@ class HeatCapacityWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
-        sizes = state.get("splitter_sizes")
-        if isinstance(sizes, list):
-            self.splitter.setSizes([int(value) for value in sizes])
+        self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
 
     def apply_theme(self, theme: str) -> None:

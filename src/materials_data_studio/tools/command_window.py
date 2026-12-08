@@ -47,6 +47,7 @@ from materials_data_studio.tools.graph_document import (
 )
 from materials_data_studio.tools.pxp_model import PxpDocument
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.icons import disclosure_icon
 from materials_data_studio.ui.tasks import blocking_task
 
 
@@ -311,7 +312,7 @@ class CommandWorkspace:
             settings.setValue("ui/dockExtent/console_dock", self.console_height)
         self.console_expanded = expanded
         settings.setValue("graph/console_expanded", expanded)
-        self.console_expand.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+        self.console_expand.setIcon(disclosure_icon(expanded))
         panel.setVisible(expanded)
         if expanded and not dock.isFloating():
             self.window.resizeDocks([dock], [self.console_height], Qt.Orientation.Vertical)
@@ -390,7 +391,7 @@ class CommandWorkspace:
             self.console_expand.setProperty("sectionToggle", True)
             self.console_expand.setToolTip("Expand or collapse Command Window")
             self.console_expand.setAccessibleName("Expand or collapse Command Window")
-            self.console_expand.setArrowType(Qt.ArrowType.DownArrow if self.console_expanded else Qt.ArrowType.RightArrow)
+            self.console_expand.setIcon(disclosure_icon(self.console_expanded))
             self.console_expand.clicked.connect(self.toggle_console)
             row.addWidget(self.console_expand)
         label = QLabel(dock.windowTitle())
