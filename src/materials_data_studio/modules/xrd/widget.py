@@ -172,7 +172,7 @@ class XrdWidget(QWidget):
         self._cif_warmup_started = False
         self.current_spec = PlotSpec("2θ (deg)", "Intensity")
         self.dataset_list = XrdDatasetTree(state, ModuleType.XRD)
-        self.plot_widget = create_plot_widget()
+        self.plot_widget = create_plot_widget(analysis_legend=True)
         self._lattice_loading = False
         self._lattice_slider_active = False
         self._lattice_baseline: dict[str, float] = {}

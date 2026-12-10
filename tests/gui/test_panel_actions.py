@@ -596,3 +596,15 @@ def test_lattice_controls_fit_the_narrowest_inspector(qtbot):
         x = control.mapTo(viewport, QPoint()).x()
         assert x >= 0 and x + control.width() <= viewport.width()
     window.undo_history.reset(clean=True)
+
+
+def test_recovery_center_defaults_to_recover(qtbot: Any):
+    from materials_data_studio.ui.recovery_center import RecoveryCenter
+
+    center = RecoveryCenter(None)
+    qtbot.addWidget(center)
+    center.show()
+    recover = next(button for button in center.findChildren(QPushButton) if button.text() == "Recover selected")
+    delete = next(button for button in center.findChildren(QPushButton) if button.text() == "Delete selected…")
+    assert recover.isDefault()
+    assert delete.property("buttonRole") == "stop"

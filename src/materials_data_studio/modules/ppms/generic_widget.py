@@ -90,7 +90,7 @@ class GenericPpmsWidget(QWidget):
             dataset_predicate=lambda dataset: dataset.metadata.get("ppms_kind") == self.kind,
             kind=self.kind,
         )
-        self.plot_widget = create_plot_widget()
+        self.plot_widget = create_plot_widget(analysis_legend=True)
         self._build_controls()
         self._build_layout()
         from materials_data_studio.ui.branch_controls import BranchControls

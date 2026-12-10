@@ -99,6 +99,7 @@ from materials_data_studio.ui.action_layout import (
     set_feedback,
     set_result_table_density,
 )
+from materials_data_studio.ui.analysis_ranges import parse_excluded_ranges
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import tr
@@ -434,24 +435,23 @@ class XrdPeakFittingWindow(QMainWindow):
         from materials_data_studio.ui.analysis_canvas import ResultsDrawer
         from materials_data_studio.ui.panels import compact_forms
         toolbar = QWidget()
-        toolbar.setProperty("panelSurface", True)
+        toolbar.setProperty("sidebarPanel", True)
+        toolbar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         toolbar_layout = QHBoxLayout(toolbar)
         toolbar_layout.setContentsMargins(6, 4, 6, 4)
         for button in (self.undo_fit_button, self.reset_button, self.save_button, self.figure_button):
             button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        left_buttons: list[QWidget] = [self.undo_fit_button, self.reset_button]
+        left_buttons: list[QWidget] = [self.undo_fit_button, self.reset_button, self.save_button, self.figure_button]
         if self.sequence_template is not None:
             template = QPushButton("Use as Sequential Template…")
             template.clicked.connect(self._send_sequence_template)
             left_buttons.append(template)
         left_actions = ActionBar([left_buttons])
-        right_actions = ActionBar([[self.save_button, self.figure_button]])
         toolbar_layout.addWidget(left_actions)
         toolbar_layout.addStretch()
         self.progress_bar.setMaximumWidth(144)
         toolbar_layout.addWidget(self.progress_bar)
         toolbar_layout.addWidget(self.run_button)
-        toolbar_layout.addWidget(right_actions)
 
         panel = QWidget()
         panel.setProperty("sidebarPanel", True)
@@ -516,7 +516,6 @@ class XrdPeakFittingWindow(QMainWindow):
         self.results_drawer.toggle.clicked.connect(self._remember_results_drawer)
         plots.addWidget(self.results_drawer)
         plots.setStretchFactor(0, 1)
-        plots.setSizes([500, 280])
         plots.setChildrenCollapsible(False)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.steps = QTabWidget()
@@ -525,7 +524,9 @@ class XrdPeakFittingWindow(QMainWindow):
         background_page = QWidget()
         background_layout = QFormLayout(background_page)
         background_layout.addRow("Experimental dataset", self.dataset_combo)
-        background_layout.addRow(QLabel("Apply arPLS background before configuring the fit. Raw data are retained."))
+        instructions = QLabel("Apply arPLS background before configuring the fit. Raw data are retained.")
+        instructions.setWordWrap(True)
+        background_layout.addRow(instructions)
         self.arpls_smoothness = self._spin(1, 1e12, 1e5, 0)
         self.arpls_ratio = self._spin(.000001, .99, .01, 6)
         self.arpls_iterations = QSpinBox()
@@ -554,10 +555,10 @@ class XrdPeakFittingWindow(QMainWindow):
 
         self.steps.currentChanged.connect(show_step)
         show_step(self.steps.currentIndex())
-        splitter.addWidget(plots)
         splitter.addWidget(self.steps)
-        splitter.setSizes([920, 320])
-        splitter.setStretchFactor(0, 1)
+        splitter.addWidget(plots)
+        splitter.setSizes([320, 920])
+        splitter.setStretchFactor(1, 1)
         splitter.setChildrenCollapsible(False)
         self.splitter = splitter
 
@@ -783,21 +784,7 @@ class XrdPeakFittingWindow(QMainWindow):
             self._refresh_plots()
 
     def _excluded_ranges(self) -> tuple[tuple[float, float], ...]:
-        text = self.exclusions.text().strip()
-        if not text:
-            return ()
-        ranges = []
-        for part in text.split(","):
-            pieces = [value.strip() for value in part.split("-")]
-            if len(pieces) != 2:
-                raise ValueError(
-                    "Excluded ranges must use comma-separated minimum-maximum pairs."
-                )
-            lower, upper = (float(value) for value in pieces)
-            if lower >= upper:
-                raise ValueError("Excluded range minimum must be smaller than maximum.")
-            ranges.append((lower, upper))
-        return tuple(ranges)
+        return parse_excluded_ranges(self.exclusions.text())
 
     def _initial_parameters(self) -> dict[str, FitParameter]:
         dataset, phase = self._dataset(), self._phase()
@@ -1791,7 +1778,7 @@ class XrdPeakFittingWindow(QMainWindow):
             "background_order": 0,
             "weighting": self.weighting.currentData(),
             "loss": self.loss.currentData(),
-            "splitter_sizes": self.splitter.sizes(),
+            "splitter_sizes": self.splitter.sizes()[::-1],  # Plot width, step width in saved sessions.
             "last_result": (
                 result_to_state(self._result) if self._result is not None else None
             ),
@@ -1849,7 +1836,7 @@ class XrdPeakFittingWindow(QMainWindow):
             self._rebuild_parameters(stored_parameters)
             sizes = state.get("splitter_sizes")
             if isinstance(sizes, list):
-                self.splitter.setSizes([int(value) for value in sizes])
+                self.splitter.setSizes([int(value) for value in reversed(sizes)])
             stored_result = state.get("last_result")
             if isinstance(stored_result, dict):
                 self._result = result_from_state(stored_result)

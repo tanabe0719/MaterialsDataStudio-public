@@ -159,11 +159,11 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options beside **Interactive plot** to change the plot mode. The row immediately below it shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options beside **Interactive plot** to change the plot mode. The legend starts in the upper right. Drag it to reposition it. If you drag it fully out of view, it returns to the nearest position inside the plot. The row immediately below the plot title shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
-The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. Use the icons at the right of **Interactive plot** to auto-range, toggle the legend or cursor, export the figure or data, open Graph Editor, send to Igor Pro, or focus the plot. Hover over any icon to see its name. Lattice, occupancy and background controls are under **Analysis**.
+The Inspector groups dataset settings under **Data**, **Style** and **Analysis**. Open **Display and stacking** in the XRD Datasets pane to adjust stacking. Use the icons at the right of **Interactive plot** to auto-range, toggle the legend or cursor, export the figure or data, or focus the plot. The transfer buttons are to the right of **Analyze** in the work bar. Hover over any icon to see its name. Lattice, occupancy and background controls are under **Analysis**.
 Line and marker selectors show samples. Click the color code to open the palette. Marker fill can be set to **No fill**.
 
 `Undo` and `Redo` cover import, duplication, removal, names, ordering,
@@ -481,7 +481,7 @@ with the remaining patterns. Only accepted results seed subsequent fits.
 
 ![Sequential Le Bail fitting of three synthetic diffraction scans](screenshots/105_sequential_le_bail.png)
 
-In **Pattern**, expand **Results → Sequence** below the plots to select a scan
+Under **Fit range**, enter any angular intervals to omit in **Excluded ranges**, for example `25-27, 43.5-44.2`. The pattern and residual previews shade the omitted intervals. In **Pattern**, expand **Results → Sequence** below the plots to select a scan
 and compare its condition, status and Rwp. The Parameters, Reflections and Fit log
 tabs describe that scan. **Trends** plots cell and fit metrics against the condition. **Results** lists
 values and fit quality. **Diffraction Map** aligns patterns on a common

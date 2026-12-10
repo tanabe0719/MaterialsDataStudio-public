@@ -468,7 +468,15 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QToolButton[disclosureHeading="true"]:hover {{ background: {tokens.hover}; }}
     QToolButton[disclosureHeading="true"]:focus {{ border-color: {tokens.primary}; }}
     QTabWidget[plotModeTabs="true"]::pane, QTabWidget[analysisWorkspaceTabs="true"]::pane {{ border: 0; margin: 0; padding: 0; }}
-    QWidget[plotHeader="true"] {{ background: {tokens.control_fill}; }}
+    QWidget[plotHeader="true"], QWidget[plotReview="true"],
+    QWidget[plotReview="true"] QTabWidget::pane, QWidget[plotReview="true"] QTabBar,
+    QWidget[plotReview="true"] QPlainTextEdit, QWidget[plotReviewPage="true"] {{
+        background: {tokens.control_fill};
+    }}
+    QDialog#InteractiveExportDialog, QDialog#InteractiveExportDialog QTabWidget::pane,
+    QDialog#InteractiveExportDialog QTabBar, QDialog#InteractiveExportDialog QListWidget {{
+        background: {tokens.background};
+    }}
     QToolButton[plotToolbar="true"]::menu-indicator {{ image: none; width: 0; height: 0; }}
     QToolButton[plotToolbar="true"], QToolButton[plotToolbar="true"]:disabled {{
         background: transparent; border: 1px solid transparent; min-height: 19px; padding: 2px 4px;

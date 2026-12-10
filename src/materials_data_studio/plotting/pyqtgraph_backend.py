@@ -111,6 +111,30 @@ class ScientificAxisItem(pg.AxisItem):
         return axis_spec, adjusted, labels
 
 
+class AnalysisLegend(pg.LegendItem):
+    """Return a displaced legend to the nearest visible position after a drag."""
+
+    def mouseDragEvent(self, ev) -> None:
+        super().mouseDragEvent(ev)
+        if ev.button() == Qt.MouseButton.LeftButton and ev.isFinish():
+            self.restore_if_hidden()
+
+    def restore_if_hidden(self) -> None:
+        parent = self.parentItem()
+        if parent is None:
+            return
+        frame = parent.boundingRect()
+        legend = self.mapRectToParent(self.boundingRect())
+        if frame.isEmpty() or legend.isEmpty() or frame.intersects(legend):
+            return
+        margin = 6.
+        left, top = frame.left() + margin, frame.top() + margin
+        right = max(left, frame.right() - legend.width() - margin)
+        bottom = max(top, frame.bottom() - legend.height() - margin)
+        target = QPointF(min(max(legend.left(), left), right), min(max(legend.top(), top), bottom))
+        self.autoAnchor(self.pos() + target - legend.topLeft())
+
+
 class RightDragZoomViewBox(ViewBox):
     """Keep three-button panning but use right-drag for rectangle zoom."""
 
@@ -152,7 +176,7 @@ class RightDragZoomViewBox(ViewBox):
         super().mouseDragEvent(event, axis=axis)
 
 
-def create_plot_widget(*, cursor: bool = True) -> pg.PlotWidget:
+def create_plot_widget(*, cursor: bool = True, analysis_legend: bool = False) -> pg.PlotWidget:
     """Create a plot with the application's three-button mouse behavior."""
     plot_item = ScientificPlotItem(
         viewBox=RightDragZoomViewBox(),
@@ -162,6 +186,7 @@ def create_plot_widget(*, cursor: bool = True) -> pg.PlotWidget:
         },
     )
     widget = pg.PlotWidget(plotItem=plot_item)
+    widget.setProperty("analysisLegend", analysis_legend)
     # Reserve a small outside margin for the upper/right frame strokes. Without
     # it, fractional-width pens can be clipped by the GraphicsView viewport.
     cast(Any, plot_item.layout).setContentsMargins(2, 2, 8, 3)
@@ -508,7 +533,14 @@ def render_plot(widget: pg.PlotWidget, spec: PlotSpec) -> None:
     plot_item.getViewBox().setBackgroundColor(qt_color(colors.background))
     legend = plot_item.legend
     if spec.legend_enabled and spec.curves and active_plot_appearance().show_legend:
-        legend = widget.addLegend()
+        if legend is None and widget.property("analysisLegend"):
+            legend = AnalysisLegend(offset=(-12, 12))
+            plot_item.legend = legend
+            view = plot_item.getViewBox()
+            legend.setParentItem(view)
+            view.sigResized.connect(legend.restore_if_hidden)
+        elif legend is None:
+            legend = widget.addLegend()
         legend.setVisible(True)
     elif legend is not None:
         legend.setVisible(False)

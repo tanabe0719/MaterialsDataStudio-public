@@ -113,8 +113,8 @@ class ResistivityWidget(QWidget):
             dataset_predicate=lambda dataset: dataset.metadata.get("ppms_kind") == self.kind,
             kind=self.kind,
         )
-        self.rho_t_plot = create_plot_widget()
-        self.rho_h_plot = create_plot_widget()
+        self.rho_t_plot = create_plot_widget(analysis_legend=True)
+        self.rho_h_plot = create_plot_widget(analysis_legend=True)
         self.plot_widget = self.rho_t_plot
         self.plot_tabs = QTabWidget()
         self.plot_tabs.setProperty("plotModeTabs", True)
