@@ -172,6 +172,7 @@ class XrdPeakFittingWindow(QMainWindow):
         *,
         apply_callback: Callable[[str, PeakFitResult, set[str]], None],
         saved_state: dict[str, Any] | None = None,
+        fit_completed: Callable[[str, PeakFitResult], None] | None = None,
         sequence_template: Callable[..., None] | None = None,
         theme: str = "light",
         parent: QWidget | None = None,
@@ -180,6 +181,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self.state = state
         self._restoring = True
         self.apply_callback = apply_callback
+        self.fit_completed = fit_completed
         self.sequence_template = sequence_template
         self.sequence_apply: Callable[[PeakFitResult, FitConfiguration], bool] | None = None
         self.sequence_background: np.ndarray | None = None
@@ -229,6 +231,7 @@ class XrdPeakFittingWindow(QMainWindow):
             if dataset.module_type is ModuleType.XRD
             and not dataset.metadata.get("is_simulated_phase")
             and not dataset.metadata.get("phase_annotation")
+            and not dataset.metadata.get("fit_model")
             and str(dataset.metadata.get("source_axis", "two_theta"))
             == AxisType.TWO_THETA.value
         ]
@@ -405,8 +408,8 @@ class XrdPeakFittingWindow(QMainWindow):
 
         self.main_plot = create_plot_widget(cursor=False)
         self.residual_plot = create_plot_widget(cursor=False)
+        self.residual_plot.setMinimumHeight(168)
         self.residual_plot.setMaximumHeight(280)
-        self.residual_plot.setXLink(self.main_plot)
         self.reflection_hover = pg.TextItem(anchor=(0.5, 1.15))
         self.reflection_hover.setZValue(1000)
         self.reflection_hover.hide()
@@ -1170,6 +1173,8 @@ class XrdPeakFittingWindow(QMainWindow):
         statistics = result.statistics
         self.progress_bar.setValue(100)
         if statistics.success:
+            if self.fit_completed is not None and (dataset := self._dataset()) is not None:
+                self.fit_completed(dataset.dataset_id, result)
             set_feedback(self.progress_label, f"Completed {statistics.cycles} Le Bail cycles", "success")
         else:
             set_feedback(self.progress_label, "Fit finished without convergence", "warning")
@@ -1368,11 +1373,9 @@ class XrdPeakFittingWindow(QMainWindow):
             main_item.setLabel("bottom", "")
             main_item.getAxis("bottom").setStyle(showValues=False)
             main_item.getAxis("bottom").setHeight(12)
-            for side in ("left", "right"):
-                primary_axis, residual_axis = main_item.getAxis(side), residual_item.getAxis(side)
-                width = max(68 if side == "left" else 16, primary_axis.width(), residual_axis.width())
-                primary_axis.setWidth(width)
-                residual_axis.setWidth(width)
+        from materials_data_studio.plotting.pyqtgraph_backend import link_residual_plot
+
+        link_residual_plot(self.main_plot, self.residual_plot)
         self.residual_plot.setToolTip(tr("Residual = observed − calculated intensity"))
         self.residual_plot.addItem(
             pg.InfiniteLine(

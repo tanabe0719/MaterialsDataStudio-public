@@ -53,7 +53,7 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
         "Send to Igor Pro",
         "Undo",
         "Redo",
-        "Edit current plot in Graph Editor",
+        "Send to Graph Editor",
         "Analysis Workbench…",
         "Recent files / resume workspace",
     ]
@@ -113,7 +113,13 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
 
     canvas = window.active_widget().findChild(AnalysisCanvas)
     assert canvas is not None
-    actions = [window.export_figure_action, window.export_data_action, window.edit_graph_action, window.send_to_igor_action]
+    actions = [window.export_figure_action, window.export_data_action]
+    for action in (window.edit_graph_action, window.send_to_igor_action):
+        from PySide6.QtWidgets import QToolButton
+
+        button = next(button for button in window.main_toolbar.findChildren(QToolButton) if button.defaultAction() == action)
+        assert button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        assert widgets.index(button) > widgets.index(window.analyze)
     assert [button.defaultAction() for button in canvas.export_buttons] == actions
     button_order = [canvas.controls.indexOf(button) for button in (*canvas.export_buttons, canvas.focus_button)]
     assert button_order == sorted(button_order)
@@ -858,7 +864,7 @@ Temperature (K),Custom Signal
     assert len(widget.heat_capacity.plot_widget.listDataItems()) == 1
     assert len(widget.resistivity.plot_widget.listDataItems()) == 1
     assert len(widget.generic.plot_widget.listDataItems()) == 1
-    assert widget.heat_capacity.plot_tabs.count() == 2
+    assert widget.heat_capacity.plot_tabs.count() == 3
     assert widget.resistivity.plot_tabs.count() == 2
     from PySide6.QtWidgets import QScrollArea
 

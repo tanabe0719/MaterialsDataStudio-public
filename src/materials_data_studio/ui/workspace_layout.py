@@ -30,6 +30,10 @@ class ResizeHandle(QSplitterHandle):
         color = self.palette().highlight().color() if self.underMouse() else self.palette().mid().color()
         painter.setPen(QColor(color))
         if self.orientation() == Qt.Orientation.Horizontal:
+            canvas = self.splitter().widget(1)
+            header = getattr(canvas, "plot_header", None)
+            if header is not None:
+                painter.fillRect(0, 0, self.width(), header.height(), self.palette().button())
             painter.drawLine(self.width()//2, 2, self.width()//2, self.height()-2)
         else:
             painter.drawLine(2, self.height()//2, self.width()-2, self.height()//2)
@@ -192,6 +196,7 @@ def install_workspace(
         if center is not None:
             from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
 
+            layout.setContentsMargins(0, 0, 0, 0)
             canvas = AnalysisCanvas(center, focus)
             canvas.setMinimumWidth(560)
             if results:
@@ -213,6 +218,10 @@ def install_workspace(
 
 def with_residual_controls(splitter: QSplitter, residual: QWidget, key: str) -> QWidget:
     """Keep residual visibility independent of curve refresh and remember height."""
+    residual.setMinimumHeight(168)
+    splitter.setChildrenCollapsible(False)
+    splitter.setStretchFactor(0, 3)
+    splitter.setStretchFactor(1, 1)
     host = QWidget()
     layout = QVBoxLayout(host)
     layout.setContentsMargins(0, 0, 0, 0)

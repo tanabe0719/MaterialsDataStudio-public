@@ -171,11 +171,9 @@ def test_main_canvas_button_transfers_current_plot(qtbot, monkeypatch):
     qtbot.addWidget(window)
     action = window.edit_graph_action
     assert action in window.file_menu.actions()
-    from materials_data_studio.ui.analysis_canvas import AnalysisCanvas
+    from PySide6.QtWidgets import QToolButton
 
-    canvas = window.active_widget().findChild(AnalysisCanvas)
-    assert canvas is not None
-    button = next(button for button in canvas.export_buttons if button.defaultAction() == action)
+    button = next(button for button in window.main_toolbar.findChildren(QToolButton) if button.defaultAction() == action)
     assert not action.icon().isNull()
     class Plot:
         _materials_plot_spec = PlotSpec("T (K)", "Signal", [CurveSpec(np.arange(3.), np.arange(3.), "Demo")])

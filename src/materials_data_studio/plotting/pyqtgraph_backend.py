@@ -436,6 +436,41 @@ def apply_plot_theme(widget: pg.PlotWidget, theme: str) -> None:
             )
 
 
+def link_residual_plot(main: pg.PlotWidget, residual: pg.PlotWidget) -> None:
+    """Align the two ViewBoxes and use the main plot's exact x limits."""
+    item = main.getPlotItem()
+    lower = residual.getPlotItem()
+    assert item is not None and lower is not None
+    top = lower.getAxis("top")
+    top.setHeight(max(12, abs(top.style["tickLength"]) + 4))
+    for side, minimum in (("left", 78), ("right", 16)):
+        upper_axis, lower_axis = item.getAxis(side), lower.getAxis(side)
+        width = max(minimum, upper_axis.width(), lower_axis.width())
+        upper_axis.setWidth(width)
+        lower_axis.setWidth(width)
+
+    view = residual.getViewBox()
+    primary = main.getViewBox()
+    previous = getattr(residual, "_materials_residual_source", None)
+    if previous is None or previous[0] is not primary:
+        if previous is not None:
+            previous[0].sigXRangeChanged.disconnect(previous[1])
+            view.sigXRangeChanged.disconnect(previous[1])
+
+        def sync(changed, limits):
+            # Commands addressed to the residual can change its y limits independently.
+            expected = limits if changed is primary else primary.viewRange()[0]
+            if view.viewRange()[0] != list(expected):
+                view.setXRange(*expected, padding=0)
+
+        cast(Any, residual)._materials_residual_source = primary, sync
+        primary.sigXRangeChanged.connect(sync)
+        view.sigXRangeChanged.connect(sync)
+        view.setMouseEnabled(x=False)
+    view.enableAutoRange(axis="x", enable=False)
+    cast(Any, residual)._materials_residual_source[1](primary, primary.viewRange()[0])
+
+
 def render_plot(widget: pg.PlotWidget, spec: PlotSpec) -> None:
     """Replace a PyQtGraph preview while retaining full source arrays."""
     previous = getattr(widget, "_materials_plot_spec", None)

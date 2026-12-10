@@ -159,7 +159,7 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. The selector beside **Interactive plot** changes the plot mode. Expand **Plot options** below the graph and above **Results** to see the controls for the selected MPMS or PPMS plot.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options beside **Interactive plot** to change the plot mode. The row immediately below it shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
@@ -594,7 +594,7 @@ Drag the dividers in the results area to give more room to the candidates, plot,
    when labels are first requested and displays the labels as soon as loading finishes, without a second click.
    Unavailable indices remain blank. Tick outlines start at width 0.1; **Marker stroke width** adjusts
    the marker outline independently of **Line width**. **Marker size** adjusts the tick length.
-   **Edit current plot in Graph Editor** and **Send to Igor Pro** retain visible index labels as editable,
+   **Send to Graph Editor** and **Send to Igor Pro** retain visible index labels as editable,
    trace-attached text, including their font, color and rotation.
    Marker clearance uses the observed local peak maximum, so an underestimated fit height does not
    place markers on the measured curve.
@@ -880,7 +880,7 @@ The original experiment stays unchanged; editable work is saved separately as `.
 
 Open **Tools > Graph Editor / Igor Import**, or drop `.pxp`, `.mdsg`, `.h5xp` or `.ipf`
 onto the main window. IPF opens a conversion preview, never automatic execution.
-Use **File > Edit current plot in Graph Editor** or the graph-and-pencil toolbar
+Use **File > Send to Graph Editor** or the graph-and-pencil toolbar
 icon to transfer the current main plot without requiring Igor Pro.
 
 Use **Graph > Create Graph from Template…** to create an editable figure from measurement files or existing waves. [Templates and instructions](graph_viewer_manual_en.md#create-a-graph-from-a-template)
@@ -1183,7 +1183,7 @@ fit/excluded regions and reflection-group updates.
 
 ### 15.3 Graph Editor integration
 
-Transfer the displayed plot with **File > Edit current plot in Graph Editor** or
+Transfer the displayed plot with **File > Send to Graph Editor** or
 its toolbar icon. The independent editor also provides image ROI/profiles and
 reviewed sharing copies. See **Help > Graph Viewer Manual** inside that editor
 for operating details and confidentiality limits.

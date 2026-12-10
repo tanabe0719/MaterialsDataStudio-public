@@ -121,7 +121,7 @@ class MeasurementTree(QWidget):
     def _sync_styles(self) -> None:
         for dataset in self.datasets():
             definition = dataset.metadata.get("measurement_branch", {})
-            bridge = definition.get("bridge")
+            bridge = dataset.metadata.get("fit_bridge", definition.get("bridge"))
             if bridge is not None:
                 setting = dataset.metadata.get("bridge_settings", {}).get(str(bridge), {})
                 setting["style"] = dataset.plot_style.to_dict()

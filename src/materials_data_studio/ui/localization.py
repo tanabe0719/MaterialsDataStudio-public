@@ -280,6 +280,7 @@ JA = {
     "Import Data": "データを読み込む", "Export Data": "データを出力", "Export Figure": "図を出力", "Send to Igor Pro": "Igor Proへ転送", "Prepare data waves": "データWaveを準備", "Undo": "元に戻す", "Redo": "やり直す",
     "Licenses and Source (English)": "ライセンス・対応ソース（英語）", "Preferences": "環境設定", "About": "このソフトについて", "Context help": "現在の機能のヘルプ", "Create Diagnostic Bundle": "診断情報を作成",
     "Open Igor Experiment (.pxp)": "Igor実験ファイルを開く (.pxp)", "Open Graph Document (.mdsg)": "グラフ文書を開く (.mdsg)", "Save Graph Document": "グラフ文書を保存", "Save Graph Document As": "名前を付けてグラフ文書を保存",
+    "Log Y": "Y軸対数", "Normal": "通常",
     "Edit current plot in Graph Editor": "現在の図をGraph Editorで編集", "Analysis Workbench…": "解析ワークベンチ…", "Recovery Center…": "作業の復旧…", "Recent files / resume workspace": "最近使ったファイル / 作業を再開", "Clear recent list": "最近使ったファイルの一覧を消去",
     "User Manual (English)": "ユーザーマニュアル（英語）", "Graph Editor / Igor Import": "グラフ編集 / Igor読み込み", "Molecular Weight Calculator": "分子量計算", "Shannon Radii": "Shannonイオン半径", "RASX Converter": "RASX変換",
     "Experiment": "エクスペリメント", "Datasets": "データセット", "Interactive Plot": "対話型グラフ", "Style": "書式", "Analysis": "解析", "Export": "出力", "Filter datasets…": "名前・タグで絞り込む…", "Find a setting in this category…": "このカテゴリの設定を検索…",

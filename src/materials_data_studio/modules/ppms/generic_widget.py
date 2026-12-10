@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from materials_data_studio.core.export import export_numeric
+from materials_data_studio.core.fit_datasets import is_saved_fit, save_fit_curve
 from materials_data_studio.core.models import Dataset, ModuleType, PlotStyle, source_sha256
 from materials_data_studio.core.project_state import ProjectState
 from materials_data_studio.core.source_io import ImportedSource, import_source
@@ -55,7 +56,12 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
 )
 from materials_data_studio.plotting.styles import default_plot_style
 from materials_data_studio.ui.action_layout import ActionBar, button_role, install_dataset_import
-from materials_data_studio.ui.analysis_canvas import AnalysisCanvas, reveal_results
+from materials_data_studio.ui.analysis_canvas import (
+    AnalysisCanvas,
+    add_ppms_log_action,
+    reveal_results,
+    set_result_summary,
+)
 from materials_data_studio.ui.array_table import ArrayTableModel
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
@@ -64,6 +70,7 @@ from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
 from materials_data_studio.ui.panels import dataset_context, install_settings_panel
+from materials_data_studio.ui.plot_stacking import PlotStacking
 from materials_data_studio.ui.style_inputs import ColorButton, ColorEdit, StyleCombo, get_plot_color
 from materials_data_studio.ui.tasks import blocking_task, run_task
 from materials_data_studio.ui.workspace_layout import WorkspaceSplitter, install_workspace
@@ -143,7 +150,7 @@ class GenericPpmsWidget(QWidget):
         self.legend = QCheckBox("Show legend")
         self.legend.setChecked(True)
         self.legend.toggled.connect(self.refresh_plot)
-        self.log_y = QCheckBox("Logarithmic y axis")
+        self.log_y = QCheckBox("Log Y")
         self.log_y.toggled.connect(self.refresh_plot)
         self.style_color = ColorButton("#2563EB", choose=False)
         self.style_color.clicked.connect(self._choose_color)
@@ -180,6 +187,7 @@ class GenericPpmsWidget(QWidget):
         left = QGroupBox("Generic PPMS Datasets")
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(self.dataset_list)
+        self.plot_stacking = PlotStacking(self.dataset_list, "generic", self.refresh_plot)
         import_button = QPushButton("Import arbitrary PPMS DAT")
         import_button.setProperty("primary", True)
         import_button.clicked.connect(self.choose_import_files)
@@ -267,6 +275,7 @@ class GenericPpmsWidget(QWidget):
         canvas = splitter.widget(1)
         if isinstance(canvas, AnalysisCanvas):
             canvas.set_legend(self.legend)
+            add_ppms_log_action(canvas, self.dataset_list, "Generic")
             canvas.add_plot_settings(plot_card, display_card)
 
     def choose_import_files(self) -> None:
@@ -635,10 +644,15 @@ class GenericPpmsWidget(QWidget):
             y_descriptor = self._descriptor_by_key(dataset, y_key)
             if x_descriptor is None or y_descriptor is None:
                 continue
+            if dataset.metadata.get("fit_model") and dataset is not active and active is not None:
+                active_keys = (str(self.x_axis.currentData()), str(self.y_axis.currentData()))
+                if tuple(dataset.metadata.get("fit_axes", (x_key, y_key))) != active_keys:
+                    continue
             try:
                 x = np.asarray(self._array(dataset, x_descriptor), dtype=float)
                 y = np.asarray(self._array(dataset, y_descriptor), dtype=float)
-                curves.append(CurveSpec(x, y, dataset.display_name, dataset.plot_style))
+                curves.append(CurveSpec(x, y, dataset.display_name, dataset.plot_style,
+                                        stack_group=str(dataset.metadata.get("fit_source", dataset.dataset_id))))
                 if dataset is active:
                     x_label = x_descriptor["name"]
                     y_label = y_descriptor["name"]
@@ -647,7 +661,7 @@ class GenericPpmsWidget(QWidget):
                 continue
         if active is not None and active.visible and not active.metadata.get("measurement_container"):
             fit = active.analysis_results.get("generic_fit")
-            if isinstance(fit, dict):
+            if isinstance(fit, dict) and not is_saved_fit(active, "generic_fit"):
                 style = PlotStyle(
                     color=active.plot_style.color,
                     line_style="--",
@@ -665,7 +679,7 @@ class GenericPpmsWidget(QWidget):
         return PlotSpec(
             x_label,
             y_label,
-            curves,
+            self.plot_stacking.apply(curves, logarithmic=self.log_y.isChecked()),
             legend_enabled=self.legend.isChecked(),
             y_log_scale=self.log_y.isChecked(),
             figure_width_cm=self.figure_width.value(),
@@ -680,7 +694,7 @@ class GenericPpmsWidget(QWidget):
 
     def _run_fit(self) -> None:
         dataset = self.dataset_list.current_dataset()
-        if dataset is None:
+        if dataset is None or dataset.metadata.get("fit_model"):
             return
         x_descriptor = self._descriptor_by_key(dataset, str(self.x_axis.currentData() or ""))
         y_descriptor = self._descriptor_by_key(dataset, str(self.y_axis.currentData() or ""))
@@ -736,6 +750,18 @@ class GenericPpmsWidget(QWidget):
             "x_key": x_descriptor["key"],
             "y_key": y_descriptor["key"],
         }
+        x_key, y_key = x_descriptor["key"], y_descriptor["key"]
+        if x_key != y_key:
+            columns = [{**descriptor, "key": descriptor["key"], "source": "raw"}
+                       for descriptor in (x_descriptor, y_descriptor)]
+        else:
+            y_key = f"{y_key}_fit"
+            columns = [{**x_descriptor, "source": "raw"}, {**y_descriptor, "key": y_key, "source": "raw"}]
+        save_fit_curve(self.state, dataset, "generic_fit", "Curve fit", {x_key: fit.x, y_key: fit.y_fit},
+                       {"ppms_kind": self.kind, "generic_columns": columns,
+                        "generic_x": x_key, "generic_y": y_key,
+                        "fit_axes": [x_descriptor["key"], y_descriptor["key"]]})
+        self.dataset_list.refresh()
         from materials_data_studio.core.processing import record_operation
         record_operation(dataset, "expression_fit", {"x": x_descriptor["key"], "y": y_descriptor["key"], "expression": formula, "minimum_x": lower, "maximum_x": upper})
         self.state.modified = True
@@ -752,6 +778,7 @@ class GenericPpmsWidget(QWidget):
         self.refresh_plot()
 
     def _refresh_fit_result(self, dataset: Dataset) -> None:
+        set_result_summary(self, dataset)
         result = dataset.analysis_results.get("generic_fit")
         if not isinstance(result, dict):
             self.fit_result.setText("No curve fit.")
@@ -831,6 +858,7 @@ class GenericPpmsWidget(QWidget):
             "figure_dpi": self.figure_dpi.value(),
             "transparent": self.transparent.isChecked(),
             "splitter_sizes": self.splitter.session_sizes(),
+            "stacking": self.plot_stacking.serialize(),
         }
 
     def restore_state(self, state: dict[str, Any]) -> None:
@@ -843,6 +871,7 @@ class GenericPpmsWidget(QWidget):
         self.figure_height.setValue(float(state.get("figure_height", 11)))
         self.figure_dpi.setValue(int(state.get("figure_dpi", 300)))
         self.transparent.setChecked(bool(state.get("transparent", False)))
+        self.plot_stacking.restore(state.get("stacking", {}))
         self.splitter.restore_session_sizes(state.get("splitter_sizes"))
         self.refresh()
         for combo, key in (
