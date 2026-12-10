@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from PySide6.QtCore import QByteArray, QSignalBlocker, Qt
+from PySide6.QtCore import QByteArray, QPoint, QSignalBlocker, Qt
 from PySide6.QtGui import QAction, QColor, QPainter
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -34,6 +34,10 @@ class ResizeHandle(QSplitterHandle):
             header = getattr(canvas, "plot_header", None)
             if header is not None:
                 painter.fillRect(0, 0, self.width(), header.height(), self.palette().button())
+            footer = getattr(canvas, "results_drawer", None)
+            if footer is not None and footer.isVisible():
+                top = footer.mapTo(self.splitter(), QPoint()).y()
+                painter.fillRect(0, top, self.width(), self.height() - top, self.palette().button())
             painter.drawLine(self.width()//2, 2, self.width()//2, self.height()-2)
         else:
             painter.drawLine(2, self.height()//2, self.width()-2, self.height()//2)

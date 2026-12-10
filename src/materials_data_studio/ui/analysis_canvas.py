@@ -79,6 +79,7 @@ class AnalysisCanvas(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        self.results_drawer: ResultsDrawer | None = None
         self.plot_header = QWidget()
         self.plot_header.setProperty("plotHeader", True)
         self.plot_header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -117,19 +118,18 @@ class AnalysisCanvas(QWidget):
         self.body.setChildrenCollapsible(False)
         plot_pane = QWidget()
         self.plot_layout = QVBoxLayout(plot_pane)
-        self.plot_layout.setContentsMargins(0, 0, 0, 0)
+        self.plot_layout.setContentsMargins(7, 4, 7, 0)
         self.plot_layout.setSpacing(2)
         self.plot_layout.addWidget(previous, 1)
         self.body.addWidget(plot_pane)
         self.body.setStretchFactor(0, 1)
-        body_layout = QVBoxLayout()
-        body_layout.setContentsMargins(7, 4, 7, 5)
-        body_layout.addWidget(self.body)
-        layout.addLayout(body_layout, 1)
+        layout.addWidget(self.body, 1)
         self.plot = None
 
     def eventFilter(self, watched, event) -> bool:
-        if watched is self.plot_header and event.type() == QEvent.Type.Resize:
+        if (watched is self.plot_header or watched is self.results_drawer) and event.type() in {
+            QEvent.Type.Move, QEvent.Type.Resize,
+        }:
             splitter = self.parentWidget()
             if isinstance(splitter, QSplitter):
                 for index in range(1, splitter.count()):
@@ -207,6 +207,8 @@ class AnalysisCanvas(QWidget):
         deck = QTabWidget()
         deck.tabBar().setExpanding(False)
         for label, output in entries:
+            output.setProperty("plotReviewPage", True)
+            output.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
             if isinstance(output, QLabel):
                 output.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 scroll = QScrollArea()
@@ -222,6 +224,11 @@ class AnalysisCanvas(QWidget):
         drawer = ResultsDrawer(deck, self.body)
         drawer.setProperty("plotReview", True)
         drawer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        drawer_layout = drawer.layout()
+        assert drawer_layout is not None
+        drawer_layout.setContentsMargins(7, 0, 7, 0)
+        self.results_drawer = drawer
+        drawer.installEventFilter(self)
         self.body.addWidget(drawer)
         self.body.setStretchFactor(1, 0)
         return drawer

@@ -528,6 +528,11 @@ def test_canvas_controls_follow_plot_mode_and_selection(qtbot: Any, monkeypatch)
     assert canvas.plot_header.pos() == QPoint(0, 0)
     assert canvas.plot_header.width() == canvas.width()
     assert canvas.mapTo(window, QPoint()).y() == window.main_toolbar.geometry().bottom() + 1
+    for expanded in (True, False):
+        drawer.toggle.setChecked(expanded)
+        assert drawer.mapTo(canvas, QPoint()).x() == 0
+        assert drawer.width() == canvas.width()
+        assert drawer.mapTo(window, QPoint(0, drawer.height())).y() == window.statusBar().y()
     assert mpms.mt_mode.parentWidget().isVisible() and not mpms.field_unit.parentWidget().isVisible()
     mode = canvas.controls.itemAt(1).widget()
     assert isinstance(mode, QComboBox)
