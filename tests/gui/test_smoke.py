@@ -176,6 +176,7 @@ def test_nested_plot_options_use_translucent_menu_forms(qtbot):  # type: ignore[
     position = form.mapTo(average, QPoint(3, form.height() - 12))
     assert 0 < pixels.pixelColor(round(position.x() * scale), round(position.y() * scale)).alpha() < 255
     average.close()
+    assert average.graphicsEffect() is None
 
 
 def test_fresh_main_window_remains_clean_and_closes(
@@ -240,22 +241,36 @@ def test_generated_toolbar_icon_assets_are_theme_complete() -> None:
             assert image.pixelColor(0, 0).alpha() == 0
 
 
-def test_dark_theme_updates_qt_and_plot_scenes(qtbot) -> None:  # type: ignore[no-untyped-def]
-    from PySide6.QtWidgets import QApplication
+def test_dark_theme_updates_qt_and_plot_scenes() -> None:
+    import subprocess
+    import sys
 
-    from materials_data_studio.ui.main_window import MainWindow
+    # Replacing QApplication's stylesheet while many unrelated Qt test windows
+    # have shared the process can crash Qt on Windows. Test both changes in a
+    # fresh QApplication so the assertion still exercises the native style update.
+    completed = subprocess.run(
+        [sys.executable, "-c", """
+from PySide6.QtWidgets import QApplication
+from materials_data_studio.ui.main_window import MainWindow
+from materials_data_studio.ui.theme import DARK, LIGHT
 
-    window = MainWindow()
-    qtbot.addWidget(window)
-    window.apply_theme("light")
-    light_icon_key = window.new_action.icon().cacheKey()
-    window.apply_theme("dark")
-    from materials_data_studio.ui.theme import DARK
-    assert DARK.background in QApplication.instance().styleSheet()
-    assert window.new_action.icon().cacheKey() != light_icon_key
-    xrd = window.module_tabs.widget(0)
-    assert xrd.plot_widget.property("materialsTheme") == "dark"
-    window.apply_theme("light")
+app = QApplication([])
+app.setStyle("Fusion")
+window = MainWindow()
+window.apply_theme("light")
+light_icon_key = window.new_action.icon().cacheKey()
+window.apply_theme("dark")
+assert DARK.background in app.styleSheet()
+assert window.new_action.icon().cacheKey() != light_icon_key
+assert window.module_tabs.widget(0).plot_widget.property("materialsTheme") == "dark"
+window.apply_theme("light")
+assert LIGHT.background in app.styleSheet()
+assert window.module_tabs.widget(0).plot_widget.property("materialsTheme") == "light"
+window.close()
+"""],
+        capture_output=True, text=True, encoding="utf-8", timeout=45,
+    )
+    assert completed.returncode == 0, completed.stderr or completed.stdout
 
 
 def test_open_session_action_does_not_pass_checked_bool(

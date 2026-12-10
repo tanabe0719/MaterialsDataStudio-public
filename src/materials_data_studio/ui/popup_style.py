@@ -69,10 +69,6 @@ class _FrostedPopup(QGraphicsEffect):
         self.backdrop = QImage()
         self.backdrop_rect = QRectF()
 
-    def clear(self) -> None:
-        self.backdrop = QImage()
-        self.backdrop_rect = QRectF()
-
     def capture(self) -> None:
         frame = self.parent()
         if not isinstance(frame, QWidget) or not frame.isVisible():
@@ -232,11 +228,11 @@ class _PopupStyle(QObject):
 
     @staticmethod
     def _reset_backdrop(frame: QWidget) -> None:
-        effect = frame.graphicsEffect()
-        if isinstance(effect, _FrostedPopup):
-            effect.clear()
+        if isinstance(frame.graphicsEffect(), _FrostedPopup):
             if QApplication.platformName() == "windows":
                 frame.setWindowOpacity(0.)
+            # Release the effect and captured window pixels before a later style change.
+            frame.setGraphicsEffect(None)  # pyright: ignore[reportArgumentType]
 
     @staticmethod
     def _fit_contents(frame: QWidget, combo: QComboBox, view: QAbstractItemView) -> None:
