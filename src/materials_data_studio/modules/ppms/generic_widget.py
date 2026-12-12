@@ -65,6 +65,7 @@ from materials_data_studio.ui.analysis_canvas import (
 from materials_data_studio.ui.array_table import ArrayTableModel
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.fit_results import FitResultTable, ResultRow
 from materials_data_studio.ui.measurement_tree import MeasurementTree
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
@@ -173,8 +174,7 @@ class GenericPpmsWidget(QWidget):
         self.run_fit.clicked.connect(self._run_fit)
         self.clear_fit = QPushButton("Clear fit result")
         self.clear_fit.clicked.connect(self._clear_fit)
-        self.fit_result = QLabel("No curve fit.")
-        self.fit_result.setWordWrap(True)
+        self.fit_result = FitResultTable()
 
         self.figure_width = self._spin(4, 60, 16, 2)
         self.figure_height = self._spin(4, 60, 11, 2)
@@ -351,6 +351,7 @@ class GenericPpmsWidget(QWidget):
         self.y_axis.clear()
         if dataset is None:
             self.variables_label.setPlainText("Import a dataset to see available symbols.")
+            self._refresh_fit_result(None)
             return
         self.sample_weight.setValue(float(dataset.metadata.get("sample_weight_mg", 0)))
         self.formula.setText(str(dataset.metadata.get("formula", "")))
@@ -777,23 +778,23 @@ class GenericPpmsWidget(QWidget):
         self._refresh_fit_result(dataset)
         self.refresh_plot()
 
-    def _refresh_fit_result(self, dataset: Dataset) -> None:
+    def _refresh_fit_result(self, dataset: Dataset | None) -> None:
         set_result_summary(self, dataset)
-        result = dataset.analysis_results.get("generic_fit")
+        result = dataset.analysis_results.get("generic_fit") if dataset else None
         if not isinstance(result, dict):
-            self.fit_result.setText("No curve fit.")
+            self.fit_result.clear()
             return
-        names = result.get("parameter_names", [])
-        values = result.get("parameters", [])
         errors = result.get("standard_errors", [])
-        parameters = "; ".join(
-            f"{name} = {float(value):.8g} ± {float(error):.3g}"
-            for name, value, error in zip(names, values, errors, strict=False)
-        )
-        self.fit_result.setText(
-            f"{result.get('formula', '')}\n{parameters}\n"
-            f"R² = {float(result.get('r_squared', np.nan)):.8g}"
-        )
+        rows = [
+            ResultRow(name, value, errors[index] if index < len(errors) else None)
+            for index, (name, value) in enumerate(zip(result.get("parameter_names", []),
+                                                       result.get("parameters", []), strict=False))
+        ]
+        rows.extend((
+            ResultRow("R²", result.get("r_squared")),
+            ResultRow("Model expression", result.get("formula")),
+        ))
+        self.fit_result.set_rows(rows)
 
     def export_data(self) -> None:
         dataset = self.dataset_list.current_dataset()

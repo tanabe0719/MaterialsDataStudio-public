@@ -46,7 +46,7 @@ LIGHT = ThemeTokens(
     control_fill="#F9F9F9",
     surface_muted="#F7F9FA",
     text="#18262E",
-    text_muted="#657188",
+    text_muted="#57647A",
     border="#D8E0EA",
     primary="#146A72",
     primary_hover="#0B5864",
@@ -569,6 +569,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         padding: 6px;
         font-weight: 600;
     }}
+    QTableWidget[fitResultTable="true"] QHeaderView::section {{ padding: 4px 5px; }}
     QScrollArea, QAbstractScrollArea {{
         background: {tokens.surface};
         color: {tokens.text};

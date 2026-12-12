@@ -65,6 +65,7 @@ from materials_data_studio.ui.analysis_canvas import (
 )
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.fit_results import FitResultTable, ResultRow
 from materials_data_studio.ui.measurement_tree import MeasurementTree
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
@@ -229,8 +230,7 @@ class ResistivityWidget(QWidget):
         self.run_fit.clicked.connect(self._run_fit)
         self.reset_fit = QPushButton("Clear fit result")
         self.reset_fit.clicked.connect(self._reset_fit)
-        self.fit_result = QLabel("No transport fit.")
-        self.fit_result.setWordWrap(True)
+        self.fit_result = FitResultTable()
         self.figure_width = self._spin(16)
         self.figure_width.setRange(4, 60)
         self.figure_height = self._spin(11)
@@ -468,6 +468,7 @@ class ResistivityWidget(QWidget):
         self.bridge.clear()
         if dataset is None:
             self.bridge.blockSignals(False)
+            self._refresh_result(None)
             return
         metadata = dataset.metadata.get("bridges", {})
         settings = self._settings(dataset)
@@ -1059,32 +1060,43 @@ class ResistivityWidget(QWidget):
         self._refresh_result(dataset)
         self.refresh_plot()
 
-    def _refresh_result(self, dataset: Dataset) -> None:
+    def _refresh_result(self, dataset: Dataset | None) -> None:
         set_result_summary(self, dataset)
-        if self.bridge.currentData() is None:
-            return
-        bridge = int(self.bridge.currentData())
+        bridge = self.bridge.currentData()
         model = str(self.display_mode.currentData())
-        result = dataset.analysis_results.get(f"{model}_bridge_{bridge}")
+        result = dataset.analysis_results.get(f"{model}_bridge_{bridge}") if dataset and bridge is not None else None
         if not isinstance(result, dict):
-            self.fit_result.setText("No transport fit.")
+            self.fit_result.clear()
             return
         if model == "arrhenius":
-            energy = float(result.get("activation_energy_ev", np.nan))
-            headline = f"Ea = {energy:.8g} ± {float(result.get('activation_energy_error_ev', np.nan)):.3g} eV ({energy * 1000:.8g} meV)"
+            energy = result.get("activation_energy_ev")
+            energy_error = result.get("activation_energy_error_ev")
+            rows = [ResultRow("Activation energy", energy, energy_error, "eV")]
+            if energy is not None:
+                rows.append(ResultRow("Activation energy", float(energy) * 1000,
+                                      float(energy_error) * 1000 if energy_error is not None else None, "meV"))
+            slope_unit = "K"
         else:
-            headline = (
-                f"T0 = {float(result.get('characteristic_temperature_k', np.nan)):.8g} ± {float(result.get('characteristic_temperature_error_k', np.nan)):.3g} K; "
-                f"Mott VRH, d = {int(result.get('dimension', 3))}"
-            )
-        self.fit_result.setText(
-            headline
-            + f"\nPrefactor = {float(result.get('prefactor', np.nan)):.8g} ± {float(result.get('prefactor_error', np.nan)):.3g}"
-            + f"\nSlope = {float(result.get('slope', np.nan)):.8g}; "
-            + f"R² = {float(result.get('r_squared', np.nan)):.8g}"
-            + f"\nIncluded {int(result.get('point_count', 0))}; "
-            + f"excluded {int(result.get('excluded_count', 0))} points"
-        )
+            dimension = int(result.get("dimension", 3))
+            rows = [
+                ResultRow("Characteristic temperature", result.get("characteristic_temperature_k"),
+                          result.get("characteristic_temperature_error_k"), "K"),
+                ResultRow("Dimension", dimension),
+            ]
+            slope_unit = f"K^(1/{dimension + 1})"
+        vertical_source = str(result.get("vertical_source", ""))
+        prefactor_unit = {"raw": "Ω", "resistivity": "Ω·cm"}.get(vertical_source, "")
+        rows.extend((
+            ResultRow("Prefactor", result.get("prefactor"), result.get("prefactor_error"), prefactor_unit),
+            ResultRow("Slope", result.get("slope"), result.get("slope_error"), slope_unit),
+            ResultRow("Intercept", result.get("intercept"), result.get("intercept_error")),
+            ResultRow("R²", result.get("r_squared")),
+            ResultRow("Included points", result.get("point_count")),
+            ResultRow("Excluded points", result.get("excluded_count")),
+            ResultRow("Minimum temperature", result.get("minimum_k"), unit="K"),
+            ResultRow("Maximum temperature", result.get("maximum_k"), unit="K"),
+        ))
+        self.fit_result.set_rows(rows)
 
     def export_data(self) -> None:
         dataset = self.dataset_list.current_dataset()

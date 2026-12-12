@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -81,6 +80,8 @@ from materials_data_studio.ui.analysis_canvas import (
 )
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.fit_results import FitResultTable, ResultRow
+from materials_data_studio.ui.localization import tr
 from materials_data_studio.ui.measurement_tree import MeasurementTree
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
@@ -153,9 +154,11 @@ class MpmsWidget(QWidget):
         self.sample_weight.setDecimals(6)
 
         self.mt_mode = QComboBox()
-        self.mt_mode.addItem("χ⁻¹–T", "chi_inverse")
+        self.mt_mode.addItem("M–T", "moment")
         self.mt_mode.addItem("χ–T", "chi")
-        self.mt_mode.addItem("Raw M–T", "moment")
+        self.mt_mode.addItem("χT–T", "chi_t")
+        self.mt_mode.addItem("χ⁻¹–T", "chi_inverse")
+        self.mt_mode.setCurrentIndex(self.mt_mode.findData("chi_inverse"))
         self.mt_mode.currentIndexChanged.connect(self.refresh_plot)
         self.manual_split = QSpinBox()
         self.manual_split.setRange(-1, 10_000_000)
@@ -182,9 +185,7 @@ class MpmsWidget(QWidget):
         run_fit = QPushButton("Run Curie-Weiss Fit")
         button_role(run_fit, "primary")
         run_fit.clicked.connect(self._run_fit)
-        self.fit_result = QPlainTextEdit()
-        self.fit_result.setReadOnly(True)
-        self.fit_result.setMaximumHeight(190)
+        self.fit_result = FitResultTable()
         self.residual_plot = create_plot_widget()
 
         self.field_unit = QComboBox()
@@ -358,7 +359,7 @@ class MpmsWidget(QWidget):
                 self.field_unit: lambda: self.tabs.currentIndex() == 1,
                 self.magnetization_unit: lambda: self.tabs.currentIndex() == 1,
                 self.center_zero: lambda: self.tabs.currentIndex() == 1,
-            }, choices={self.mt_mode: ("χ⁻¹", "χ", "M"), self.field_unit: None,
+            }, choices={self.mt_mode: ("M", "χ", "χT", "χ⁻¹"), self.field_unit: None,
                         self.magnetization_unit: ("emu", "emu/g", "emu/mol", "μB/f.u.")})
             self.tabs.currentChanged.connect(row.refresh)
             from materials_data_studio.ui.action_layout import icon_action
@@ -461,9 +462,7 @@ class MpmsWidget(QWidget):
         for control in controls:
             control.blockSignals(False)
         fit_data = dataset.analysis_results.get("curie_weiss_fit")
-        self.fit_result.setPlainText(
-            FitResult(**fit_data).to_text() if isinstance(fit_data, dict) else ""
-        )
+        self._show_curie_result(FitResult(**fit_data) if isinstance(fit_data, dict) else None)
         self._load_segments(dataset)
         self._load_branch_style()
         residual_curves = []
@@ -656,8 +655,15 @@ class MpmsWidget(QWidget):
                     sample_weight_mg=float(dataset.metadata["sample_weight_mg"]),
                     molar_mass_g_mol=float(dataset.metadata.get("molar_mass_g_mol", 1.0)),
                 )
-                values = inverse if mode == "chi_inverse" else susceptibility
-                y_label = "χ⁻¹ (mol Oe emu⁻¹)" if mode == "chi_inverse" else "χ (emu mol⁻¹ Oe⁻¹)"
+                if mode == "chi_t":
+                    values = susceptibility * temperature
+                    y_label = "χT (emu·K/mol/Oe)"
+                elif mode == "chi_inverse":
+                    values = inverse
+                    y_label = "χ⁻¹ (mol Oe emu⁻¹)"
+                else:
+                    values = susceptibility
+                    y_label = "χ (emu mol⁻¹ Oe⁻¹)"
             if dataset.metadata.get("fit_model"):
                 curves.append(CurveSpec(temperature, values, dataset.display_name, dataset.plot_style,
                                         stack_group=str(dataset.metadata.get("fit_source", ""))))
@@ -776,6 +782,24 @@ class MpmsWidget(QWidget):
         except Exception as exc:
             show_error(self, "Curie-Weiss Fit Error", str(exc))
 
+    def _show_curie_result(self, result: FitResult | None) -> None:
+        if result is None:
+            self.fit_result.clear()
+            return
+        chi_unit = "emu mol⁻¹ Oe⁻¹"
+        self.fit_result.set_rows((
+            ResultRow("C", result.c, result.c_err if not result.c_fixed else None,
+                      f"K {chi_unit}", tr("Fixed") if result.c_fixed else ""),
+            ResultRow("θ", result.theta, result.theta_err, "K"),
+            ResultRow("χ₀", result.chi0, result.chi0_err if not result.chi0_fixed else None,
+                      chi_unit, tr("Fixed") if result.chi0_fixed else ""),
+            ResultRow("μeff", result.mu_eff_calc, unit="μB", state=tr("Derived")),
+            ResultRow("R²", result.r2),
+            ResultRow("Included points", result.point_count),
+            ResultRow("Fit range", f"{result.t_min:.8g} – {result.t_max:.8g}", unit="K"),
+            ResultRow("Branch", result.branch or None),
+        ))
+
     def _finish_curie_fit(
         self, dataset: Dataset, fit_t: np.ndarray, fit_y: np.ndarray, result: FitResult, options: dict[str, Any] | None = None
     ) -> None:
@@ -809,7 +833,7 @@ class MpmsWidget(QWidget):
         from materials_data_studio.core.processing import record_operation
         record_operation(dataset, "curie_weiss", {"x": "__mpms_temperature", "y": "__mpms_inverse", "minimum_k": result.t_min, "maximum_k": result.t_max, **(options or {"c_init": result.c, "theta_init": result.theta, "chi0_init": result.chi0, "branch": result.branch})})
         set_result_summary(self, self.dataset_list.current_dataset())
-        self.fit_result.setPlainText(result.to_text())
+        self._show_curie_result(result)
         predicted = curie_weiss_inverse(fit_t, result.c, result.theta, result.chi0)
         residual_spec = PlotSpec(
             "Temperature (K)",
@@ -960,7 +984,9 @@ class MpmsWidget(QWidget):
             self.current_spec = self._mh_spec()
             render_plot(self.mh_plot, self.current_spec)
         residual = getattr(self.residual_plot, "_materials_plot_spec", None)
-        available = self.tabs.currentIndex() == 0 and isinstance(residual, PlotSpec) and bool(residual.curves)
+        # Curie-Weiss minimizes residuals in inverse susceptibility.
+        available = (self.tabs.currentIndex() == 0 and self.mt_mode.currentData() != "chi_t"
+                     and isinstance(residual, PlotSpec) and bool(residual.curves))
         if available:
             from materials_data_studio.plotting.pyqtgraph_backend import link_residual_plot
 

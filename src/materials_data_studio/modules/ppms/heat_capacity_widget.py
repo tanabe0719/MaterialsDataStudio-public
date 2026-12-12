@@ -70,6 +70,8 @@ from materials_data_studio.ui.analysis_canvas import (
 )
 from materials_data_studio.ui.dialogs import show_error, show_warning
 from materials_data_studio.ui.file_dialogs import QFileDialog
+from materials_data_studio.ui.fit_results import FitResultTable, ResultRow
+from materials_data_studio.ui.localization import tr
 from materials_data_studio.ui.measurement_tree import MeasurementTree
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
@@ -200,8 +202,7 @@ class HeatCapacityWidget(QWidget):
         self.run_low = QPushButton("Run Low-T Fit")
         button_role(self.run_low, "primary")
         self.run_low.clicked.connect(self._run_low_fit)
-        self.low_result = QLabel("No low-temperature fit.")
-        self.low_result.setWordWrap(True)
+        self.low_result = FitResultTable()
         self.show_low_residual = QCheckBox("Show low-T residuals")
         self.show_low_residual.toggled.connect(self.refresh_plot)
 
@@ -235,8 +236,7 @@ class HeatCapacityWidget(QWidget):
         self.run_de = QPushButton("Run Debye–Einstein Fit")
         button_role(self.run_de, "primary")
         self.run_de.clicked.connect(self._run_debye_fit)
-        self.de_result = QLabel("No Debye–Einstein fit.")
-        self.de_result.setWordWrap(True)
+        self.de_result = FitResultTable()
         self.show_de_residual = QCheckBox("Show Debye–Einstein residuals")
         self.show_de_residual.setChecked(True)
         self.show_de_residual.toggled.connect(self.refresh_plot)
@@ -245,8 +245,7 @@ class HeatCapacityWidget(QWidget):
         self.entropy_max = self._spin(0.001, 1e5, 300)
         self.run_entropy = QPushButton("Integrate ΔCp/T")
         self.run_entropy.clicked.connect(self._run_entropy)
-        self.entropy_result = QLabel("No entropy result.")
-        self.entropy_result.setWordWrap(True)
+        self.entropy_result = FitResultTable()
 
     def _build_layout(self) -> None:
         left = QGroupBox("Heat Capacity Datasets")
@@ -532,6 +531,7 @@ class HeatCapacityWidget(QWidget):
         from materials_data_studio.ui.branch_controls import branch_context
         branch_context(self, dataset)
         if dataset is None:
+            self._refresh_results(None)
             return
         controls = (
             self.mass,
@@ -1059,6 +1059,7 @@ class HeatCapacityWidget(QWidget):
             "reduced_chi_squared": result.reduced_chi_squared,
             "converged": result.converged,
             "covariance_warning": result.covariance_warning,
+            "fixed_parameters": list((recipe_options or {}).get("fixed", {})),
             **(
                 context
                 or {
@@ -1105,37 +1106,61 @@ class HeatCapacityWidget(QWidget):
         except Exception as exc:
             show_error(self, "Residual Entropy Error", str(exc))
 
-    def _refresh_results(self, dataset: Dataset) -> None:
+    def _refresh_results(self, dataset: Dataset | None) -> None:
         set_result_summary(self, dataset)
-        low = dataset.analysis_results.get("low_temperature")
+        results = dataset.analysis_results if dataset else {}
+        low = results.get("low_temperature")
         if isinstance(low, dict):
+            fixed = bool(low.get("fix_gamma_zero"))
+            gamma, gamma_error = low.get("gamma_j_mol_k2"), low.get("gamma_error")
             theta = low.get("debye_temperature_k")
-            self.low_result.setText(
-                f"γ = {float(low['gamma_j_mol_k2']):.6g} ± {float(low.get('gamma_error', float('nan'))):.3g} J mol⁻¹ K⁻² "
-                f"({float(low['gamma_j_mol_k2']) * 1000:.6g} mJ mol⁻¹ K⁻²)\n"
-                f"β = {float(low['beta_j_mol_k4']):.6g} ± {float(low.get('beta_error', float('nan'))):.3g} J mol⁻¹ K⁻⁴\n"
-                f"ΘD = {float(theta):.6g} ± {float(low.get('debye_temperature_error_k') or float('nan')):.3g} K"
-                if theta is not None
-                else "Low-T fit complete; ΘD unavailable because β or atom count is invalid."
-            )
+            rows = [
+                ResultRow("γ", gamma, gamma_error if not fixed else None, "J mol⁻¹ K⁻²", tr("Fixed") if fixed else ""),
+                ResultRow("β", low.get("beta_j_mol_k4"), low.get("beta_error"), "J mol⁻¹ K⁻⁴"),
+                ResultRow("ΘD", theta, low.get("debye_temperature_error_k"), "K",
+                          tr("Derived") if theta is not None else tr("Unavailable")),
+                ResultRow("R²", low.get("r_squared")),
+                ResultRow("Included points", low.get("point_count")),
+            ]
+            if gamma is not None:
+                rows.insert(1, ResultRow("γ", gamma * 1000,
+                                        gamma_error * 1000 if gamma_error is not None and not fixed else None,
+                                        "mJ mol⁻¹ K⁻²", tr("Fixed") if fixed else ""))
+            if temperature_range := low.get("temperature_range_k"):
+                rows.append(ResultRow("Fit range", " – ".join(f"{value:.8g}" for value in temperature_range), unit="K"))
+            self.low_result.set_rows(rows)
         else:
-            self.low_result.setText("No low-temperature fit.")
-        de = dataset.analysis_results.get("debye_einstein")
+            self.low_result.clear()
+        de = results.get("debye_einstein")
         if isinstance(de, dict):
-            params = de.get("parameters", {})
-            self.de_result.setText(
-                "\n".join(f"{name} = {float(value):.6g} ± {float(de.get('standard_errors', {}).get(name, float('nan'))):.3g}" for name, value in params.items())
-                + f"\nR² = {float(de.get('r_squared', float('nan'))):.6g}"
-                + f"\nConverged: {de.get('converged', 'unknown')}\n{de.get('covariance_warning', '')}"
-            )
+            fixed_parameters = de.get("fixed_parameters", [])
+            errors = de.get("standard_errors", {})
+            labels = {"gamma": "γ", "theta_d": "ΘD", "theta_e1": "ΘE₁", "theta_e2": "ΘE₂",
+                      "weight_d": "wD", "weight_e1": "wE₁", "weight_e2": "wE₂"}
+            units = {"gamma": "J mol⁻¹ K⁻²", "theta_d": "K", "theta_e1": "K", "theta_e2": "K"}
+            rows = [
+                ResultRow(labels.get(str(name), str(name)), value, errors.get(name) if name not in fixed_parameters else None,
+                          units.get(name, ""), tr("Fixed") if name in fixed_parameters else "")
+                for name, value in de.get("parameters", {}).items()
+            ]
+            converged = de.get("converged")
+            rows.extend((
+                ResultRow("R²", de.get("r_squared")),
+                ResultRow("Reduced χ²", de.get("reduced_chi_squared")),
+                ResultRow("Minimum temperature", de.get("minimum_k"), unit="K"),
+                ResultRow("Maximum temperature", de.get("maximum_k"), unit="K"),
+                ResultRow("Convergence", None, state=tr("Converged" if converged else "Not converged") if converged is not None else ""),
+            ))
+            if warning := de.get("covariance_warning"):
+                rows.append(ResultRow("Covariance", tr(warning)))
+            self.de_result.set_rows(rows)
         else:
-            self.de_result.setText("No Debye–Einstein fit.")
-        entropy = dataset.analysis_results.get("entropy")
-        self.entropy_result.setText(
-            f"ΔS = {float(entropy['value_j_mol_k']):.8g} J mol⁻¹ K⁻¹"
-            if isinstance(entropy, dict)
-            else "No entropy result."
-        )
+            self.de_result.clear()
+        entropy = results.get("entropy")
+        if isinstance(entropy, dict):
+            self.entropy_result.set_rows((ResultRow("ΔS", entropy.get("value_j_mol_k"), unit="J mol⁻¹ K⁻¹"),))
+        else:
+            self.entropy_result.clear()
 
     def export_data(self) -> None:
         dataset = self.dataset_list.current_dataset()

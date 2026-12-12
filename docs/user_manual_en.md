@@ -483,7 +483,7 @@ with the remaining patterns. Only accepted results seed subsequent fits.
 
 Under **Fit range**, enter any angular intervals to omit in **Excluded ranges**, for example `25-27, 43.5-44.2`. The pattern and residual previews shade the omitted intervals. In **Pattern**, expand **Results → Sequence** below the plots to select a scan
 and compare its condition, status and Rwp. The Parameters, Reflections and Fit log
-tabs describe that scan. **Trends** plots cell and fit metrics against the condition. **Results** lists
+tabs describe that scan. If a pattern requires review, the reasons appear above its plot, including any exceeded Rwp threshold. **Trends** plots cell and fit metrics against the condition. **Results** lists
 values and fit quality. **Diffraction Map** aligns patterns on a common
 diffraction axis. Enter semicolon-separated HKLs such as `1 0 0; 1 1 0` to overlay named reflection tracks. **Send to Graph Editor** transfers the map and tracks together. The checked and unchecked list icons above **Patterns**
 select or clear all patterns. The sequence is saved with the session.
@@ -684,7 +684,7 @@ Removing a branch retains the parent's original data. Older session results rema
 
 ![MPMS M–T view with ZFC/FC segments and style controls](screenshots/07_mpms_mt.png)
 
-Choose `χ⁻¹–T`, `χ–T`, or `Raw M–T`. Molar susceptibility is
+Choose `M`, `χ`, `χT`, or `χ⁻¹`. The χT view multiplies the molar susceptibility by the temperature in kelvin at each point. Molar susceptibility is
 `χ = moment / (field × amount)`. Values near χ = 0 make χ⁻¹ diverge.
 
 `Automatic` divides ZFC and FC in measurement order. The point immediately
@@ -696,7 +696,7 @@ starts FC. Right-click the parent file and choose `Manually configure branches�
 Select the FC or ZFC child in Datasets, set the temperature range in Analysis, optionally fix C or χ0, and fit
 `χ = χ0 + C/(T−θ)`. The displayed inverse curve uses the inverse of the same
 model. `μeff = √(8C)` assumes cgs molar susceptibility. Always inspect the fit
-range and residual.
+range and residual. The **Results** table lists fit values, standard errors, units and fixed parameters. PPMS fit tables show the corresponding quantities for each method.
 
 ### 4.3 M–H
 
@@ -994,8 +994,7 @@ Image export uses the visible x/y range and the active Light/Dark plot settings.
 
 ### 11.4 Send to Igor Pro
 
-`File > Send to Igor Pro` or the toolbar icon immediately to the right of Export
-Figure converts the current XRD/MPMS/PPMS Interactive plot into an HDF5 Packed
+`File > Send to Igor Pro` or **Send to Igor Pro** in the work bar converts the current XRD/MPMS/PPMS Interactive plot into an HDF5 Packed
 Experiment (`.h5xp`) and opens it in Igor Pro 10 without a destination dialog.
 Every checked dataset in the current workspace also contributes its raw and processed columns as waves, even if it is not in the current plot.
 Where sample/geometry settings permit, derived susceptibility/inverse susceptibility, magnetization, resistivity and molar heat-capacity columns are included.

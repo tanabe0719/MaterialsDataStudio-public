@@ -45,6 +45,11 @@ def test_heat_fit_curve_survives_clear_and_tracks_units(qtbot: Any, tmp_path: Pa
     widget.plot_tabs.setCurrentIndex(1)
     drawer = widget.findChild(ResultsDrawer)
     assert drawer is not None and drawer.toggle.isChecked()
+    table = widget.low_result.table
+    assert table.horizontalHeaderItem(2).text() == "Std. error"
+    assert table.item(0, 0).text() == "γ"
+    assert float(table.item(0, 1).text()) == 0.07
+    assert table.item(0, 3).text() == "J mol⁻¹ K⁻²"
     widget.ct_plot.setXRange(20., 175., padding=0)
     qtbot.waitUntil(lambda: widget.residual_widget.isVisible())
     widget.resize(1060, 610)
@@ -69,6 +74,7 @@ def test_heat_fit_curve_survives_clear_and_tracks_units(qtbot: Any, tmp_path: Pa
 
     widget._clear_fit("low_temperature", "low_t_fit")
     assert "low_temperature" not in source.analysis_results
+    assert widget.low_result.table.rowCount() == 0
     assert not widget.residual_widget.isVisible()
     assert any(curve.label == saved.display_name for curve in widget.build_plot_spec().curves)
     path = tmp_path / "fit.mdss"
@@ -104,6 +110,11 @@ def test_transport_fit_keeps_physical_units_when_plot_mode_changes(qtbot: Any, t
     np.testing.assert_allclose(residual.curves[0].x, 1000. / t)
     fit = next(curve for curve in widget.build_plot_spec().curves if curve.label == fit_dataset.display_name)
     np.testing.assert_allclose(fit.y, 1.6 + 28. / fit_t)
+    table = widget.fit_result.table
+    assert table.item(0, 0).text() == "Activation energy"
+    assert table.item(0, 3).text() == "eV"
+    assert table.item(2, 3).text() == "Ω"
+    assert table.item(3, 3).text() == "K"
     widget._reset_fit()
     assert fit_dataset in state.datasets
     widget.display_mode.setCurrentIndex(widget.display_mode.findData("normal"))
@@ -111,3 +122,39 @@ def test_transport_fit_keeps_physical_units_when_plot_mode_changes(qtbot: Any, t
     np.testing.assert_allclose(fit.y, np.exp(1.6 + 28. / fit_t))
     widget.plot_tabs.setCurrentIndex(1)
     assert all(curve.label != fit_dataset.display_name for curve in widget.build_plot_spec().curves)
+
+
+def test_mpms_chi_times_temperature_plot(qtbot: Any) -> None:
+    from materials_data_studio.modules.mpms.widget import MpmsWidget
+
+    temperature = np.linspace(10., 100., 24)
+    moment = np.full_like(temperature, 0.02)
+    field = np.full_like(temperature, 100.)
+    source = Dataset("Synthetic magnetic data", ModuleType.MPMS, {
+        "temperature_k": temperature, "moment_emu": moment, "field_oe": field,
+    }, metadata={"sample_weight_mg": 10., "molar_mass_g_mol": 100.})
+    widget = MpmsWidget(ProjectState([source]))
+    qtbot.addWidget(widget)
+    assert [widget.mt_mode.itemData(i) for i in range(widget.mt_mode.count())] == [
+        "moment", "chi", "chi_t", "chi_inverse",
+    ]
+    assert widget.mt_mode.currentData() == "chi_inverse"
+    widget.mt_mode.setCurrentIndex(widget.mt_mode.findData("chi_t"))
+    spec = widget._mt_spec()
+    assert spec.y_label == "χT (emu·K/mol/Oe)"
+    np.testing.assert_allclose(spec.curves[0].y, moment * temperature / (field * 0.0001))
+
+
+def test_send_empty_plot_to_igor_shows_status(qtbot: Any, monkeypatch: Any) -> None:
+    from materials_data_studio.integrations.igor import IgorTransferService
+    from materials_data_studio.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    def unexpected_send(*args: object, **kwargs: object) -> None:
+        raise AssertionError("An empty graph should not launch Igor Pro.")
+
+    monkeypatch.setattr(IgorTransferService, "send", unexpected_send)
+    window.send_to_igor_action.trigger()
+    assert "no interactive plot" in window.statusBar().currentMessage()

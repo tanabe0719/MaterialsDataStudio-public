@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from itertools import pairwise
+from typing import Any, cast
 
 import numpy as np
+from matplotlib.axis import Axis
+from matplotlib.collections import LineCollection, PathCollection, PolyCollection
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from matplotlib.path import Path
+from matplotlib.spines import Spine
+from matplotlib.text import Text
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QInputEvent, QPainter, QPen
+from PySide6.QtGui import QColor, QInputEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from materials_data_studio.tools.graph_drawing import DrawingArtist, drawing_transform
@@ -77,6 +85,39 @@ def guided(window: Any, event: Any, start: Any) -> np.ndarray:
                 1 if abs(delta[0]) >= abs(delta[1]) else 0
             ]
     return point
+
+
+def axis_parts(artist: Any):
+    """Yield only the spine or tick artists currently drawn by Matplotlib."""
+    if isinstance(artist, Axis):
+        # The locator can change after zoom or resize without recreating the axis.
+        for tick in cast(Any, artist)._update_ticks():
+            for part in (tick.label1, tick.label2, tick.tick1line, tick.tick2line):
+                if part.get_visible() and (
+                    part.get_text() if isinstance(part, Text) else part.get_markersize() > 0
+                ):
+                    yield part
+    else:
+        yield artist
+
+
+def axis_hit(artist: Any, event: Any, renderer: Any, ratio: float) -> bool:
+    for part in axis_parts(artist):
+        if isinstance(part, Spine):
+            path = part.get_transform().transform_path(part.get_path())
+            margin = 4 * ratio
+            vertices = np.asarray(path.vertices, dtype=float)
+            for start, stop in pairwise(vertices):
+                delta = stop - start
+                length_squared = np.dot(delta, delta)
+                if length_squared > 0:
+                    point = np.array([event.x, event.y]) - start
+                    position = np.clip(np.dot(point, delta) / length_squared, 0, 1)
+                    if np.linalg.norm(point - position * delta) <= margin:
+                        return True
+        elif part.get_window_extent(renderer).padded(3 * ratio).contains(event.x, event.y):
+            return True
+    return False
 
 
 class DrawingSelectionOverlay(QWidget):
@@ -166,21 +207,88 @@ class DrawingSelectionOverlay(QWidget):
             return
         ratio, height = window.canvas.device_pixel_ratio, window.figure.bbox.height
         painter = QPainter(self)
-        painter.setPen(QPen(self.palette().link().color(), 1.3, Qt.PenStyle.DashLine))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        accent = self.palette().link().color()
+
+        def point(xy: Any) -> QPointF:
+            return QPointF(xy[0] / ratio, (height - xy[1]) / ratio)
+
+        def rectangle(box: Any) -> QRectF:
+            return QRectF(point((box.x0, box.y1)), point((box.x1, box.y0)))
+
+        def stroke(path: Any, clip: Any = None) -> QPainterPath:
+            result = QPainterPath()
+            for xy, code in path.iter_segments(remove_nans=True, curves=False, clip=clip):
+                if code == Path.MOVETO:
+                    result.moveTo(point(xy))
+                elif code == Path.LINETO:
+                    result.lineTo(point(xy))
+                elif code == Path.CLOSEPOLY:
+                    result.closeSubpath()
+            return result
+
+        def trace_markers(centers: Any, radii: Any, box: Any) -> None:
+            # Overlapping dense markers need at most one outline per screen pixel.
+            visible = np.isfinite(centers).all(axis=1)
+            visible &= (box.x0 <= centers[:, 0]) & (centers[:, 0] <= box.x1)
+            visible &= (box.y0 <= centers[:, 1]) & (centers[:, 1] <= box.y1)
+            indices = np.flatnonzero(visible)
+            if len(indices) > 2048:
+                pixels = np.rint(centers[indices] / ratio).astype(np.int32)
+                _, unique = np.unique(pixels, axis=0, return_index=True)
+                indices = indices[unique]
+            for index in indices:
+                radius = float(radii[index % len(radii)])
+                painter.drawEllipse(point(centers[index]), radius, radius)
+
+        renderer = window.canvas.get_renderer()
         for artist, _identifier in targets:
-            if kind == "axis" and type(artist).__name__ == "Spine":
-                path = artist.get_path().transformed(artist.get_transform())
-                for start, stop in zip(path.vertices, path.vertices[1:], strict=False):
-                    painter.drawLine(QPointF(start[0] / ratio, (height - start[1]) / ratio),
-                                     QPointF(stop[0] / ratio, (height - stop[1]) / ratio))
-            elif kind == "trace" and hasattr(artist, "get_path"):
-                vertices = artist.get_path().vertices
-                if len(vertices):
-                    points = artist.get_transform().transform(vertices[::max(1, len(vertices) // 64)])
-                    ax = artist.axes
-                    point = next((p for p in points if np.isfinite(p).all() and ax.bbox.contains(*p)), None)
-                    if point is not None:
-                        painter.drawEllipse(QPointF(point[0] / ratio, (height - point[1]) / ratio), 5, 5)
+            if not artist.get_visible():
+                continue
+            if kind == "axis":
+                glow = QColor(accent)
+                glow.setAlpha(80)
+                for part in axis_parts(artist):
+                    if isinstance(part, Spine):
+                        painter.setPen(QPen(accent, 3))
+                        painter.drawPath(stroke(part.get_transform().transform_path(part.get_path())))
+                    else:
+                        bounds = rectangle(part.get_window_extent(renderer))
+                        if isinstance(part, Text):
+                            painter.fillRect(bounds.adjusted(-2, -1, 2, 1), glow)
+                        else:
+                            painter.fillRect(bounds.adjusted(-1, -1, 1, 1), glow)
+                continue
+            if artist.axes is None:
+                continue
+            box = artist.axes.bbox
+            painter.save()
+            painter.setClipRect(rectangle(box))
+            highlight = QColor(accent)
+            highlight.setAlpha(148)
+            if isinstance(artist, Line2D):
+                path = artist.get_transform().transform_path(artist.get_path())
+                if artist.is_dashed() or artist.get_linestyle() not in {"None", "none", "", " "}:
+                    painter.setPen(QPen(highlight, max(4., artist.get_linewidth() * window.figure.dpi / (72 * ratio) + 3.)))
+                    painter.drawPath(stroke(path, tuple(box.extents)))
+                if artist.get_marker() not in {"None", "none", "", " ", None}:
+                    radius = artist.get_markersize() * window.figure.dpi / (144 * ratio) + 1.5
+                    painter.setPen(QPen(accent, 1.5))
+                    trace_markers(path.vertices, (radius,), box)
+            elif isinstance(artist, (LineCollection, PolyCollection)):
+                painter.setPen(QPen(highlight, 4))
+                transform = artist.get_transform()
+                for path in artist.get_paths():
+                    painter.drawPath(stroke(transform.transform_path(path), tuple(box.extents)))
+            elif isinstance(artist, PathCollection) and len(artist.get_sizes()):
+                painter.setPen(QPen(accent, 1.5))
+                centers = artist.get_offset_transform().transform(np.ma.filled(artist.get_offsets(), np.nan))
+                radii = np.sqrt(artist.get_sizes()) * window.figure.dpi / (144 * ratio) + 1.5
+                trace_markers(centers, radii, box)
+            elif isinstance(artist, Patch):
+                painter.setPen(QPen(highlight, 4))
+                painter.drawPath(stroke(artist.get_transform().transform_path(artist.get_path()), tuple(box.extents)))
+            painter.restore()
         painter.end()
 
     def insertion_geometry(self, drag: Any) -> tuple[np.ndarray, np.ndarray]:

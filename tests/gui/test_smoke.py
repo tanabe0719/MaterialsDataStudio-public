@@ -536,7 +536,10 @@ def test_file_send_to_igor_is_external_output_only(
     from materials_data_studio.plotting.igor_h5xp import IgorExportResult
     from materials_data_studio.ui.main_window import MainWindow
 
-    window = MainWindow()
+    dataset = Dataset("Synthetic XRD", ModuleType.XRD,
+                      {"x": np.array([20., 25., 30.]), "intensity": np.array([2., 8., 3.])},
+                      metadata={"source_axis": "two_theta", "wavelength_a": 1.540598})
+    window = MainWindow(ProjectState([dataset]))
     qtbot.addWidget(window)
     window.state.modified = False
     undo_count = window.undo_stack.count()

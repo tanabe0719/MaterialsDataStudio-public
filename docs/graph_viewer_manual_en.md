@@ -72,7 +72,7 @@ H5XP retains them as trace-attached text with font, color and rotation.
 
 Choose a wave, graph, table or procedure in the left tree. Its contents appear in the center.
 Selecting a graph object opens **Properties** on the right. Drag pane dividers to resize the workspace.
-The upper toolbar provides Open, Save, Import, Export Data, Export Figure, Send to Igor Pro and Undo/Redo.
+In the upper toolbar, **Undo** and **Redo** follow **Save graph document**, and **Send to Igor Pro** follows **Fit page**.
 
 ![Graph editing Properties with generated demonstration data](screenshots/37_graph_editor.png)
 
@@ -248,6 +248,8 @@ Remove deletes only the trace. Restore hidden traces with **Show Hidden Trace** 
 When opening the main window's current plot in Graph Editor, all checked datasets also appear as raw, processed and available derived waves in **Data** folders. The graph contains the currently plotted curves only. Extra waves can be browsed, calculated or plotted later, and are retained when saving MDSG or sending the document to Igor.
 
 ### Selecting objects and setting axes
+
+**Properties** highlights the entire selected trace or the selected axes, ticks and tick labels. Double-click an axis line, tick mark or tick label to open that axis’s settings.
 
 **Selected object** stays above the scrolling property pages. The pages group settings by task, such as axis range, ticks, labels, line/marker style, offsets and error bars.
 In **Axes**, choose one axis, **Multiple Selection…**, **Select All Axes**, **Select Horizontal Axes** or **Select Vertical Axes**.

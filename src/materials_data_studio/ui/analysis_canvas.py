@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from materials_data_studio.ui.fit_results import FitResultTable
 from materials_data_studio.ui.icons import disclosure_icon, interface_icon
 
 
@@ -221,7 +222,8 @@ class AnalysisCanvas(QWidget):
                 deck.addTab(scroll, label)
             else:
                 deck.addTab(output, label)
-        drawer = ResultsDrawer(deck, self.body)
+        fit_tables = any(isinstance(output, FitResultTable) for _, output in entries)
+        drawer = ResultsDrawer(deck, self.body, expanded_fraction=1 / 3 if fit_tables else 1 / 4)
         drawer.setProperty("plotReview", True)
         drawer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         drawer_layout = drawer.layout()
@@ -253,7 +255,7 @@ class AnalysisCanvas(QWidget):
 class ResultsDrawer(QWidget):
     """Let the user open review details without refitting or disturbing plot state."""
 
-    def __init__(self, content: QWidget, splitter: QSplitter) -> None:
+    def __init__(self, content: QWidget, splitter: QSplitter, *, expanded_fraction: float = 1 / 4) -> None:
         super().__init__()
         self.setObjectName("AnalysisResultsDrawer")
         layout = QVBoxLayout(self)
@@ -283,7 +285,9 @@ class ResultsDrawer(QWidget):
                 self.setFixedHeight(row.sizeHint().height())
             splitter.setStretchFactor(0, 1)
             splitter.setStretchFactor(1, 0)
-            height = min(220, max(110, splitter.height() // 4)) if visible else self.maximumHeight()
+            target = int(splitter.height() * expanded_fraction)
+            limit = 250 if expanded_fraction > 1 / 4 else 220
+            height = min(limit, max(110, target)) if visible else self.maximumHeight()
             splitter.setSizes([max(0, splitter.height() - height), height])
 
         self.toggle.toggled.connect(toggle_result)

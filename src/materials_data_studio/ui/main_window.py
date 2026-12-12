@@ -1124,11 +1124,12 @@ class MainWindow(QMainWindow):
             graph_export_state_from_plot_spec,
         )
         from materials_data_studio.plotting.igor_h5xp import IgorExportError
+        from materials_data_studio.ui.localization import tr
 
         widget, workspace, plot = self._active_interactive_plot()
         spec = getattr(plot, "_materials_plot_spec", None) if plot is not None else None
-        if spec is None:
-            self.statusBar().showMessage("There is no interactive plot to send.", 4000)
+        if spec is None or not spec.curves:
+            self.statusBar().showMessage(tr("There is no interactive plot to send."), 4000)
             return
         module = self.active_module()
         module_name = str(getattr(module, "module_id", "MDS")).upper()
@@ -1138,8 +1139,8 @@ class MainWindow(QMainWindow):
                 module_name = "HeatCapacity"
             elif "resistivity" in workspace_name:
                 module_name = "Resistivity"
-        graph_state = graph_export_state_from_plot_spec(spec, module_name)
         try:
+            graph_state = graph_export_state_from_plot_spec(spec, module_name)
             self._add_checked_waves(graph_state, widget, workspace)
         except ValueError as exc:
             show_error(self, "Send to Igor Pro", str(exc))

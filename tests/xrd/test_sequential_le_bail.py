@@ -200,6 +200,17 @@ def test_sequence_window_runs_and_keeps_session_results(qtbot, monkeypatch):
         qtbot.wait(10)
     assert window.map_data is not None
     assert not window.review_drawer.toggle.isChecked()
+    review_key = window.selected()
+    review_record = window.sequence.results[review_key]
+    original = review_record.copy()
+    review_record.update(status="Review required", warnings=["Rwp 25.00% exceeds the quality threshold of 10.00%."])
+    window.draw_pattern()
+    assert not window.pattern_review_reason.isHidden()
+    assert "25.00%" in window.pattern_review_reason.text()
+    assert "10.00%" in window.pattern_review_reason.text()
+    review_record.update(original)
+    window.draw_pattern()
+    assert window.pattern_review_reason.isHidden()
     revisions = {key: record["revision"] for key, record in window.sequence.results.items()}
     window.review_drawer.toggle.setChecked(True)
     window.review_results.setCurrentCell(1, 0)

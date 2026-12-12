@@ -91,7 +91,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     link_residual_plot,
     render_plot,
 )
-from materials_data_studio.ui.action_layout import ActionBar, action_row
+from materials_data_studio.ui.action_layout import ActionBar, action_row, set_feedback
 from materials_data_studio.ui.analysis_ranges import parse_excluded_ranges
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.icons import interface_icon
@@ -273,6 +273,11 @@ class SequentialLeBailWindow(QMainWindow):
         layout = QVBoxLayout(pattern_page)
         self.pattern_title = self.heading("Pattern")
         layout.addWidget(self.pattern_title)
+        self.pattern_review_reason = QLabel()
+        self.pattern_review_reason.setWordWrap(True)
+        self.pattern_review_reason.setTextFormat(Qt.TextFormat.PlainText)
+        self.pattern_review_reason.hide()
+        layout.addWidget(self.pattern_review_reason)
         self.pattern_plot = create_plot_widget(cursor=False)
         self.residual_plot = create_plot_widget(cursor=False)
         self.residual_plot.setMinimumHeight(90)
@@ -1139,6 +1144,14 @@ class SequentialLeBailWindow(QMainWindow):
         status = "Running" if key == self.current and self.task else record.get("status", "Pending")
         self.review_drawer.summary.setText(tr(status) if dataset else "")
         self.pattern_title.setText(header)
+        if dataset and status == "Review required":
+            reasons = [tr(reason) for reason in record.get("warnings", []) if reason]
+            if not reasons:
+                reasons = [tr("See Fit log for the review reason.")]
+            set_feedback(self.pattern_review_reason, "\n".join(reasons), "warning")
+            self.pattern_review_reason.show()
+        else:
+            self.pattern_review_reason.hide()
         curves, residual = [], []
         if fit is not None:
             curves, residual = pattern_curves(fit, tr)
