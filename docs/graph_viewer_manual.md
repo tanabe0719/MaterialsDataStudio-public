@@ -65,7 +65,7 @@ Graph Editorは、wave（数値・文字データ）、グラフ、tableをま�
 
 左のツリーでwave・graph・table・procedureを選び、中央で内容を確認します。
 グラフの対象を選ぶと右側に **Properties** が表示されます。区切りをドラッグして各領域の幅を調整できます。
-上のツールバーにはOpen、Save、Import、Export Data、Export Figure、Send to Igor Pro、Undo/Redoがあります。
+上のツールバーでは、**Save graph document** の右に **Undo／Redo**、**Fit page** の右に **Send to Igor Pro** があります。
 
 ![合成データによるGraph EditorのProperties操作](screenshots/37_graph_editor.png)
 
@@ -239,6 +239,8 @@ Removeはtraceだけを除き、waveは保持します。隠したtraceは空白
 新規作成時に **Create a separate graph for each trace** を有効にすると、トレースごとに別のグラフが作成されます。
 
 ### 対象の選択と軸の設定
+
+**Properties** で選んだトレース全体、または軸線・目盛・目盛ラベルは、元の色が見えるように外側の輪郭で囲まれます。軸線、目盛、目盛ラベルをダブルクリックすると、対応する軸の設定が開きます。
 
 **Selected object（選択対象）** はスクロール領域の上部に固定されます。その直下のタブで、軸の範囲、目盛、ラベル、線・マーカー、オフセット、誤差バーなどを切り替えます。
 **Axes（軸）** では、単一の軸のほか、**Multiple Selection…（複数の軸を選択）**、全軸、横軸のみ、縦軸のみを選択できます。

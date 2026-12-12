@@ -340,7 +340,7 @@ class PhaseSearchWindow(QDialog):
         self.dataset_combo.blockSignals(True)
         self.dataset_combo.clear()
         for dataset in self.state.datasets:
-            if dataset.module_type == ModuleType.XRD and not dataset.metadata.get("is_simulated_phase") and not dataset.metadata.get("phase_annotation"):
+            if dataset.module_type == ModuleType.XRD and not dataset.metadata.get("is_simulated_phase") and not dataset.metadata.get("phase_annotation") and not dataset.metadata.get("fit_model"):
                 self.dataset_combo.addItem(dataset.display_name, dataset.dataset_id)
         found = self.dataset_combo.findData(current)
         if found >= 0:
@@ -839,7 +839,7 @@ class PhaseSearchWindow(QDialog):
             peak_conditions = tuple((peak["position"], peak.get("width", 0.)) for peak in self.peaks)
             cached_heights = getattr(self, "_height_cache", None)
             if cached_heights is None or cached_heights[0] is not x or cached_heights[1] is not y or cached_heights[2] != peak_conditions:
-                peak_heights = above_peaks(x, y, np.array([p[0] for p in peak_conditions]), widths=[p[1] for p in peak_conditions], reference=prepare_annotation_parent(x, y))
+                peak_heights = above_peaks(x, y, np.array([p[0] for p in peak_conditions]), percent=4., widths=[p[1] for p in peak_conditions], reference=prepare_annotation_parent(x, y))
                 self._height_cache = (x, y, peak_conditions, peak_heights)
             else:
                 peak_heights = cached_heights[3]

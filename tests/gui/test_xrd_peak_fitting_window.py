@@ -224,6 +224,9 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     window.background_button.click()
     qtbot.waitUntil(lambda: not window._background_busy, timeout=15000)
     assert window.steps.isTabEnabled(1) and window.steps.currentIndex() == 1
+    assert window.splitter.widget(0) is window.steps
+    assert window.reset_button.x() < window.save_button.x() < window.figure_button.x()
+    assert window.serialize_state()["splitter_sizes"] == window.splitter.sizes()[::-1]
     assert window._dataset().metadata["background_enabled"]
     assert np.array_equal(window._dataset().array("intensity"), original_raw)
     pool = CapturingPool()
