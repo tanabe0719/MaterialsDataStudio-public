@@ -333,3 +333,38 @@ def test_axis_double_click_from_spine_and_tick(window: GraphEditorWindow) -> Non
         assert not window.options.isHidden()
         assert window.properties.currentWidget() is window.property_widgets["axis"]["page"]
         assert tuple(window.property_widgets["axis"]["selected"]) == ("bottom",)
+
+
+@pytest.mark.parametrize("kind", ["trace", "axis"])
+def test_selection_outline_preserves_original_pixels(window: GraphEditorWindow, kind: str) -> None:
+    from matplotlib.lines import Line2D
+    from matplotlib.spines import Spine
+
+    window.resize(1280, 740)
+    QApplication.processEvents()
+    window.splitter.toggle_panel(2, True)
+    window.canvas.draw()
+    if kind == "trace":
+        window.select_target("trace", "y")
+        line = next(a for a, target in window.artist_targets.items()
+                    if target == ("trace", "y") and isinstance(a, Line2D))
+        xy = np.asarray(line.get_transform().transform_path(line.get_path()).vertices, dtype=float)
+        points = (np.mean(xy[1:3], axis=0), xy[2])
+    else:
+        window.select_target("axis", "bottom")
+        spine = next(a for a, target in window.artist_targets.items()
+                     if target == ("axis", "bottom") and isinstance(a, Spine) and a.spine_type == "bottom")
+        xy = np.asarray(spine.get_transform().transform_path(spine.get_path()).vertices, dtype=float)
+        points = (np.mean(xy, axis=0),)
+
+    overlay = window.drawing_selection_overlay
+    overlay.hide()
+    original = window.canvas.grab().toImage()
+    overlay.show()
+    selected = window.canvas.grab().toImage()
+    for x_position, y_position in points:
+        x = round(x_position)
+        y = round(window.figure.bbox.height - y_position)
+        assert selected.pixel(x, y) == original.pixel(x, y)
+        assert any(selected.pixel(i, j) != original.pixel(i, j)
+                   for i in range(x - 12, x + 13) for j in range(y - 12, y + 13))

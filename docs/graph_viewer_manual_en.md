@@ -249,7 +249,7 @@ When opening the main window's current plot in Graph Editor, all checked dataset
 
 ### Selecting objects and setting axes
 
-**Properties** highlights the entire selected trace or the selected axes, ticks and tick labels. Double-click an axis line, tick mark or tick label to open that axis’s settings.
+**Properties** outlines the entire selected trace or each selected axis, tick mark and tick label, leaving the original colors visible. Double-click an axis line, tick mark or tick label to open that axis’s settings.
 
 **Selected object** stays above the scrolling property pages. The pages group settings by task, such as axis range, ticks, labels, line/marker style, offsets and error bars.
 In **Axes**, choose one axis, **Multiple Selection…**, **Select All Axes**, **Select Horizontal Axes** or **Select Vertical Axes**.
