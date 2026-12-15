@@ -466,6 +466,15 @@ coordinates, occupancy, displacement parameters, preferred orientation,
 anisotropic broadening, microstrain, and phase fractions are not refined. Do not
 report the result as Pawley or Rietveld refinement.
 
+### Using GSAS-II for Le Bail fits
+
+Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate local installation of GSAS-II.
+
+1. Select GSAS-II and open its settings. Choose a trusted installation folder. For a separate Python environment, use advanced settings and optionally specify the parent of `GSASII`. Test the connection to run a small diffraction calculation.
+2. Select a pattern and CIF, wavelength and range. Only the space group and starting cell pass from the CIF to GSAS-II. Atomic coordinates and occupancies are unused. Refine Lam for monochromatic data or the intensity ratio for the fixed Cu Kα doublet.
+3. Match the sample corrections and radius (mm) to your geometry. Set instrument widths, asymmetry, background, size (µm) and microstrain as needed. Background terms fit what remains after preprocessing. Mustrain affects widths and HStrain affects positions. Refine Cell and HStrain separately per pattern.
+4. Select refinement flags in GSAS-II settings. Sequential fits sum the enabled stage cycles for intensity extraction and refinement per pattern. MDS stage-specific flags, bounds, robust loss and intensity carryover do not apply. Check version and convergence in the log and inspect residuals. Reflection Fobs² is a squared structure factor, distinct from peak area.
+
 ### Sequential Le Bail
 
 In XRD, use **Analyze → Sequential Le Bail…** to refine a series of

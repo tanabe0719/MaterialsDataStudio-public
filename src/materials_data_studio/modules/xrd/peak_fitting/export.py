@@ -220,13 +220,12 @@ def export_fit_data(
             "Calculated_relative_intensity": [
                 group.calculated_intensity for group in result.groups
             ],
-            "Fitted_integrated_area": [
+            ("Fobs_squared" if result.statistics.message.startswith("GSAS-II") else "Fitted_integrated_area"): [
                 group.fitted_area for group in result.groups
             ],
             "FWHM_deg": [group.fwhm_deg for group in result.groups],
-            "Eta": [
-                result.parameters["eta"].value for _group in result.groups
-            ],
+            **({"Eta": [result.parameters["eta"].value for _group in result.groups]}
+               if "eta" in result.parameters else {}),
             "Enabled": [float(group.enabled) for group in result.groups],
         },
         metadata=[

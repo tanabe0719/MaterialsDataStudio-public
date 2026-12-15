@@ -20,8 +20,8 @@ from materials_data_studio.core.models import Dataset, ModuleType
 from materials_data_studio.modules.xrd.background import arpls_background
 from materials_data_studio.modules.xrd.cif_backend import (
     UnitCell,
+    extract_cell,
     extract_cif_symmetry,
-    extract_cif_tables,
 )
 from materials_data_studio.modules.xrd.constants import WAVELENGTH_PRESETS_A
 from materials_data_studio.modules.xrd.peak_fitting.configuration import (
@@ -102,6 +102,7 @@ class Strategy:
     max_cell_change: float = .04
     require_converged: bool = True
     carry_intensities: bool = False
+    gsas: dict = field(default_factory=dict)
 
     @classmethod
     def restore(cls, data: dict[str, Any]) -> Strategy:
@@ -252,8 +253,11 @@ def source_checksum(dataset: Dataset, phase: Dataset, strategy: Strategy) -> str
             values = np.ascontiguousarray(array, dtype="<f8")
             digest.update(str(values.shape).encode())
             digest.update(memoryview(values).cast("B"))
+    settings = asdict(strategy)
+    if not strategy.gsas:
+        settings.pop("gsas")  # Preserve checksums of existing MDS sequences.
     digest.update(json.dumps([dataset.metadata.get("wavelength_a"), dataset.metadata.get("radiation"),
-                              asdict(strategy)], sort_keys=True).encode())
+                              settings], sort_keys=True).encode())
     return digest.hexdigest()
 
 
@@ -344,7 +348,7 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
     if np.count_nonzero(mask) < 4:
         raise ValueError("The selected fit range contains too few valid data points.")
     document = phase_document(phase)
-    cell, _sites, _warnings = extract_cif_tables(document)
+    cell = extract_cell(document)
     symmetry = extract_cif_symmetry(document)
     preset = WAVELENGTH_PRESETS_A.get(options.radiation)
     wavelength = float(options.wavelength if options.wavelength is not None else
@@ -383,7 +387,9 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
     envelope = (max(.01, fit_range[0] - pad), min(179.9, fit_range[1] + pad))
     key = (phase.dataset_id, document.edited_text, wavelength, envelope)
     reflections = reflection_cache.get(key) if reflection_cache is not None else None
-    if reflections is None:
+    if options.gsas:
+        reflections = ()
+    elif reflections is None:
         sticks = simulate_cif(document, wavelength_a=wavelength, two_theta_range=envelope, occupancy_preview=False)
         if sticks.d_spacing_a is None:
             raise ValueError("The CIF simulation did not provide reflection spacings.")
@@ -394,7 +400,7 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
             if len(reflection_cache) >= 12:
                 reflection_cache.pop(next(iter(reflection_cache)))
             reflection_cache[key] = reflections
-    if not reflections:
+    if not reflections and not options.gsas:
         raise ValueError("No calculated CIF reflection lies inside the fit range.")
     background = np.zeros_like(observed)
     if options.background == BACKGROUNDS[0]:
@@ -412,6 +418,7 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
         dataset.dataset_id, dataset.display_name, phase.dataset_id, phase.display_name,
         phase.source_filename, x, observed, reflections, cell, symmetry.crystal_system, parameters,
         (fit_range[0], fit_range[1]), exclusions, intensity_mode="independent",
+        gsas=options.gsas, space_group=symmetry.name,
         grouping_factor=options.peak_grouping, current_background=background, uncertainty=uncertainty,
         weighting=options.weighting, loss=options.loss, radiation=options.radiation, alpha2_ratio=options.alpha2_ratio,
     ), dependencies
@@ -560,6 +567,14 @@ def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pat
         raise ValueError("Enable at least one refinement stage.")
     if any(stage.cycles < 1 or stage.max_evaluations < 1 or stage.tolerance <= 0 for stage in stages):
         raise ValueError("Refinement limits must be positive.")
+    if options.gsas:
+        cycles = sum(stage.cycles for stage in stages)
+        progress(0, "GSAS-II · Le Bail")
+        result = fit_pattern(replace(config, le_bail_cycles=cycles), cancel_event=cancel)
+        return assemble_result(result, options, row, previous, dependencies,
+                               monotonic() - start, source_checksum(dataset, phase, options),
+                               [result.statistics.message], initial_cell=config.initial_cell,
+                               crystal_system=config.crystal_system)
     seed_areas = {}
     if options.carry_intensities and previous:
         prior = read_fit(previous[0])

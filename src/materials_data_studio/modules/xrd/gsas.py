@@ -1,0 +1,314 @@
+"""Bridge to an independently installed GSAS-II, using numeric files only."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import astuple, replace
+from pathlib import Path
+from threading import Event
+from time import monotonic
+
+import numpy as np
+
+from .gsas_worker import SCRIPT
+from .peak_fitting.models import (
+    FitParameter,
+    FitStatistics,
+    PeakFitResult,
+    PeakReflection,
+    ReflectionGroup,
+)
+from .radiation import CU_ALPHA1, CU_ALPHA2, DOUBLET
+
+CELL = ("a", "b", "c", "alpha", "beta", "gamma")
+DEFAULTS = {
+    "Radius": 200.0,
+    "Shift": 0.0,
+    "Transparency": 0.0,
+    "DisplaceX": 0.0,
+    "DisplaceY": 0.0,
+    "U": 1.0,
+    "V": 0.0,
+    "W": 20.0,
+    "X": 0.0,
+    "Y": 0.0,
+    "Z": 0.0,
+    "SH/L": 0.002,
+}
+
+
+def defaults():
+    return {
+        "geometry": "Debye-Scherrer",
+        "values": dict(DEFAULTS),
+        "refine": ["Cell"],
+        "Background": [0.0],
+        "peaks": [],
+        "Size model": "isotropic",
+        "Size": [10.0],
+        "Mustrain model": "isotropic",
+        "Mustrain": [1.0],
+        "Size axis": [0, 0, 1],
+        "Mustrain axis": [0, 0, 1],
+        "HStrain": [],
+    }
+
+
+def installation(root="", python="", source=""):
+    # Executables and module paths come only from local settings, never from a session.
+    if not (python or root):
+        raise ValueError("Select a GSAS-II installation or Python environment.")
+    base = Path(python or root).expanduser().resolve()
+    if base.is_file():
+        executable = base
+        base = base.parent.parent if base.parent.name in ("bin", "Scripts") else base.parent
+    else:
+        executable = base / ("python.exe" if os.name == "nt" else "bin/python")
+    if not executable.is_file():
+        raise ValueError("Python executable not found in the selected environment.")
+    folder = Path(source or root or base).resolve()
+    for parent in (
+        folder,
+        folder / "GSAS-II",
+        folder.parent if folder.name == "GSASII" else folder,
+    ):
+        if (parent / "GSASII/GSASIIscriptable.py").is_file():
+            return executable, base, str(parent)
+    if source:
+        raise ValueError("Select the folder containing the GSASII package.")
+    return executable, base, ""
+
+
+def local_paths():
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings("MaterialsDataStudio", "GSASII")
+    return [str(settings.value(key, "")) for key in ("installation", "python", "source")]
+
+
+def execute(paths, payload, x, y, weights, cancel, timeout=3600):
+    from .peak_fitting.optimizer import FitCancelledError
+
+    if cancel.is_set():
+        raise FitCancelledError("Fit cancelled by user.")
+    python, base, package = installation(*paths)
+    env = os.environ.copy()
+    env.pop("PYTHONHOME", None)
+    env.pop("PYTHONPATH", None)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+    elif "_PYI_APPLICATION_HOME_DIR" in env:
+        env.pop("LD_LIBRARY_PATH", None)
+    env["CONDA_PREFIX"] = str(base)
+    env["PATH"] = os.pathsep.join(
+        [str(base / part) for part in (".", "Library/bin", "Scripts", "bin")]
+        + [env.get("PATH", "")]
+    )
+    with tempfile.TemporaryDirectory(prefix="mds-gsas-") as tmp:
+        folder = Path(tmp)
+        (folder / "input.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
+        (folder / "fit.py").write_text(SCRIPT, encoding="utf-8")
+        np.savetxt(folder / "data.xye", np.column_stack((x, y, 1 / np.sqrt(weights))), fmt="%.17g")
+        deadline = monotonic() + timeout
+        with (
+            (folder / "log").open("wb") as log,
+            subprocess.Popen(
+                [str(python), "-I", "-X", "utf8", "fit.py", package],
+                cwd=tmp,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ) as process,
+        ):
+            while process.poll() is None:
+                if cancel.wait(0.1) or monotonic() > deadline:
+                    process.kill()
+                    if cancel.is_set():
+                        raise FitCancelledError("Fit cancelled by user.")
+                    raise TimeoutError("GSAS-II timed out.")
+        if process.returncode:
+            raise ValueError(
+                "GSAS-II: " + (folder / "log").read_text(encoding="utf-8", errors="replace")[-1300:]
+            )
+        summary = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        with np.load(folder / "result.npz", allow_pickle=False) as output:
+            arrays = dict(output)
+        if not np.allclose(arrays["x"], x, atol=1e-8, rtol=0) or not all(
+            np.isfinite(a).all() for a in arrays.values()
+        ):
+            raise ValueError("GSAS-II returned invalid data or a different angular grid.")
+        return summary, arrays
+
+
+def probe(paths):
+    x = np.linspace(10, 60, 2501)
+    y = 100 * np.exp(-(((x - 22.21) / 0.07) ** 2))
+    options = defaults()
+    options["refine"] = []
+    summary, arrays = execute(
+        paths,
+        dict(
+            options=options,
+            zero=0.0,
+            lam=CU_ALPHA1,
+            doublet=False,
+            group="P m -3 m",
+            cell=[4.0, 4.0, 4.0, 90.0, 90.0, 90.0],
+            range=[10.0, 60.0],
+            excluded=[],
+            cycles=4,
+        ),
+        x,
+        y,
+        np.ones_like(y),
+        Event(),
+        120,
+    )
+    if not arrays["refs"].size or arrays["y"].max() <= 0:
+        raise ValueError("GSAS-II did not calculate a diffraction peak.")
+    return summary["version"]
+
+
+def fit(config, cancel):
+    from .peak_fitting.optimizer import _fit_masks, _weights, constrained_fit_cell
+
+    mask, excluded = _fit_masks(config)
+    if mask.sum() < 4 or not np.all(np.diff(config.x) > 0) or not np.isfinite(config.y).all():
+        raise ValueError("GSAS-II requires finite data and increasing 2θ.")
+    weights = np.ones_like(config.x, dtype=float)
+    weights[mask] = _weights(config.y, config, mask)
+    p = config.parameters
+    cell = constrained_fit_cell(
+        config.initial_cell, {k: v.value for k, v in p.items() if k in CELL}, config.crystal_system
+    )
+    doublet = config.radiation == DOUBLET
+    options = config.gsas
+    flags = set(options["refine"])
+    if doublet:
+        flags.discard("Lam")
+    else:
+        flags.discard("I(L2)/I(L1)")
+    incompatible = (
+        ("Shift", "Transparency")
+        if options["geometry"] == "Debye-Scherrer"
+        else ("DisplaceX", "DisplaceY")
+    )
+    flags.difference_update(incompatible)
+    options = {**options, "refine": sorted(flags)}
+    if "Cell" in flags and "HStrain" in flags:
+        raise ValueError("Refine Cell and HStrain separately for a single histogram.")
+    baseline = (
+        np.zeros_like(config.y) if config.current_background is None else config.current_background
+    )
+    payload = dict(
+        options=options,
+        group=config.space_group,
+        cell=astuple(cell),
+        range=config.fit_range,
+        excluded=config.excluded_ranges,
+        cycles=config.le_bail_cycles,
+        doublet=doublet,
+        lam=CU_ALPHA1 if doublet else p["wavelength"].value,
+        lam2=CU_ALPHA2,
+        ratio=config.alpha2_ratio,
+        zero=p["zero_shift"].value,
+    )
+    summary, data = execute(
+        local_paths(), payload, config.x, config.y - baseline, weights, cancel or Event()
+    )
+    params = {
+        k: replace(v, refine=False, standard_error=None, status="Fixed")
+        for k, v in p.items()
+        if k in (*CELL, "wavelength", "zero_shift")
+    }
+    values = summary["params"]
+    for key, value in zip(CELL, summary["cell"], strict=True):
+        if key in params:
+            params[key].value = value
+            params[key].refine = "Cell" in flags
+            if params[key].refine:
+                params[key].standard_error = summary.get("cell_errors", {}).get(key)
+    for name, value in values.items():
+        key = str({"Zero": "zero_shift", "Lam": "wavelength", "Lam1": "wavelength"}.get(name, name))
+        if key not in params:
+            params[key] = FitParameter(key, value, -1e15, 1e15)
+        item = params[key]
+        item.value = value
+        if name.startswith("Size["):
+            item.unit = "µm"
+        item.refine = (
+            name.split("[")[0] in flags
+            or (name.startswith("D") and name[1:].isdigit() and "HStrain" in flags)
+            or (name.startswith("Peak ") and "Peaks" in flags)
+        )
+    for item in params.values():
+        if item.refine:
+            item.status = "Refined"
+    groups = []
+    for i, (row, width) in enumerate(zip(data["refs"], data["widths"], strict=True), 1):
+        hkl = (int(row[0]), int(row[1]), int(row[2]))
+        d, pos, intensity = map(float, row[[4, 5, 8]])
+        reflection = PeakReflection(
+            config.phase_id, config.phase_name, hkl, (hkl,), pos, d, intensity
+        )
+        groups.append(
+            ReflectionGroup(
+                i,
+                config.phase_id,
+                config.phase_name,
+                (reflection,),
+                pos,
+                d,
+                intensity,
+                pos,
+                d,
+                intensity,
+                float(width),
+                status="GSAS-II Fobs²",
+            )
+        )
+    calculated = data["y"] + baseline
+    outside = ~(mask | excluded)
+    calculated[outside] = np.nan
+    residual = config.y - calculated
+    weighted = residual * np.sqrt(weights)
+    denom = np.linalg.norm(config.y[mask] * np.sqrt(weights[mask]))
+    if not denom:
+        raise ValueError("No observed intensity in range.")
+    info = ", ".join(f"{k}={v:.7g}" for k, v in values.items())
+    message = (
+        f"{summary['version']} · Le Bail {config.le_bail_cycles} · {summary['message']}\n{info}"
+    )
+    stats = FitStatistics(
+        summary["converged"],
+        message,
+        int(mask.sum()),
+        summary["count"],
+        len(groups),
+        len(groups),
+        int(excluded.sum()),
+        float(np.sum(residual[mask] ** 2)),
+        float(np.sqrt(np.mean(residual[mask] ** 2))),
+        float(np.abs(residual[mask]).sum() / np.abs(config.y[mask]).sum()),
+        float(np.linalg.norm(weighted[mask]) / denom),
+        None,
+        summary["cycles"],
+        config.le_bail_cycles,
+    )
+    return PeakFitResult(
+        params,
+        groups,
+        config.x,
+        config.y,
+        calculated,
+        data["bg"] + baseline,
+        residual,
+        weighted,
+        mask,
+        excluded,
+        stats,
+    )

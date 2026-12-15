@@ -396,6 +396,10 @@ class SequentialLeBailWindow(QMainWindow):
         right.addWidget(heading)
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        from .gsas_controls import EngineSelector
+        self.engine = EngineSelector()
+        self.engine.changed.connect(self.strategy_changed)
+        form.addRow(tr("Le Bail engine"), self.engine)
         self.mode = choice(MODES)
         self.phase = QComboBox()
         self.phase.currentTextChanged.connect(self.phase.setToolTip)
@@ -469,13 +473,18 @@ class SequentialLeBailWindow(QMainWindow):
         if not strategy.phase_id and self.phase.count():
             strategy.phase_id = str(self.phase.itemData(0))
         self.phase.setCurrentIndex(self.phase.findData(strategy.phase_id))
+        self.engine.restore(strategy.gsas)
         self.mode.setCurrentIndex(self.mode.findData(strategy.mode))
         self.radiation.setCurrentIndex(max(0, self.radiation.findData(strategy.radiation)))
         self.show_wavelength_hint()
         self.wavelength.setText("" if strategy.wavelength is None else str(strategy.wavelength))
         self.preset.setText(tr(strategy.preset))
         self.failure.setText(tr(strategy.failure))
-        self.stages.setText("\n".join(f"{i}. {tr(stage.name)}" for i, stage in enumerate(strategy.stages, 1) if stage.enabled))
+        if strategy.gsas:
+            cycles = sum(stage.cycles for stage in strategy.stages if stage.enabled)
+            self.stages.setText(f"GSAS-II · Le Bail × {cycles}\n" + ", ".join(strategy.gsas["refine"]))
+        else:
+            self.stages.setText("\n".join(f"{i}. {tr(stage.name)}" for i, stage in enumerate(strategy.stages, 1) if stage.enabled))
         branch = self.map_branch.currentData()
         self.map_branch.clear()
         self.map_branch.addItem(tr("All branches"), "")
@@ -688,7 +697,7 @@ class SequentialLeBailWindow(QMainWindow):
         except ValueError:
             self.statusBar().showMessage(tr("Wavelength must be positive."))
             return False
-        strategy = replace(self.sequence.strategy, phase_id=str(self.phase.currentData() or ""),
+        strategy = replace(self.sequence.strategy, gsas=self.engine.value(), phase_id=str(self.phase.currentData() or ""),
                            mode=str(self.mode.currentData()), radiation=str(self.radiation.currentData()), wavelength=wavelength)
         try:
             strategy.fit_range = self.fit_range.fitted_range()
@@ -825,6 +834,12 @@ class SequentialLeBailWindow(QMainWindow):
                     break
                 try:
                     config, _ = configuration(dataset, phase, replace(options, background="No background"), row, [], cancel, cache)
+                    if config.gsas:
+                        from .gsas import installation, local_paths
+                        installation(*local_paths())
+                        if not any(stage.enabled for stage in options.stages):
+                            raise ValueError("Enable a refinement stage.")
+                        continue
                     groups = group_reflections(config.reflections, fwhm_deg=config.parameters["fwhm"].value,
                                                grouping_factor=config.grouping_factor, fit_range=config.fit_range,
                                                excluded_ranges=config.excluded_ranges)
@@ -1195,7 +1210,10 @@ class SequentialLeBailWindow(QMainWindow):
         pattern_axis = cast(Any, self.pattern_plot.getPlotItem()).getAxis("bottom")
         pattern_axis.setStyle(showValues=not show_residual)
         pattern_axis.label.setVisible(not show_residual and pattern_axis.label.isVisible())
-        parameters = [item for item in fit.parameters.values() if item.name in PARAMETERS] if fit else []
+        external = bool(fit and fit.statistics.message.startswith("GSAS-II"))
+        if header := self.reflections.horizontalHeaderItem(2):
+            header.setText("Fobs²" if external else tr("Area"))
+        parameters = [item for item in fit.parameters.values() if external or item.name in PARAMETERS] if fit else []
         self.parameters.setRowCount(len(parameters))
         for i, item in enumerate(parameters):
             for j, value in enumerate((item.name, f"{item.value:.7g}", tr("Fixed") if not item.refine else self.number(item.standard_error))):
@@ -1505,7 +1523,7 @@ class SequentialLeBailWindow(QMainWindow):
             document = phase_document(cif)
             cell_, _sites, _warnings = extract_cif_tables(document)
             symmetry = extract_cif_symmetry(document)
-            record = assemble_result(result, options, row, [], set(), 0., checksum, ["Applied from Peak Fitting."],
+            record = assemble_result(result, options, row, [], set(), 0., checksum, ["Applied from Peak Fitting.", result.statistics.message],
                                      initial_cell=cell_, crystal_system=symmetry.crystal_system)
             record["manual_fit"] = {"fit_range": settings.fit_range, "excluded": settings.excluded_ranges,
                                     "radiation": settings.radiation, "cycles": settings.le_bail_cycles,

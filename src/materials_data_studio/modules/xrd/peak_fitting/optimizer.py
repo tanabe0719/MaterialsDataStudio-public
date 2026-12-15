@@ -720,6 +720,9 @@ def fit_pattern(
     cancel_event: Event | None = None,
 ) -> PeakFitResult:
     """Fit one experimental angle-dispersive dataset against one CIF phase."""
+    if configuration.gsas:
+        from ..gsas import fit
+        return fit(configuration, cancel_event)
     from scipy.optimize import least_squares
 
     x = np.asarray(configuration.x, dtype=float)

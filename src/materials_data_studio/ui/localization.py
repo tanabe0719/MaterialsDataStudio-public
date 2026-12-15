@@ -655,6 +655,29 @@ JA.update({
 })
 
 
+JA.update({
+    "Le Bail engine": "Le Bailエンジン",
+    "GSAS-II settings…": "GSAS-II設定…",
+    "Connection": "接続",
+    "Installation folder": "インストールフォルダー",
+    "Python environment": "Python環境",
+    "GSASII package parent": "GSASIIの親フォルダー",
+    "Test connection": "接続テスト",
+    "Instrument": "装置",
+    "Broadening": "ピーク幅",
+    "geometry": "測定配置",
+    "Size model": "結晶子サイズモデル",
+    "Size axis": "結晶子サイズの軸",
+    "Mustrain model": "微ひずみモデル",
+    "Mustrain axis": "微ひずみの軸",
+    "Automatic by symmetry": "対称性から自動設定",
+    "Background peaks": "背景ピーク",
+    "Le Bail extracts Fobs². Use Cell or HStrain independently. Lam applies to single wavelengths and the ratio to doublets.": "Le BailでFobs²を抽出します。CellとHStrainは個別に精密化してください。単色線ではLam、二重線では強度比を精密化できます。",
+    "Comma-separated components in GSAS-II order. Leave HStrain blank for zeros.": "GSAS-IIの成分順にカンマ区切りで入力します。HStrainは空欄で全成分が0になります。",
+    "Enter position, intensity, σ², γ per peak. Separate peaks with semicolons.": "位置、強度、σ²、γをカンマ区切りで入力し、複数のピークはセミコロンで区切ります。",
+})
+
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text

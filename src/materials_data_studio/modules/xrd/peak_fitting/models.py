@@ -89,6 +89,8 @@ class FitConfiguration:
     alpha2_ratio: float = 0.5
     max_evaluations: int | None = None
     group_intensity_seeds: dict[tuple[tuple[int, int, int], ...], float] = field(default_factory=dict)
+    gsas: dict = field(default_factory=dict)
+    space_group: str = ""
 
 
 @dataclass(slots=True)

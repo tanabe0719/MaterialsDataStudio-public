@@ -51,8 +51,8 @@ from materials_data_studio.core.models import (
 from materials_data_studio.core.project_state import ProjectState
 from materials_data_studio.core.workers import Worker
 from materials_data_studio.modules.xrd.cif_backend import (
+    extract_cell,
     extract_cif_symmetry,
-    extract_cif_tables,
 )
 from materials_data_studio.modules.xrd.peak_fitting.configuration import (
     initial_parameters,
@@ -473,6 +473,10 @@ class XrdPeakFittingWindow(QMainWindow):
         selection.setProperty("sidebarPanel", True)
         selection_form = QFormLayout(selection)
         selection_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        from ..gsas_controls import EngineSelector
+        self.engine = EngineSelector()
+        self.engine.changed.connect(self._engine_changed)
+        selection_form.addRow(tr("Le Bail engine"), self.engine)
         selection_form.addRow("CIF phase", self.phase_combo)
         selection_form.addRow(self.phase_enabled)
         selection_form.addRow("2θ minimum (deg)", self.fit_min)
@@ -772,6 +776,17 @@ class XrdPeakFittingWindow(QMainWindow):
         self._rebuild_parameters()
         self._refresh_plots()
 
+    def _engine_changed(self) -> None:
+        external = bool(self.engine.value())
+        for control in (self.intensity_mode, self.grouping_factor, self.loss):
+            control.setEnabled(not external)
+        self.reflection_table.setHorizontalHeaderItem(9, QTableWidgetItem("Fobs²" if external else tr("Fit area")))
+        for column in (0, 4, 6, 8):
+            self.reflection_table.setColumnHidden(column, external)
+        for column in (4, 5):
+            self.parameter_table.setColumnHidden(column, external)
+        self._model_options_changed()
+
     def _model_options_changed(self) -> None:
         if self._restoring:
             return
@@ -830,12 +845,14 @@ class XrdPeakFittingWindow(QMainWindow):
         if dataset is None or phase is None:
             return {}
         document = phase_document(phase)
-        cell, _sites, _warnings = extract_cif_tables(document)
+        cell = extract_cell(document)
         symmetry = extract_cif_symmetry(document)
         _x, y = self._experimental_arrays(dataset)
         return initial_parameters(phase, cell, symmetry, float(dataset.metadata.get("wavelength_a", 1.540598)), y)
 
     def _reflections(self):
+        if self.engine.value():
+            return ()
         phase = self._phase()
         if phase is None:
             return ()
@@ -923,6 +940,17 @@ class XrdPeakFittingWindow(QMainWindow):
                         self._area_refine.get(group.group_id, True),
                     ),
                 )
+        if self.engine.value():
+            from ..gsas import CELL
+            flags = self.engine.options["refine"]
+            parameters = {key: value for key, value in parameters.items() if key in (*CELL, "wavelength", "zero_shift")}
+            for key, value in parameters.items():
+                value.refine = ("Cell" if key in CELL else "Zero" if key == "zero_shift" else "Lam") in flags
+                if key == "wavelength" and self.radiation.currentData() == "Cu Kα1/2":
+                    value.refine = False
+            if supplied:
+                parameters.update({key: value for key, value in supplied.items()
+                                   if key not in {"fwhm", "eta", "phase_scale", "displacement"} and not key.startswith("area_")})
         self._fill_parameter_table(parameters)
 
     def _fill_parameter_table(
@@ -951,6 +979,7 @@ class XrdPeakFittingWindow(QMainWindow):
                 else:
                     checkbox = QCheckBox()
                     checkbox.setChecked(parameter.refine)
+                    checkbox.setEnabled(not self.engine.value())
                     checkbox.toggled.connect(self._parameter_checkbox_changed)
                     self.parameter_table.setCellWidget(row, 0, checkbox)
                 label = (
@@ -981,7 +1010,9 @@ class XrdPeakFittingWindow(QMainWindow):
                     item.setToolTip(value)
                     if column in {2, 3, 4, 5}:
                         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                    if column in {3, 6, 7}:
+                    derived = name not in {"a", "b", "c", "alpha", "beta", "gamma", "zero_shift", "wavelength"}
+                    fixed_wave = name == "wavelength" and self.radiation.currentData() == "Cu Kα1/2"
+                    if column in {3, 6, 7} or (self.engine.engine.currentIndex() and (derived or fixed_wave)):
                         item.setFlags(
                             item.flags() & ~Qt.ItemFlag.ItemIsEditable
                         )
@@ -1030,7 +1061,7 @@ class XrdPeakFittingWindow(QMainWindow):
             raise ValueError("Select and enable an experimental dataset and CIF phase.")
         x, y = self._experimental_arrays(dataset)
         document = phase_document(phase)
-        cell, _sites, _warnings = extract_cif_tables(document)
+        cell = extract_cell(document)
         symmetry = extract_cif_symmetry(document)
         current_background = dataset.processed_data.get("background")
         if current_background is not None:
@@ -1090,6 +1121,7 @@ class XrdPeakFittingWindow(QMainWindow):
             le_bail_cycles=self.le_bail_cycles.value(),
             radiation=self.radiation.currentData(),
             alpha2_ratio=self.alpha2_ratio.value(),
+            gsas=self.engine.value(), space_group=symmetry.name,
         )
 
     def _run_or_stop_fit(self) -> None:
@@ -1106,12 +1138,12 @@ class XrdPeakFittingWindow(QMainWindow):
             configuration = self._configuration()
             groups = group_reflections(
                 configuration.reflections,
-                fwhm_deg=configuration.parameters["fwhm"].value,
+                fwhm_deg=configuration.parameters["fwhm"].value if not configuration.gsas else 0.1,
                 grouping_factor=configuration.grouping_factor,
                 fit_range=configuration.fit_range,
                 excluded_ranges=configuration.excluded_ranges,
             )
-            warnings = correlation_safeguards(configuration, len(groups))
+            warnings = [] if configuration.gsas else correlation_safeguards(configuration, len(groups))
             if warnings:
                 response = QMessageBox.question(
                     self,
@@ -1253,6 +1285,7 @@ class XrdPeakFittingWindow(QMainWindow):
             not fitting and self._undo_fit_state is not None
         )
         self.reset_button.setEnabled(not fitting)
+        self.engine.setEnabled(not fitting)
         self.parameter_table.setEnabled(not fitting)
         self.le_bail_cycles.setEnabled(not fitting)
         self.dataset_combo.setEnabled(not fitting and self.sequence_apply is None)
@@ -1321,9 +1354,13 @@ class XrdPeakFittingWindow(QMainWindow):
         except Exception:
             return
         try:
-            calculated, background, groups = preview_pattern(
-                self._configuration()
-            )
+            if self.engine.value():
+                if self._result is None:
+                    calculated, background, groups = np.full_like(observed, np.nan), np.zeros_like(observed), []
+                else:
+                    calculated, background, groups = self._result.calculated, self._result.background, self._result.groups
+            else:
+                calculated, background, groups = preview_pattern(self._configuration())
         except Exception:
             if self._result is not None and np.array_equal(self._result.x, x):
                 calculated = self._result.calculated
@@ -1485,7 +1522,7 @@ class XrdPeakFittingWindow(QMainWindow):
                 checkbox.setChecked(
                     self._area_refine.get(group.group_id, True) and independent
                 )
-                checkbox.setEnabled(independent)
+                checkbox.setEnabled(independent and not self.engine.value())
                 if not independent:
                     checkbox.setToolTip(
                         "Area refinement is controlled by Phase scale in CIF "
@@ -1582,7 +1619,7 @@ class XrdPeakFittingWindow(QMainWindow):
             f"{fitted_position:.7g} deg\n"
             f"d calc/fit: {group.calculated_d_a:.7g} / {fitted_d:.7g} Å\n"
             f"Icalc: {group.calculated_intensity:.7g}; "
-            f"area: {group.fitted_area:.7g}"
+            f"{'Fobs²' if self.engine.value() else 'area'}: {group.fitted_area:.7g}"
         )
         self.reflection_hover.setPos(float(positions[index]), float(cursor.y()))
         self.reflection_hover.show()
@@ -1639,6 +1676,7 @@ class XrdPeakFittingWindow(QMainWindow):
     def open_sequence_input(self, dataset_id, phase_id, options, result, apply) -> None:
         self.sequence_apply = apply
         self.restore_state({
+            "gsas": options.gsas,
             "selected_dataset_id": dataset_id, "selected_phase_id": phase_id,
             "fit_range": list(options.fit_range) if options.fit_range else None, "excluded_ranges": options.excluded,
             "intensity_mode": "independent", "grouping_factor": options.peak_grouping, "radiation": options.radiation,
@@ -1683,6 +1721,10 @@ class XrdPeakFittingWindow(QMainWindow):
             self.status.appendPlainText("Applied to the sequence." if applied else "The sequence or source changed. Reopen this pattern from the sequence.")
             return
         dialog = ApplyPeakFitDialog(self)
+        if self.engine.value():
+            for key in ("profile", "scale", "shifts"):
+                dialog.options[key].setChecked(False)
+                dialog.options[key].setEnabled(False)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.apply_callback(
@@ -1800,6 +1842,7 @@ class XrdPeakFittingWindow(QMainWindow):
             parameters = {}
             exclusions = []
         return {
+            "gsas": self.engine.value(),
             "selected_dataset_id": self.dataset_combo.currentData(),
             "selected_phase_id": self.phase_combo.currentData(),
             "phase_enabled": self.phase_enabled.isChecked(),
@@ -1829,6 +1872,7 @@ class XrdPeakFittingWindow(QMainWindow):
         try:
             self._result = None
             self._set_result_actions(False)
+            self.engine.restore(state.get("gsas"))
             dataset_index = self.dataset_combo.findData(
                 state.get("selected_dataset_id")
             )

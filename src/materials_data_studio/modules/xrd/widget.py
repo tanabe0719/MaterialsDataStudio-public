@@ -2469,7 +2469,7 @@ class XrdWidget(QWidget):
         parameters = {key: configuration.parameters[key] for key in PARAMETERS if key in configuration.parameters}
         seeds = result.parameters if result is not None else parameters
         options = Strategy(
-            preset="Custom", phase_id=configuration.phase_id, radiation=configuration.radiation,
+            preset="Custom", phase_id=configuration.phase_id, radiation=configuration.radiation, gsas=configuration.gsas,
             wavelength=seeds["wavelength"].value, alpha2_ratio=configuration.alpha2_ratio,
             peak_grouping=configuration.grouping_factor, fit_range=configuration.fit_range,
             excluded=configuration.excluded_ranges, weighting=configuration.weighting, loss=configuration.loss,
