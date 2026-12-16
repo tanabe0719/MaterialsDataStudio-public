@@ -614,7 +614,7 @@ class XrdWidget(QWidget):
         self._orientation_form.setProperty("wrapInspectorRows", True)
         self._cif_profile_controls_ready = False
         self._show_cif_profile_controls(False)
-        self.peak_fitting_card = QGroupBox("CIF-Constrained Peak Fitting")
+        self.peak_fitting_card = QGroupBox("XRD Peak Fitting")
         peak_fitting_layout = QVBoxLayout(self.peak_fitting_card)
         for action_button in (self.open_phase_search_button, self.open_peak_fitting_button, self.open_sequence_button):
             peak_fitting_layout.addWidget(action_button)
@@ -2415,10 +2415,10 @@ class XrdWidget(QWidget):
             and not dataset.metadata.get("fit_model")
             and str(dataset.metadata.get("source_axis", "two_theta")) == AxisType.TWO_THETA.value
         ]
-        enabled = bool(phases and experimental)
+        enabled = bool(experimental)
         self.open_peak_fitting_button.setEnabled(enabled)
-        if not phases:
-            explanation = "Load a simulated CIF phase to enable peak fitting."
+        if not phases and experimental:
+            explanation = tr("Choose a CIF or enter a space group and starting cell.")
         elif not experimental:
             explanation = "Load an angle-dispersive experimental 2θ dataset to enable peak fitting."
         else:
@@ -2469,7 +2469,7 @@ class XrdWidget(QWidget):
         parameters = {key: configuration.parameters[key] for key in PARAMETERS if key in configuration.parameters}
         seeds = result.parameters if result is not None else parameters
         options = Strategy(
-            preset="Custom", phase_id=configuration.phase_id, radiation=configuration.radiation, gsas=configuration.gsas,
+            preset="Custom", phase_id=configuration.phase_id, radiation=configuration.radiation, gsas=configuration.gsas, models=configuration.models,
             wavelength=seeds["wavelength"].value, alpha2_ratio=configuration.alpha2_ratio,
             peak_grouping=configuration.grouping_factor, fit_range=configuration.fit_range,
             excluded=configuration.excluded_ranges, weighting=configuration.weighting, loss=configuration.loss,

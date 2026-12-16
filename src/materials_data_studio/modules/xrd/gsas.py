@@ -89,7 +89,7 @@ def local_paths():
     return [str(settings.value(key, "")) for key in ("installation", "python", "source")]
 
 
-def execute(paths, payload, x, y, weights, cancel, timeout=3600):
+def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     from .peak_fitting.optimizer import FitCancelledError
 
     if cancel.is_set():
@@ -124,7 +124,23 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600):
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             ) as process,
         ):
+            stage = ""
             while process.poll() is None:
+                if progress:
+                    with (folder / "log").open("rb") as stream:
+                        stream.seek(max(0, log.tell() - 4096))
+                        tail = stream.read()
+                    for tag, percent in (
+                        (b"refinement", 70),
+                        (b"intensities", 35),
+                        (b"reflections", 15),
+                    ):
+                        if b"MDS: " + tag in tail:
+                            if stage == tag.decode():
+                                break
+                            stage = tag.decode()
+                            progress(percent, "GSAS-II · " + stage)
+                            break
                 if cancel.wait(0.1) or monotonic() > deadline:
                     process.kill()
                     if cancel.is_set():
@@ -173,7 +189,54 @@ def probe(paths):
     return summary["version"]
 
 
-def fit(config, cancel):
+def flag_for(name: str) -> str:
+    if name.startswith("P") and "." in name:
+        name = name.split(".", 1)[1]
+    if name in CELL:
+        return "Cell"
+    if name.startswith("D") and name[1:].isdigit():
+        return "HStrain"
+    if name.startswith("Peak "):
+        return "Peaks"
+    return {"zero_shift": "Zero", "wavelength": "Lam"}.get(name, name.split("[")[0])
+
+
+def seed(options, parameters):
+    from copy import deepcopy
+
+    options = deepcopy(options)
+    seen = set()
+    options["phase_seeds"] = {}
+    for key, item in parameters.items():
+        if key.startswith("P") and "." in key:
+            prefix, label = key.split(".", 1)
+            group = flag_for(label)
+            if group in ("Size", "Mustrain", "HStrain") or label == "eA":
+                options["phase_seeds"].setdefault(prefix, {}).setdefault(
+                    "HStrain" if label == "eA" else group, []
+                ).append(item.value)
+    for key, item in parameters.items():
+        value = item.value
+        group = flag_for(key)
+        if key in options["values"]:
+            options["values"][key] = value
+        elif group in ("Size", "Mustrain", "Background", "HStrain") and not key.startswith("P"):
+            if group not in seen:
+                options[group] = []
+                seen.add(group)
+            options[group].append(value)
+        elif key.startswith("Peak "):
+            _, i, k = key.split()
+            if int(i) <= len(options["peaks"]):
+                options["peaks"][int(i) - 1][
+                    ["position", "intensity", "sigma²", "gamma"].index(k)
+                ] = value
+    if options.get("backend") != "FullProf" and "eA" in parameters and options["HStrain"]:
+        options["HStrain"].append(parameters["eA"].value)
+    return options
+
+
+def fit(config, cancel, progress=None):
     from .peak_fitting.optimizer import _fit_masks, _weights, constrained_fit_cell
 
     mask, excluded = _fit_masks(config)
@@ -204,7 +267,7 @@ def fit(config, cancel):
     baseline = (
         np.zeros_like(config.y) if config.current_background is None else config.current_background
     )
-    payload = dict(
+    payload: dict = dict(
         options=options,
         group=config.space_group,
         cell=astuple(cell),
@@ -217,13 +280,24 @@ def fit(config, cancel):
         ratio=config.alpha2_ratio,
         zero=p["zero_shift"].value,
     )
-    summary, data = execute(
-        local_paths(), payload, config.x, config.y - baseline, weights, cancel or Event()
+    from .le_bail_phases import current_models
+
+    models = current_models(config, {key: item.value for key, item in p.items()})
+    payload["models"] = [{k: m[k] for k in ("group", "system", "cell")} for m in models]
+    fullprof = options.get("backend") == "FullProf"
+    if fullprof:
+        from .fullprof import execute as run
+        from .fullprof import local_paths as paths
+    else:
+        run, paths = execute, local_paths
+    kwargs = {"progress": progress} if progress else {}
+    summary, data = run(
+        paths(), payload, config.x, config.y - baseline, weights, cancel or Event(), **kwargs
     )
     params = {
         k: replace(v, refine=False, standard_error=None, status="Fixed")
         for k, v in p.items()
-        if k in (*CELL, "wavelength", "zero_shift")
+        if k in (*CELL, "wavelength", "zero_shift") or (k.startswith("P") and "." in k)
     }
     values = summary["params"]
     for key, value in zip(CELL, summary["cell"], strict=True):
@@ -234,14 +308,21 @@ def fit(config, cancel):
                 params[key].standard_error = summary.get("cell_errors", {}).get(key)
     for name, value in values.items():
         key = str({"Zero": "zero_shift", "Lam": "wavelength", "Lam1": "wavelength"}.get(name, name))
+        if (
+            key.startswith("P")
+            and "." in key
+            and key.split(".", 1)[1] in CELL
+            and key not in params
+        ):
+            continue
         if key not in params:
             params[key] = FitParameter(key, value, -1e15, 1e15)
         item = params[key]
         item.value = value
-        if name.startswith("Size["):
+        if name.split(".")[-1].startswith("Size["):
             item.unit = "µm"
         item.refine = (
-            name.split("[")[0] in flags
+            flag_for(name) in flags
             or (name.startswith("D") and name[1:].isdigit() and "HStrain" in flags)
             or (name.startswith("Peak ") and "Peaks" in flags)
         )
@@ -252,14 +333,13 @@ def fit(config, cancel):
     for i, (row, width) in enumerate(zip(data["refs"], data["widths"], strict=True), 1):
         hkl = (int(row[0]), int(row[1]), int(row[2]))
         d, pos, intensity = map(float, row[[4, 5, 8]])
-        reflection = PeakReflection(
-            config.phase_id, config.phase_name, hkl, (hkl,), pos, d, intensity
-        )
+        model = models[int(data["phase_indices"][i - 1])] if "phase_indices" in data else models[0]
+        reflection = PeakReflection(model["id"], model["name"], hkl, (hkl,), pos, d, intensity)
         groups.append(
             ReflectionGroup(
                 i,
-                config.phase_id,
-                config.phase_name,
+                model["id"],
+                model["name"],
                 (reflection,),
                 pos,
                 d,
@@ -268,10 +348,12 @@ def fit(config, cancel):
                 d,
                 intensity,
                 float(width),
-                status="GSAS-II Fobs²",
+                status="FullProf intensity" if fullprof else "GSAS-II Fobs²",
             )
         )
     calculated = data["y"] + baseline
+    if not np.isfinite(calculated[mask]).all():
+        raise ValueError("Incomplete calculated intensities inside fit range")
     outside = ~(mask | excluded)
     calculated[outside] = np.nan
     residual = config.y - calculated

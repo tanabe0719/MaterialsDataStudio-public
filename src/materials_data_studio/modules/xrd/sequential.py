@@ -103,6 +103,7 @@ class Strategy:
     require_converged: bool = True
     carry_intensities: bool = False
     gsas: dict = field(default_factory=dict)
+    models: list[dict] = field(default_factory=list)
 
     @classmethod
     def restore(cls, data: dict[str, Any]) -> Strategy:
@@ -136,6 +137,7 @@ class Sequence:
     strategy: Strategy = field(default_factory=Strategy)
     segments: dict[str, dict[str, Any]] = field(default_factory=dict)
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    history: dict[str, list[dict]] = field(default_factory=dict)
 
     def state(self) -> dict[str, Any]:
         # Result records are immutable after publication. Keep the large encoded
@@ -143,7 +145,7 @@ class Sequence:
         return {"name": self.name, "sequence_id": self.sequence_id, "variable": self.variable,
                 "unit": self.unit, "reference_id": self.reference_id,
                 "patterns": [asdict(row) for row in self.patterns], "strategy": asdict(self.strategy),
-                "segments": self.segments.copy(), "results": self.results.copy()}
+                "segments": self.segments.copy(), "results": self.results.copy(), "history": self.history.copy()}
 
     @classmethod
     def restore(cls, data: dict[str, Any]) -> Sequence:
@@ -152,7 +154,7 @@ class Sequence:
             variable=data.get("variable", "Pressure"), unit=data.get("unit", "GPa"),
             reference_id=data.get("reference_id", ""), patterns=[Pattern(**row) for row in data.get("patterns", [])],
             strategy=Strategy.restore(data.get("strategy", {})), segments=data.get("segments", {}).copy(),
-            results=data.get("results", {}).copy(),
+            results=data.get("results", {}).copy(), history=data.get("history", {}).copy(),
         )
 
     def effective(self, row: Pattern) -> Strategy:
@@ -165,10 +167,14 @@ class Sequence:
                     data[name] = value
         if row.phase_id:
             data["phase_id"] = row.phase_id
+        if data["models"] and data["phase_id"] != data["models"][0]["id"]:
+            data["models"] = []
         return Strategy.restore(data)
 
     def commit(self, dataset_id: str, record: dict[str, Any]) -> None:
         previous = self.results.get(dataset_id, {}).get("revision")
+        if previous and self.results[dataset_id].get("fit"):
+            self.history[dataset_id] = [*self.history.get(dataset_id, []), self.results[dataset_id]][-12:]
         self.results[dataset_id] = record
         if previous and previous != record.get("revision"):
             self.invalidate({previous})
@@ -254,6 +260,8 @@ def source_checksum(dataset: Dataset, phase: Dataset, strategy: Strategy) -> str
             digest.update(str(values.shape).encode())
             digest.update(memoryview(values).cast("B"))
     settings = asdict(strategy)
+    if not strategy.models:
+        settings.pop("models")
     if not strategy.gsas:
         settings.pop("gsas")  # Preserve checksums of existing MDS sequences.
     digest.update(json.dumps([dataset.metadata.get("wavelength_a"), dataset.metadata.get("radiation"),
@@ -389,6 +397,9 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
     reflections = reflection_cache.get(key) if reflection_cache is not None else None
     if options.gsas:
         reflections = ()
+    elif options.models:
+        from .le_bail_phases import reflections as generate
+        reflections = generate(options.models, wavelength, fit_range[1])
     elif reflections is None:
         sticks = simulate_cif(document, wavelength_a=wavelength, two_theta_range=envelope, occupancy_preview=False)
         if sticks.d_spacing_a is None:
@@ -414,11 +425,19 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
         background = np.asarray(saved_background, dtype=float)
     uncertainty = next((np.asarray(dataset.array(k), dtype=float) for k in ("intensity_error", "uncertainty", "sigma")
                         if k in dataset.raw_data or k in dataset.processed_data), None)
+    if options.models:
+        from .le_bail_phases import extra_parameters
+        for name, param in extra_parameters(options.models).items():
+            param.value = options.values.get(name, param.value)
+            if previous and name in previous[0]["values"]:
+                param.value = previous[0]["values"][name]
+                dependencies.add(previous[0]["revision"])
+            parameters[name] = param
     return FitConfiguration(
         dataset.dataset_id, dataset.display_name, phase.dataset_id, phase.display_name,
         phase.source_filename, x, observed, reflections, cell, symmetry.crystal_system, parameters,
         (fit_range[0], fit_range[1]), exclusions, intensity_mode="independent",
-        gsas=options.gsas, space_group=symmetry.name,
+        gsas=options.gsas, space_group=symmetry.name, models=options.models,
         grouping_factor=options.peak_grouping, current_background=background, uncertainty=uncertainty,
         weighting=options.weighting, loss=options.loss, radiation=options.radiation, alpha2_ratio=options.alpha2_ratio,
     ), dependencies
@@ -522,9 +541,9 @@ def materialize_cell(result: PeakFitResult, initial: UnitCell, symmetry: str) ->
 def assemble_result(result: PeakFitResult, options: Strategy, row: Pattern, previous: list[dict[str, Any]],
                     dependencies: set[str], elapsed: float, checksum: str, logs: list[str],
                     *, initial_cell: UnitCell, crystal_system: str) -> dict[str, Any]:
-    values = {name: parameter.value for name, parameter in result.parameters.items() if name in PARAMETERS}
+    values = {name: parameter.value for name, parameter in result.parameters.items() if name in PARAMETERS or (name.startswith("P") and "." in name)}
     errors = {name: parameter.standard_error if parameter.refine else 0. for name, parameter in result.parameters.items()
-              if name in PARAMETERS}
+              if name in PARAMETERS or (name.startswith("P") and "." in name)}
     geometry, geometry_errors = materialize_cell(result, initial_cell, crystal_system)
     values.update(geometry, Rwp=result.statistics.r_wp, Rp=result.statistics.r_p,
                   Cycles=float(result.statistics.cycles), Seconds=elapsed)
@@ -569,14 +588,22 @@ def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pat
         raise ValueError("Refinement limits must be positive.")
     if options.gsas:
         cycles = sum(stage.cycles for stage in stages)
-        progress(0, "GSAS-II · Le Bail")
-        result = fit_pattern(replace(config, le_bail_cycles=cycles), cancel_event=cancel)
+        progress(0, options.gsas.get("backend","GSAS-II")+" · Le Bail")
+        if previous and previous[0].get("strategy",{}).get("gsas")==options.gsas:
+            from .gsas import seed
+            prior = read_fit(previous[0])
+            if prior:
+                dependencies.add(previous[0]["revision"])
+                ratio=prior.parameters.get("I(L2)/I(L1)")
+                config=replace(config,gsas=seed(options.gsas,prior.parameters),
+                               alpha2_ratio=ratio.value if ratio else config.alpha2_ratio)
+        result = fit_pattern(replace(config, le_bail_cycles=cycles, external_progress=progress), cancel_event=cancel)
         return assemble_result(result, options, row, previous, dependencies,
                                monotonic() - start, source_checksum(dataset, phase, options),
                                [result.statistics.message], initial_cell=config.initial_cell,
                                crystal_system=config.crystal_system)
     seed_areas = {}
-    if options.carry_intensities and previous:
+    if options.carry_intensities and previous and len(options.models) < 2:
         prior = read_fit(previous[0])
         if prior is not None:
             dependencies.add(previous[0]["revision"])
@@ -586,7 +613,7 @@ def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pat
     for index, stage in enumerate(stages):
         if cancel.is_set():
             raise FitCancelledError("Refinement cancelled.")
-        parameters = {name: replace(param, refine=name in stage.refine, standard_error=None)
+        parameters = {name: replace(param, refine=name in stage.refine or (name.startswith("P") and name.split(".")[-1] in stage.refine), standard_error=None)
                       for name, param in config.parameters.items()}
         stage_config = replace(config, parameters=parameters, le_bail_cycles=stage.cycles,
                                le_bail_tolerance=stage.tolerance, max_evaluations=stage.max_evaluations,
@@ -596,7 +623,10 @@ def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pat
                                       f"{name} · {p.cycle}/{p.total_cycles} · Rwp {p.r_wp:.4g}"))
         logs.append(f"{stage.name}: {result.statistics.message} · Rwp {result.statistics.r_wp:.6g}")
         config = replace(config, parameters={name: result.parameters.get(name, param) for name, param in config.parameters.items()})
-        seed_areas = {reflection_identity(group): group.fitted_area for group in result.groups if group.enabled}
+        if len(options.models) > 1:
+            config.parameters.update({name: p for name, p in result.parameters.items() if name.startswith("area_")})
+        else:
+            seed_areas = {reflection_identity(group): group.fitted_area for group in result.groups if group.enabled}
     assert result is not None
     return assemble_result(result, options, row, previous, dependencies,
                            monotonic() - start, source_checksum(dataset, phase, options), logs,

@@ -211,6 +211,21 @@ class _GroupGeometry:
         return centers, group_d
 
 
+def _positions(config, groups, geometry, cell, values):
+    if len(config.models) < 2:
+        return geometry.at(cell, values["wavelength"], values["zero_shift"], values["displacement"])
+    from ..le_bail_phases import current_models
+    centers, spacings = np.empty(len(groups)), np.empty(len(groups))
+    for m in current_models(config, values):
+        indices = [i for i,g in enumerate(groups) if g.phase_id == m["id"]]
+        if not indices:
+            raise AnalysisError("No reflections in range for " + m["name"])
+        subset = _GroupGeometry.from_groups([groups[i] for i in indices])
+        centers[indices], spacings[indices] = subset.at(UnitCell(*m["cell"]), values["wavelength"],
+                                                       values["zero_shift"], values["displacement"])
+    return centers, spacings
+
+
 def _reflections_at_geometry(
     configuration: FitConfiguration,
     parameters: dict[str, FitParameter],
@@ -220,8 +235,13 @@ def _reflections_at_geometry(
     cell = constrained_fit_cell(
         configuration.initial_cell, values, configuration.crystal_system
     )
+    models = {}
+    if configuration.models:
+        from ..le_bail_phases import current_models
+        models = {m["id"]: UnitCell(*m["cell"]) for m in current_models(configuration, values)}
     updated = []
     for reflection in configuration.reflections:
+        cell = models.get(reflection.phase_id, cell)
         spacing = d_spacing(reflection.hkl, cell)
         position = shifted_two_theta(
             spacing,
@@ -605,12 +625,7 @@ def preview_pattern(
     cell = constrained_fit_cell(
         configuration.initial_cell, values, configuration.crystal_system
     )
-    centers, spacings = _GroupGeometry.from_groups(groups).at(
-        cell,
-        values["wavelength"],
-        values["zero_shift"],
-        values["displacement"],
-    )
+    centers, spacings = _positions(configuration, groups, _GroupGeometry.from_groups(groups), cell, values)
     fixed_parameters = {
         name: dataclasses.replace(parameter, refine=False)
         for name, parameter in parameters.items()
@@ -722,7 +737,7 @@ def fit_pattern(
     """Fit one experimental angle-dispersive dataset against one CIF phase."""
     if configuration.gsas:
         from ..gsas import fit
-        return fit(configuration, cancel_event)
+        return fit(configuration, cancel_event, configuration.external_progress)
     from scipy.optimize import least_squares
 
     x = np.asarray(configuration.x, dtype=float)
@@ -763,7 +778,7 @@ def fit_pattern(
     nonlinear_names = [
         name
         for name, parameter in parameters.items()
-        if name in _NONLINEAR_NAMES and parameter.refine
+        if (name in _NONLINEAR_NAMES or (name.startswith("P") and "." in name)) and parameter.refine
     ]
     independent = set(independent_lattice_parameters(configuration.crystal_system, configuration.initial_cell))
     nonlinear_names = [
@@ -826,12 +841,7 @@ def fit_pattern(
         cell = constrained_fit_cell(
             configuration.initial_cell, value_map, configuration.crystal_system
         )
-        centers, spacings = group_geometry.at(
-            cell,
-            value_map["wavelength"],
-            value_map["zero_shift"],
-            value_map["displacement"],
-        )
+        centers, spacings = _positions(configuration, groups, group_geometry, cell, value_map)
         solution = _solve_linear(
             x,
             observed,

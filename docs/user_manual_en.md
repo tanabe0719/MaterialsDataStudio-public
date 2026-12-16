@@ -415,22 +415,12 @@ plane, and adjust Alignment. A value of 1 gives random orientation, and lower
 values give stronger alignment. The plot updates as you commit each value.
 The settings are saved with the simulated phase in the session.
 
-### 3.5 CIF-constrained peak fitting
+### 3.5 XRD Peak Fitting
 
-This is single-phase whole-pattern fitting of one angle-dispersive XRD dataset
-against one CIF phase. It uses iterative Le Bail intensity extraction and a
-symmetric pseudo-Voigt profile. It is not Rietveld refinement.
-
-![Step 1 applies arPLS background](screenshots/96_xrd_fit_background.png)
-
-![Step 2 fitting workspace with controls, Parameters, and Reflection Groups](screenshots/06_peak_fitting.png)
-
-1. Import measured XRD and a CIF simulation.
-2. Select the measurement and open `Peak Fitting`.
-3. In **Step 1 · arPLS Background**, select the dataset and background smoothness, convergence ratio
-   and iteration limit; press **Apply arPLS Background**. This uses the same arPLS as the main Analysis
-   tab, subtracts the background and retains raw data. Completion enables Step 2.
-4. In **Step 2 · Fit settings**, select the phase, radiation, `Fit range` and optional `Excluded ranges`.
+1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
+2. Optionally set smoothness, convergence ratio and iteration limit in the fit panel and press **Apply arPLS**. Raw data are retained.
+3. Choose MDS, GSAS-II or FullProf. For multiple phases or work without a CIF, open **Le Bail phases…** and enter a space group and starting cell per phase or copy them from imported CIFs. Peak positions require initial cell lengths in Å and angles in degrees.
+4. Set radiation, fit range and excluded ranges.
    **Cu Kα1/2** fits a Bragg-constrained pair with an adjustable intensity ratio (default 0.5).
 5. Use **Parameters** below the plots to select what to refine and verify initial values and bounds.
 6. In `Reflection Groups`, choose `Refine area` for each Le Bail group.
@@ -443,8 +433,7 @@ intensity/area, FWHM, and status. Editing either range refreshes the rows
 immediately. Group-area refine controls are only in this table; the Parameters
 table identifies those rows as managed by Reflection Groups.
 
-The fit uses the arPLS background applied in Step 1 without estimating a second baseline.
-Changing datasets or closing/reopening returns to Step 1. A fitted reflection area is the total
+In the built-in engine, a fitted reflection area is the total
 area of its two Cu components.
 
 ![Fit log with the Le Bail cycle results and parameter changes](screenshots/06b_peak_fitting_progress.png)
@@ -461,12 +450,17 @@ Peak positions approximately follow
 `Reset to Initial` asks for confirmation before discarding ranges, options,
 parameters, and the current result.
 
-Current limitations are one phase and symmetric pseudo-Voigt profiles. Atomic
-coordinates, occupancy, displacement parameters, preferred orientation,
-anisotropic broadening, microstrain, and phase fractions are not refined. Do not
-report the result as Pawley or Rietveld refinement.
+**Repeat and restore fits**
 
-### Using GSAS-II for Le Bail fits
+Change refinement flags in Results → Parameters and run again from the latest parameters. External flags such as Cell apply to groups. Intensities are extracted anew. **Restore…** keeps up to 12 snapshots in the Peak Fitting window or per measurement in Sequential Le Bail. Use **Use fit as start** in the sequence to set starting values. Restoring after a strategy change may require recalculation. Atomic coordinates and phase fractions are outside the scope of these fits.
+
+**FullProf**
+
+In FullProf settings select the folder containing fp2k and test the connection. GSAS-II and FullProf each have local presets. Save, load, overwrite or delete presets independently of the installation path.
+
+FullProf extracts intensities. MDS varies cell, instrument, sample and background terms between batch runs. The counter shows actual batch calls. Width, strain and background peak conventions differ between engines. When Z or directional broadening is active, each reflection uses one of up to 99 profile blocks across all phases. Narrow the range if this limit is exceeded. Multiphase FullProf fits share size and strain settings.
+
+### Using GSAS-II### Using GSAS-II for Le Bail fits
 
 Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate local installation of GSAS-II.
 

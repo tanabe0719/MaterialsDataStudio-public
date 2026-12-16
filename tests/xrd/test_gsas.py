@@ -45,7 +45,7 @@ def test_sequence_uses_only_geometry_and_records_gsas(tmp_path, monkeypatch):
         sequential, "simulate_cif", lambda *a, **kw: pytest.fail("Unexpected structure factors")
     )
 
-    def execute(paths, payload, x, y, weights, cancel):
+    def execute(paths, payload, x, y, weights, cancel, progress=None):
         assert payload["group"] == "P m -3 m"
         assert payload["cell"] == (4.0, 4.0, 4.0, 90.0, 90.0, 90.0)
         assert "Lam" not in payload["options"]["refine"]

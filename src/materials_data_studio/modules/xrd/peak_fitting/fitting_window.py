@@ -198,12 +198,13 @@ class XrdPeakFittingWindow(QMainWindow):
         self.sequence_template = sequence_template
         self.sequence_apply: Callable[[PeakFitResult, FitConfiguration], bool] | None = None
         self.sequence_background: np.ndarray | None = None
-        self._background_ready = False
         self._background_busy = False
         self._background_stop = Event()
         self._fit_worker: Worker | None = None
         self._fit_cancel_event: Event | None = None
         self._pending_fit_state: dict[str, Any] | None = None
+        self.models: list[dict] = []
+        self._history: list[dict] = []
         self._undo_fit_state: dict[str, Any] | None = None
         self._result: PeakFitResult | None = None
         self._stale_fit = False
@@ -219,7 +220,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(80)
         self._preview_timer.timeout.connect(self._refresh_plots)
-        self.setWindowTitle("CIF-Constrained XRD Peak Fitting")
+        self.setWindowTitle("XRD Peak Fitting")
         self.resize(1320, 850)
         self._build_controls()
         self._build_layout()
@@ -299,7 +300,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self.background_mode = QComboBox()
         self.background_mode.addItem("Use current processed background", "current")
         self.background_mode.setToolTip(
-            "Apply arPLS background in Step 1 before fitting. Raw data are retained."
+            "Optional arPLS background. Raw data are retained."
         )
         self.background_order = QSpinBox()
         self.background_order.setRange(0, 8)
@@ -377,7 +378,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self.status = QPlainTextEdit()
         self.status.setReadOnly(True)
         self.status.setMaximumHeight(150)
-        self.status.setPlainText("Select an experimental dataset and CIF phase.")
+        self.status.setPlainText("Choose a CIF or enter a space group and starting cell.")
 
         self.run_button = QPushButton("Run Fit")
         button_role(self.run_button, "primary")
@@ -458,6 +459,10 @@ class XrdPeakFittingWindow(QMainWindow):
             template = QPushButton("Use as Sequential Template…")
             template.clicked.connect(self._send_sequence_template)
             left_buttons.append(template)
+        self.history_button = QPushButton(tr("Restore…"))
+        self.history_button.clicked.connect(self._restore_revision)
+        self.history_button.setEnabled(False)
+        left_buttons.append(self.history_button)
         left_actions = ActionBar([left_buttons])
         toolbar_layout.addWidget(left_actions)
         toolbar_layout.addStretch()
@@ -477,7 +482,10 @@ class XrdPeakFittingWindow(QMainWindow):
         self.engine = EngineSelector()
         self.engine.changed.connect(self._engine_changed)
         selection_form.addRow(tr("Le Bail engine"), self.engine)
-        selection_form.addRow("CIF phase", self.phase_combo)
+        selection_form.addRow(tr("Phase"), self.phase_combo)
+        self.phase_edit = QPushButton(tr("Le Bail phases…"))
+        self.phase_edit.clicked.connect(self._edit_phases)
+        selection_form.addRow(self.phase_edit)
         selection_form.addRow(self.phase_enabled)
         selection_form.addRow("2θ minimum (deg)", self.fit_min)
         selection_form.addRow("2θ maximum (deg)", self.fit_max)
@@ -542,13 +550,12 @@ class XrdPeakFittingWindow(QMainWindow):
         plots.setStretchFactor(0, 1)
         plots.setChildrenCollapsible(False)
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.steps = QTabWidget()
-        self.steps.setProperty("flatTabs", True)
+        self.steps = fit_page
         self.steps.setProperty("sidebarPanel", True)
         background_page = QWidget()
         background_layout = QFormLayout(background_page)
         background_layout.addRow("Experimental dataset", self.dataset_combo)
-        instructions = QLabel("Apply arPLS background before configuring the fit. Raw data are retained.")
+        instructions = QLabel("Optional arPLS background")
         instructions.setWordWrap(True)
         background_layout.addRow(instructions)
         self.arpls_smoothness = self._spin(1, 1e12, 1e5, 0)
@@ -563,40 +570,22 @@ class XrdPeakFittingWindow(QMainWindow):
         self.background_button.setProperty("primary", True)
         self.background_button.clicked.connect(self._apply_arpls)
         background_layout.addRow(self.background_button)
-        self.background_status = QLabel("Step 1: apply arPLS background before opening Step 2.")
+        self.background_status = QLabel("")
         self.background_status.setWordWrap(True)
         background_layout.addRow(self.background_status)
         compact_forms(background_page)
         background_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         background_layout.setContentsMargins(8, 8, 8, 8)
         background_page.setProperty("sidebarPanel", True)
-        background_scroll = FitSettingsScrollArea()
-        background_scroll.setProperty("sidebarPanel", True)
-        background_scroll.setWidgetResizable(True)
-        background_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        background_scroll.setWidget(background_page)
+        panel_layout.insertWidget(0, background_page)
         # Let fields use the form width even when a long dataset name or a
         # spin box's maximum value makes its preferred width unusually large.
         for form in (background_page, panel):
             for kind in (QComboBox, QAbstractSpinBox, QLineEdit):
                 for field in form.findChildren(kind):
                     field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.steps.setUsesScrollButtons(True)
-        self.steps.addTab(background_scroll, "1 · Background")
-        self.steps.setTabToolTip(0, "Step 1 · arPLS Background")
-        self.steps.addTab(fit_page, "2 · Fit")
-        self.steps.setTabToolTip(1, "Step 2 · Fit settings")
-        self.steps.setTabEnabled(1, False)
-        def show_step(index: int) -> None:
-            self.run_button.setVisible(index == 1)
-            self.progress_bar.setVisible(index == 1)
-            if index == 1:
-                results.setCurrentWidget(self.parameter_table)
-                if not self._results_drawer_chosen:
-                    self.results_drawer.toggle.setChecked(True)
-
-        self.steps.currentChanged.connect(show_step)
-        show_step(self.steps.currentIndex())
+        results.setCurrentWidget(self.parameter_table)
+        self.results_drawer.toggle.setChecked(True)
         splitter.addWidget(self.steps)
         focus.toggled.connect(self.steps.setHidden)
         splitter.addWidget(plots)
@@ -634,8 +623,6 @@ class XrdPeakFittingWindow(QMainWindow):
         if dataset is None or self._background_busy or self._fit_worker is not None:
             return
         self._background_busy = True
-        self._background_ready = False
-        self.steps.setTabEnabled(1, False)
         self.run_button.setEnabled(False)
         self._background_stop = Event()
         self.background_button.setEnabled(False)
@@ -654,11 +641,8 @@ class XrdPeakFittingWindow(QMainWindow):
                 self.state.modified = True
             self._result = None
             self._set_result_actions(False)
-            self._background_ready = True
-            self.steps.setTabEnabled(1, True)
-            self.steps.setCurrentIndex(1)
             self.run_button.setEnabled(self.phase_combo.count() > 0)
-            self.background_status.setText("arPLS background applied. Continue in Step 2.")
+            self.background_status.setText("arPLS background applied.")
             self._refresh_plots()
         task = run_task(self, "Apply arPLS Background", lambda: arpls_background(dataset.array("intensity"), **options, cancel_event=cancelled),
                         complete, state=self.state, dataset=dataset, cancelled=cancelled,
@@ -668,6 +652,7 @@ class XrdPeakFittingWindow(QMainWindow):
     def _background_finished(self) -> None:
         self._background_busy = False
         self.background_button.setEnabled(True)
+        self.run_button.setEnabled(bool(self._dataset() and self._phase()))
         self.dataset_combo.setEnabled(self.sequence_apply is None)
 
     def _populate_datasets(self) -> None:
@@ -685,6 +670,8 @@ class XrdPeakFittingWindow(QMainWindow):
     def _populate_phases(self) -> None:
         self.phase_combo.blockSignals(True)
         self.phase_combo.clear()
+        if self.models:
+            self.phase_combo.addItem(" + ".join(m["name"] for m in self.models), self.models[0]["id"])
         for phase in self.phase_datasets(self.state):
             self.phase_combo.addItem(phase.display_name, phase.dataset_id)
         self.phase_combo.blockSignals(False)
@@ -702,6 +689,9 @@ class XrdPeakFittingWindow(QMainWindow):
 
     def _phase(self) -> Dataset | None:
         phase_id = self.phase_combo.currentData()
+        if self.models and phase_id == self.models[0]["id"]:
+            from ..le_bail_phases import model_dataset
+            return model_dataset(self.models[0])
         return next(
             (
                 dataset
@@ -740,7 +730,7 @@ class XrdPeakFittingWindow(QMainWindow):
 
     def _initialize_selection(self) -> None:
         enabled = self.dataset_combo.count() > 0 and self.phase_combo.count() > 0
-        self.run_button.setEnabled(enabled and self._background_ready)
+        self.run_button.setEnabled(enabled)
         if enabled:
             self._set_full_range(refresh=False)
             self._rebuild_parameters()
@@ -748,15 +738,12 @@ class XrdPeakFittingWindow(QMainWindow):
         else:
             self.status.setPlainText(
                 "Peak fitting requires one angle-dispersive experimental XRD "
-                "dataset and one simulated CIF phase."
+                "dataset and a phase with a starting cell."
             )
 
     def _dataset_changed(self) -> None:
         self._background_stop.set()
-        self._background_ready = False
-        self.steps.setCurrentIndex(0)
-        self.steps.setTabEnabled(1, False)
-        self.run_button.setEnabled(False)
+        self.run_button.setEnabled(bool(self._dataset() and self._phase()))
         if self._restoring:
             return
         dataset = self._dataset()
@@ -768,19 +755,58 @@ class XrdPeakFittingWindow(QMainWindow):
         self._rebuild_parameters()
         self._refresh_plots()
 
+    def _restore_revision(self):
+        entries = [f"{i+1} · {item['dataset_name']} · {item['gsas'].get('backend','GSAS-II') if item['gsas'] else 'MDS'} · Rwp {item['last_result']['statistics']['r_wp']:.4g}" for i,item in enumerate(self._history)]
+        label,ok = QInputDialog.getItem(self,tr("Restore…"),tr("Fit"),entries,len(entries)-1,False)
+        if ok:
+            state = self._history[entries.index(label)]
+            if self.dataset_combo.findData(state["selected_dataset_id"]) >= 0:
+                self.restore_state(state)
+                if self._result:
+                    self.status.setPlainText(self._result.statistics.message)
+                    self.results_drawer.summary.setText(f"Rwp {self._result.statistics.r_wp:.2%}")
+
+    def _edit_phases(self):
+        from ..le_bail_phases import edit_phases
+        models=edit_phases(self,self.models,self.phase_datasets(self.state),self._phase())
+        if models is None:
+            return
+        self.engine.options.pop("phase_seeds",None)
+        self.models=models
+        self._populate_phases()
+        self._result=None
+        self._set_result_actions(False)
+        self._area_refine.clear()
+        self.intensity_mode.setCurrentIndex(self.intensity_mode.findData("independent"))
+        self.intensity_mode.setEnabled(not self.models and not self.engine.value())
+        self._rebuild_parameters({})
+        if self._phase() is None:
+            self._fill_parameter_table({})
+            self._refresh_plots()
+        self._initialize_selection()
+
     def _phase_changed(self) -> None:
         if self._restoring:
             return
         if not self._confirm_clear_result():
             return
-        self._rebuild_parameters()
+        if self.models and self.phase_combo.currentData()!=self.models[0]["id"]:
+            key=self.phase_combo.currentData()
+            self.models=[]
+            self._populate_phases()
+            self.phase_combo.blockSignals(True)
+            self.phase_combo.setCurrentIndex(self.phase_combo.findData(key))
+            self.phase_combo.blockSignals(False)
+        self.intensity_mode.setEnabled(not self.models and not self.engine.value())
+        self._rebuild_parameters({})
         self._refresh_plots()
 
     def _engine_changed(self) -> None:
         external = bool(self.engine.value())
         for control in (self.intensity_mode, self.grouping_factor, self.loss):
             control.setEnabled(not external)
-        self.reflection_table.setHorizontalHeaderItem(9, QTableWidgetItem("Fobs²" if external else tr("Fit area")))
+        self.intensity_mode.setEnabled(not self.models and not external)
+        self.reflection_table.setHorizontalHeaderItem(9, QTableWidgetItem("Fobs²" if self.engine.engine.currentIndex()==1 else tr("Fit area")))
         for column in (0, 4, 6, 8):
             self.reflection_table.setColumnHidden(column, external)
         for column in (4, 5):
@@ -848,7 +874,9 @@ class XrdPeakFittingWindow(QMainWindow):
         cell = extract_cell(document)
         symmetry = extract_cif_symmetry(document)
         _x, y = self._experimental_arrays(dataset)
-        return initial_parameters(phase, cell, symmetry, float(dataset.metadata.get("wavelength_a", 1.540598)), y)
+        from ..le_bail_phases import extra_parameters
+        return {**initial_parameters(phase, cell, symmetry, float(dataset.metadata.get("wavelength_a", 1.540598)), y),
+                **extra_parameters(self.models)}
 
     def _reflections(self):
         if self.engine.value():
@@ -856,6 +884,11 @@ class XrdPeakFittingWindow(QMainWindow):
         phase = self._phase()
         if phase is None:
             return ()
+        if self.models:
+            from ..le_bail_phases import reflections
+            parameters = self._current_table_parameters()
+            wavelength = parameters["wavelength"].value if "wavelength" in parameters else 1.540598
+            return reflections(self.models, wavelength, self.fit_max.value())
         return reflections_from_metadata(
             phase_id=phase.dataset_id,
             phase_name=phase.display_name,
@@ -943,9 +976,9 @@ class XrdPeakFittingWindow(QMainWindow):
         if self.engine.value():
             from ..gsas import CELL
             flags = self.engine.options["refine"]
-            parameters = {key: value for key, value in parameters.items() if key in (*CELL, "wavelength", "zero_shift")}
+            parameters = {key: value for key, value in parameters.items() if key in (*CELL, "wavelength", "zero_shift") or (key.startswith("P") and "." in key)}
             for key, value in parameters.items():
-                value.refine = ("Cell" if key in CELL else "Zero" if key == "zero_shift" else "Lam") in flags
+                value.refine = ("Cell" if key in CELL or key.startswith("P") else "Zero" if key == "zero_shift" else "Lam") in flags
                 if key == "wavelength" and self.radiation.currentData() == "Cu Kα1/2":
                     value.refine = False
             if supplied:
@@ -959,6 +992,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self._updating_parameters = True
         self.parameter_table.blockSignals(True)
         try:
+            self.parameter_table.clearContents()
             self.parameter_table.setRowCount(len(parameters))
             self._parameter_rows.clear()
             self._parameter_errors.clear()
@@ -979,7 +1013,9 @@ class XrdPeakFittingWindow(QMainWindow):
                 else:
                     checkbox = QCheckBox()
                     checkbox.setChecked(parameter.refine)
-                    checkbox.setEnabled(not self.engine.value())
+                    if self.engine.value():
+                        checkbox.setEnabled(name.split(".")[-1] not in ("eA","Lam2") and not (name=="wavelength" and self.radiation.currentData()=="Cu Kα1/2"))
+                        checkbox.toggled.connect(lambda active, key=name: self._refine_external(key, active))
                     checkbox.toggled.connect(self._parameter_checkbox_changed)
                     self.parameter_table.setCellWidget(row, 0, checkbox)
                 label = (
@@ -1039,6 +1075,19 @@ class XrdPeakFittingWindow(QMainWindow):
                 error_item.setText("—")
         self._parameters_modified()
 
+    def _refine_external(self, key, active):
+        from ..gsas import flag_for
+        flag=flag_for(key)
+        flags=set(self.engine.options["refine"])
+        (flags.add if active else flags.discard)(flag)
+        self.engine.options["refine"]=sorted(flags)
+        for name,row in self._parameter_rows.items():
+            check=self.parameter_table.cellWidget(row,0)
+            if isinstance(check,QCheckBox) and flag_for(name)==flag:
+                check.blockSignals(True)
+                check.setChecked(active)
+                check.blockSignals(False)
+
     def _parameter_checkbox_changed(self) -> None:
         if not self._updating_parameters:
             self._parameters_modified()
@@ -1058,7 +1107,7 @@ class XrdPeakFittingWindow(QMainWindow):
     def _configuration(self) -> FitConfiguration:
         dataset, phase = self._dataset(), self._phase()
         if dataset is None or phase is None or not self.phase_enabled.isChecked():
-            raise ValueError("Select and enable an experimental dataset and CIF phase.")
+            raise ValueError("Select a measurement and enable a phase.")
         x, y = self._experimental_arrays(dataset)
         document = phase_document(phase)
         cell = extract_cell(document)
@@ -1121,7 +1170,7 @@ class XrdPeakFittingWindow(QMainWindow):
             le_bail_cycles=self.le_bail_cycles.value(),
             radiation=self.radiation.currentData(),
             alpha2_ratio=self.alpha2_ratio.value(),
-            gsas=self.engine.value(), space_group=symmetry.name,
+            gsas=self.engine.value(), space_group=symmetry.name, models=self.models,
         )
 
     def _run_or_stop_fit(self) -> None:
@@ -1131,8 +1180,7 @@ class XrdPeakFittingWindow(QMainWindow):
             self._run_fit()
 
     def _run_fit(self) -> None:
-        if not self._background_ready or self._background_busy:
-            self.background_status.setText("Step 1: apply arPLS background before opening Step 2.")
+        if self._background_busy or self._fit_worker is not None:
             return
         try:
             configuration = self._configuration()
@@ -1191,6 +1239,7 @@ class XrdPeakFittingWindow(QMainWindow):
             cancel_event=cancel_event,
         )
         progress_emitter = worker.signals.progress.emit
+        configuration.external_progress = progress_emitter
         worker.signals.progress.connect(self._fit_progress)
         worker.signals.result.connect(self._fit_finished)
         worker.signals.error.connect(self._fit_error)
@@ -1224,8 +1273,20 @@ class XrdPeakFittingWindow(QMainWindow):
             self._undo_fit_state = self._pending_fit_state
             self.undo_fit_button.setEnabled(True)
         self._pending_fit_state = None
+        if self.engine.value():
+            from ..gsas import seed
+            self.engine.options = seed(self.engine.options, result.parameters)
+            if ratio := result.parameters.get("I(L2)/I(L1)"):
+                self.alpha2_ratio.blockSignals(True)
+                self.alpha2_ratio.setValue(ratio.value)
+                self.alpha2_ratio.blockSignals(False)
         self._rebuild_parameters(result.parameters)
         self._fill_reflection_table(result)
+        snapshot=self.serialize_state()
+        snapshot["dataset_name"]=self.dataset_combo.currentText().split(" — ")[0]
+        self._history.append(snapshot)
+        self._history = self._history[-12:]
+        self.history_button.setEnabled(True)
         self._refresh_plots()
         self._set_result_actions(True)
         statistics = result.statistics
@@ -1286,6 +1347,8 @@ class XrdPeakFittingWindow(QMainWindow):
         )
         self.reset_button.setEnabled(not fitting)
         self.engine.setEnabled(not fitting)
+        self.history_button.setEnabled(not fitting and bool(self._history))
+        self.phase_edit.setEnabled(not fitting and self.sequence_apply is None)
         self.parameter_table.setEnabled(not fitting)
         self.le_bail_cycles.setEnabled(not fitting)
         self.dataset_combo.setEnabled(not fitting and self.sequence_apply is None)
@@ -1316,7 +1379,7 @@ class XrdPeakFittingWindow(QMainWindow):
         )
 
     def _set_result_actions(self, enabled: bool) -> None:
-        self.apply_button.setEnabled(enabled)
+        self.apply_button.setEnabled(enabled and (not self.models or self.sequence_apply is not None))
         self.save_button.setEnabled(enabled)
         self.figure_button.setEnabled(enabled)
         if not enabled:
@@ -1354,7 +1417,9 @@ class XrdPeakFittingWindow(QMainWindow):
         except Exception:
             return
         try:
-            if self.engine.value():
+            if self._result is not None and np.array_equal(self._result.x,x):
+                calculated,background,groups=self._result.calculated,self._result.background,self._result.groups
+            elif self.engine.value():
                 if self._result is None:
                     calculated, background, groups = np.full_like(observed, np.nan), np.zeros_like(observed), []
                 else:
@@ -1412,7 +1477,7 @@ class XrdPeakFittingWindow(QMainWindow):
                     ),
                 ),
             ],
-            title="Observed, calculated, background, and CIF reflection ticks",
+            title="Observed, calculated, background, and reflection ticks",
         )
         residual_spec = PlotSpec(
             "2θ (deg)",
@@ -1448,7 +1513,7 @@ class XrdPeakFittingWindow(QMainWindow):
         fit_region = pg.LinearRegionItem(
             values=(self.fit_min.value(), self.fit_max.value()),
             orientation="vertical",
-            movable=True,
+            movable=False,
             brush=pg.mkBrush(37, 99, 235, 18),
             pen=pg.mkPen("#2563EB"),
         )
@@ -1635,6 +1700,8 @@ class XrdPeakFittingWindow(QMainWindow):
             return
         self._result = None
         self._undo_fit_state = None
+        if self.engine.value():
+            self.engine.switch(self.engine.engine.currentIndex())
         self._pending_fit_state = None
         self._area_refine.clear()
         self.undo_fit_button.setEnabled(False)
@@ -1651,7 +1718,7 @@ class XrdPeakFittingWindow(QMainWindow):
         self.loss.setCurrentIndex(self.loss.findData("linear"))
         self._set_full_range(refresh=False)
         self._rebuild_parameters({})
-        self.status.setPlainText("Restored original CIF and dataset starting values.")
+        self.status.setPlainText("Restored initial phase and dataset values.")
         self._refresh_plots()
 
     def _send_sequence_template(self) -> None:
@@ -1675,8 +1742,12 @@ class XrdPeakFittingWindow(QMainWindow):
 
     def open_sequence_input(self, dataset_id, phase_id, options, result, apply) -> None:
         self.sequence_apply = apply
+        self._history.clear()
+        self._undo_fit_state = None
+        self.undo_fit_button.setEnabled(False)
+        self.history_button.setEnabled(False)
         self.restore_state({
-            "gsas": options.gsas,
+            "gsas": options.gsas, "models": options.models,
             "selected_dataset_id": dataset_id, "selected_phase_id": phase_id,
             "fit_range": list(options.fit_range) if options.fit_range else None, "excluded_ranges": options.excluded,
             "intensity_mode": "independent", "grouping_factor": options.peak_grouping, "radiation": options.radiation,
@@ -1690,11 +1761,19 @@ class XrdPeakFittingWindow(QMainWindow):
         self.apply_button.setText("Apply to Sequence")
         self.dataset_combo.setEnabled(False)
         self.phase_combo.setEnabled(False)
+        self.phase_edit.setEnabled(False)
         if result is not None:
             self.sequence_background = result.background
-            self._background_ready = True
-            self.steps.setTabEnabled(1, True)
-            self.steps.setCurrentIndex(1)
+            if options.gsas:
+                from ..sequential import BACKGROUNDS
+                dataset = self._dataset()
+                self.sequence_background = None
+                if dataset and options.background == BACKGROUNDS[1]:
+                    self.sequence_background = dataset.processed_data.get("background")
+                elif dataset and options.background == BACKGROUNDS[0]:
+                    from ..background import arpls_background
+                    self.sequence_background = arpls_background(dataset.array("intensity"), smoothness=options.smoothness,
+                        convergence_ratio=options.background_ratio, max_iterations=options.background_iterations)
             self.run_button.setEnabled(True)
         else:
             parameters = self._initial_parameters()
@@ -1765,7 +1844,7 @@ class XrdPeakFittingWindow(QMainWindow):
                 return
         context = self._analysis_context()
         metadata = [
-            "CIF-constrained whole-pattern peak fitting",
+            "XRD Peak Fitting",
             f"Source dataset: {context['source_dataset']}",
             f"Source CIF: {context['source_cif']}",
             "Residual definition: observed - calculated",
@@ -1787,7 +1866,8 @@ class XrdPeakFittingWindow(QMainWindow):
             "source_phase_uuid": phase.dataset_id if phase else "",
             "fit_range": [self.fit_min.value(), self.fit_max.value()],
             "excluded_ranges": [list(value) for value in self._excluded_ranges()],
-            "fitting_model": "CIF-constrained symmetric pseudo-Voigt peak groups",
+            "fitting_model": self.engine.engine.currentText()+" Le Bail",
+            "phases":self.models,
             "radiation": self.radiation.currentData(),
             "alpha2_ratio": self.alpha2_ratio.value(),
             "shift_model": "2theta_Bragg + zero_shift + displacement*cos(theta_B)",
@@ -1842,7 +1922,7 @@ class XrdPeakFittingWindow(QMainWindow):
             parameters = {}
             exclusions = []
         return {
-            "gsas": self.engine.value(),
+            "gsas": self.engine.value(), "models": self.models,
             "selected_dataset_id": self.dataset_combo.currentData(),
             "selected_phase_id": self.phase_combo.currentData(),
             "phase_enabled": self.phase_enabled.isChecked(),
@@ -1872,7 +1952,11 @@ class XrdPeakFittingWindow(QMainWindow):
         try:
             self._result = None
             self._set_result_actions(False)
+            self.models = state.get("models", [])
+            self._area_refine.clear()
+            self._populate_phases()
             self.engine.restore(state.get("gsas"))
+            self._engine_changed()
             dataset_index = self.dataset_combo.findData(
                 state.get("selected_dataset_id")
             )
@@ -1934,6 +2018,7 @@ class XrdPeakFittingWindow(QMainWindow):
             self._restoring = was_restoring
             self._updating_range = was_updating_range
             if not was_restoring:
+                self.run_button.setEnabled(bool(self._dataset() and self._phase()))
                 self._refresh_plots()
 
     def apply_theme(self, theme: str) -> None:
@@ -1960,8 +2045,5 @@ class XrdPeakFittingWindow(QMainWindow):
         self._background_stop.set()
         if self._fit_worker is not None:
             self._request_stop()
-        self._background_ready = False
-        self.steps.setCurrentIndex(0)
-        self.steps.setTabEnabled(1, False)
-        self.run_button.setEnabled(False)
+        self.run_button.setEnabled(bool(self._dataset() and self._phase()))
         super().closeEvent(event)

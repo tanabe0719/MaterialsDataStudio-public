@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from math import isfinite
 
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -38,7 +40,7 @@ class EngineSelector(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.engine = QComboBox()
-        self.engine.addItems(["MDS", "GSAS-II"])
+        self.engine.addItems(["MDS", "GSAS-II", "FullProf"])
         self.settings = QPushButton(tr("GSAS-II settings…"))
         self.settings.clicked.connect(self.configure)
         self.settings.hide()
@@ -48,6 +50,10 @@ class EngineSelector(QWidget):
         self.engine.currentIndexChanged.connect(self.switch)
 
     def switch(self, index):
+        self.options = defaults()
+        if index == 2:
+            self.options["backend"] = "FullProf"
+        self.settings.setText(tr("FullProf settings…" if index == 2 else "GSAS-II settings…"))
         self.settings.setVisible(bool(index))
         self.changed.emit()
 
@@ -55,8 +61,12 @@ class EngineSelector(QWidget):
         return deepcopy(self.options) if self.engine.currentIndex() else {}
 
     def restore(self, options):
+        index = 2 if options and options.get("backend") == "FullProf" else int(bool(options))
+        previous = self.engine.blockSignals(True)
+        self.engine.setCurrentIndex(index)
+        self.switch(index)
+        self.engine.blockSignals(previous)
         self.options = deepcopy(options or defaults())
-        self.engine.setCurrentIndex(int(bool(options)))
 
     def configure(self):
         dialog = EngineDialog(self.options, self)
@@ -69,9 +79,27 @@ class EngineDialog(QDialog):
     def __init__(self, options, parent):
         super().__init__(parent)
         self.options = deepcopy(options)
-        self.setWindowTitle(tr("GSAS-II settings…"))
+        self.backend = options.get("backend", "GSAS-II")
+        self.fp = self.backend == "FullProf"
+        self.storage = QSettings("MaterialsDataStudio", self.backend if self.fp else "GSASII")
+        self.setWindowTitle(tr("FullProf settings…" if self.fp else "GSAS-II settings…"))
         self.resize(610, 720)
         layout = QVBoxLayout(self)
+        presets = QHBoxLayout()
+        self.preset = QComboBox()
+        self.presets = json.loads(str(self.storage.value("presets", "{}")))
+        self.preset.addItems(sorted(self.presets))
+        presets.addWidget(self.preset, 1)
+        for label, fn in [
+            ("Load", self.load_preset),
+            ("Save as…", self.save_preset),
+            ("Overwrite", self.overwrite),
+            ("Delete", self.delete_preset),
+        ]:
+            button = QPushButton(tr(label))
+            button.clicked.connect(fn)
+            presets.addWidget(button)
+        layout.addLayout(presets)
         self.tabs = QTabWidget()
         self.tabs.setProperty("sidebarPanel", True)
         layout.addWidget(self.tabs)
@@ -79,7 +107,7 @@ class EngineDialog(QDialog):
         self.paths = []
         for label, value in zip(
             ("Installation folder", "Python environment", "GSASII package parent"),
-            local_paths(),
+            [str(self.storage.value("installation", "")), "", ""] if self.fp else local_paths(),
             strict=True,
         ):
             if len(self.paths) == 1:
@@ -102,6 +130,7 @@ class EngineDialog(QDialog):
         self.advanced.toggled.connect(show_advanced)
         self.advanced.setChecked(True)
         self.advanced.setChecked(any(field.text() for field in self.paths[1:]))
+        self.advanced.setVisible(not self.fp)
         self.test = QPushButton(tr("Test connection"))
         self.test.clicked.connect(self.check)
         paths.addRow(self.test)
@@ -117,6 +146,8 @@ class EngineDialog(QDialog):
                 "Le Bail extracts Fobs². Use Cell or HStrain independently. Lam applies to single wavelengths and the ratio to doublets."
             )
         )
+        if self.fp:
+            note.setText(tr("FullProf extracts integrated intensities. Refine Cell and HStrain separately."))
         note.setWordWrap(True)
         form.addRow(note)
         self.choice(form, "geometry", ["Debye-Scherrer", "Bragg-Brentano"])
@@ -141,6 +172,12 @@ class EngineDialog(QDialog):
             tr("Comma-separated components in GSAS-II order. Leave HStrain blank for zeros.")
         )
         note.setWordWrap(True)
+        if self.fp:
+            note.setText(
+                tr(
+                    "FullProf · HStrain: D11, D22, D33, D12, D13, D23. Generalized microstrain uses 15 quartic coefficients."
+                )
+            )
         form.addRow(note)
         form = self.page("Background")
         self.row(form, "Background", options["Background"], "Chebyshev")
@@ -159,6 +196,56 @@ class EngineDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def store_presets(self):
+        self.storage.setValue("presets", json.dumps(self.presets))
+
+    def save_preset(self):
+        name, ok = QInputDialog.getText(self, tr("Save as…"), tr("Preset"))
+        name = name.strip()
+        if ok and name and name not in self.presets and self.collect():
+            self.presets[name] = self.options
+            self.preset.addItem(name)
+            self.preset.setCurrentText(name)
+            self.store_presets()
+
+    def overwrite(self):
+        name = self.preset.currentText()
+        if (
+            name
+            and QMessageBox.question(self, tr("Overwrite"), name + "?")
+            == QMessageBox.StandardButton.Yes
+            and self.collect()
+        ):
+            self.presets[name] = self.options
+            self.store_presets()
+
+    def delete_preset(self):
+        name = self.preset.currentText()
+        if (
+            name
+            and QMessageBox.question(self, tr("Delete"), name + "?")
+            == QMessageBox.StandardButton.Yes
+        ):
+            self.presets.pop(name)
+            self.preset.removeItem(self.preset.currentIndex())
+            self.store_presets()
+
+    def load_preset(self):
+        opt = self.presets.get(self.preset.currentText())
+        if not opt:
+            return
+        for key, choice in self.choices.items():
+            choice.setCurrentText(opt[key])
+        for key, check in self.checks.items():
+            check.setChecked(key in opt["refine"])
+        for key, field in self.entries.items():
+            if key == "Peaks":
+                field.setText("; ".join(", ".join(map(str, row)) for row in opt["peaks"]))
+            elif key in DEFAULTS:
+                field.setText(str(opt["values"][key]))
+            else:
+                field.setText(", ".join(map(str, opt[key])))
 
     def update_geometry(self, geometry):
         for key in ("Shift", "Transparency", "DisplaceX", "DisplaceY"):
@@ -222,7 +309,12 @@ class EngineDialog(QDialog):
     def check(self):
         self.test.setEnabled(False)
         self.feedback.setText(tr("Running"))
-        self.worker = Worker(probe, self.selected_paths())
+        if self.fp:
+            from .fullprof import probe as fp_probe
+
+            self.worker = Worker(fp_probe, self.selected_paths()[:1])
+        else:
+            self.worker = Worker(probe, self.selected_paths())
         self.worker.signals.result.connect(self.report)
         self.worker.signals.error.connect(self.report)
         QThreadPool.globalInstance().start(self.worker)
@@ -231,7 +323,7 @@ class EngineDialog(QDialog):
         self.feedback.setText(str(message))
         self.test.setEnabled(True)
 
-    def accept(self):
+    def collect(self):
         def numbers(text):
             values = [float(v) for v in text.split(",")] if text.strip() else []
             if not all(map(isfinite, values)):
@@ -240,6 +332,8 @@ class EngineDialog(QDialog):
 
         try:
             options = defaults()
+            if self.fp:
+                options["backend"] = "FullProf"
             options["refine"] = [
                 key for key, check in self.checks.items() if check.isEnabled() and check.isChecked()
             ]
@@ -276,12 +370,24 @@ class EngineDialog(QDialog):
                 else:
                     raise ValueError(key)
         except ValueError as exc:
-            QMessageBox.warning(self, "GSAS-II", str(exc))
-            return
-        settings = QSettings("MaterialsDataStudio", "GSASII")
-        for key, value in zip(
-            ("installation", "python", "source"), self.selected_paths(), strict=True
+            QMessageBox.warning(self, self.backend, str(exc))
+            return False
+        if self.options.get("phase_seeds") and all(
+            options[key] == self.options[key]
+            for key in ("Size", "Mustrain", "HStrain", "Size model", "Mustrain model")
         ):
-            settings.setValue(key, value)
+            options["phase_seeds"] = deepcopy(self.options["phase_seeds"])
         self.options = options
+        return True
+
+    def accept(self):
+        if not self.collect():
+            return
+        if self.fp:
+            self.storage.setValue("installation", self.selected_paths()[0])
+        else:
+            for key, value in zip(
+                ("installation", "python", "source"), self.selected_paths(), strict=True
+            ):
+                self.storage.setValue(key, value)
         super().accept()

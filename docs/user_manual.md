@@ -446,21 +446,12 @@ CIF Editorの **Simulation → Radiation** でも選択でき、初回計算、C
 
 Search–Match、Peak Fitting、Sequential Le Bailの **回折パターン** 上部から、自動範囲、凡例、カーソル、データ・図の出力、グラフ集中表示を操作できます。Search–Matchの **ローカルライブラリ** では検索アイコンで登録CIFをファイル名、組成式、空間群などから絞り込めます。
 
-### 3.5 CIF-constrained peak fitting
+### 3.5 XRD Peak Fitting
 
-この機能は、選択した角度分散 XRD と1つの CIF 相を用いる単相 whole-pattern fitting です。
-Le Bail 反復で反射強度を再配分し、対称 pseudo-Voigt プロファイルを用います。
-Rietveld 精密化ではありません。
-
-![Step 1でarPLS背景を適用](screenshots/96_xrd_fit_background.png)
-
-![ピークフィット画面。Step 2の設定・パラメータ・反射・結果](screenshots/06_peak_fitting.png)
-
-1. 測定 XRD と CIF シミュレーションを読み込む。
-2. 測定データを選び、`Peak Fitting` を開く。
-3. **Step 1 · arPLS Background**で測定データと平滑度・収束比・最大反復数を確認し、**Apply arPLS Background**を押す。
-   メイン画面Analysisと同じarPLSで背景を推定して差し引き、生データは保持します。完了後にStep 2が有効になります。
-4. **Step 2 · Fit settings**でCIF相、X線源、`Fit range`、除外範囲を指定する。
+1. 角度分散XRDの測定を読み込み、**Peak Fitting**を開きます。
+2. 背景補正が必要な場合は同じ設定欄で平滑度・収束比・最大反復数を確認し、**Apply arPLS**を押します。生データは保持されます。
+3. 内蔵のMDS、GSAS-II、FullProfからエンジンを選びます。CIFを使わない場合や多相の場合は **Le Bail phases…** を開き、相ごとに空間群と初期格子定数を入力するか、読み込み済みのCIFから取り込みます。長さはÅ、角度は度です。空間群だけではピーク位置を決められません。
+4. 線源、フィット範囲、除外範囲を設定します。
    **Cu Kα1/2**はBragg則で結んだ二重線を一組として扱い、Kα2/Kα1強度比（初期値0.5）を変更できます。
 5. グラフ下の **パラメータ** で精密化する構造・プロファイル項目をチェックし、初期値、上下限を確認する。
 6. `Reflection Groups` で各Group areaを精密化するか選ぶ。
@@ -473,8 +464,7 @@ Group、phase、hkl、計算／fit後の2θとd、強度／area、FWHM、状態�
 Excluded rangesを変更すると即座に行を再構成します。Group areaの`Refine area`はこの表でのみ
 選択します。グラフ下のパラメータ表の対応行には`Reflection Groups`と表示され、そこからは切り替えません。
 
-BackgroundはStep 1で適用したarPLS背景を使用し、Step 2で別の背景を重ねて推定しません。
-データセットを変更した場合や閉じて開き直した場合はStep 1に戻ります。フィットの反射areaは二重線の合計面積です。
+内蔵エンジンでは、フィットの反射areaは二重線の合計面積です。
 
 ![Le Bailの反復結果とパラメータの変化を表示したフィットログ](screenshots/06b_peak_fitting_progress.png)
 
@@ -496,11 +486,17 @@ BackgroundはStep 1で適用したarPLS背景を使用し、Step 2で別の背�
 `Reset to Initial`はFit range、Excluded ranges、モデル設定、パラメータ、現在のfit結果を破棄する
 前に確認ダイアログを表示し、`Yes`を選んだ場合だけリセットします。
 
-**現行の制限:** 単相のみ、対称 pseudo-Voigt のみです。原子座標、占有率、温度因子、
-選択配向、異方的広がり、微視的ひずみ、相分率は精密化しません。Pawley および Rietveld
-精密化として結果を報告しないでください。
+**再精密化と履歴**
 
-### GSAS-IIでLe Bail解析を行う
+直前のパラメータを使って、ResultsのParametersで精密化対象を変更し再実行できます。外部エンジンのCellなどはグループ単位で切り替わります。反射強度は毎回再抽出します。**Restore…** には最大12件を保持します。単独画面ではウィンドウ内の履歴です。逐次解析では測定ごとに履歴を保持し、**Use fit as start** で初期値に使います。設定変更後に復元した結果は、再計算が必要な場合があります。原子座標や相分率の精密化には対応しません。
+
+**FullProf**
+
+FullProf設定でfp2kのあるフォルダーを指定し、接続テストを実行します。GSAS-IIとFullProfではそれぞれ、設定の保存、読込、上書き、削除ができます。保存対象にはインストール先を含めません。
+
+FullProfが反射強度を抽出し、MDSが格子・装置・試料・背景パラメータを変えてバッチ計算を繰り返します。表示回数は実行回数です。幅、ひずみ、背景ピークはエンジンごとにモデルが異なるため、数値をそのまま比較しないでください。FullProfのZまたは方向依存の幅を使う場合は反射ごとに計算枠を使い、全相で最大99枠です。超過時は角度範囲を狭めてください。FullProfの多相解析ではサイズとひずみの設定を共有します。
+
+### GSAS-IIで### GSAS-IIでLe Bail解析を行う
 
 Peak Fittingと逐次Le Bailでは既定のMDSに加え、別途インストールしたGSAS-IIを選択できます。
 

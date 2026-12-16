@@ -317,7 +317,7 @@ class SequentialLeBailWindow(QMainWindow):
         self.review_results = table(("Order", "Condition", "Status", "Rwp (%)"))
         self.review_results.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.review_results.currentCellChanged.connect(self._review_result_row)
-        self.parameters = table(("Parameter", "Value", "Std. error"))
+        self.parameters = table(("Parameter", "Value", "Std. error", "Refine"))
         self.parameters.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.reflections = table(("Reflection", "2θ (deg)", "Area"))
         self.log = QPlainTextEdit()
@@ -426,6 +426,10 @@ class SequentialLeBailWindow(QMainWindow):
             form.addRow(label, widget)
         for control in (self.mode, self.phase, self.radiation):
             control.currentIndexChanged.connect(self.strategy_changed)
+        self.phase_button=button("Le Bail phases…",self.edit_phases)
+        form.insertRow(4,self.phase_button)
+        form.addRow(button("Restore…",self.restore_revision))
+        form.addRow(button("Use fit as start",self.use_result))
         right.addLayout(form)
         right.addWidget(action_row([
             button("Edit Strategy…", self.edit_strategy, icon="settings"),
@@ -448,7 +452,12 @@ class SequentialLeBailWindow(QMainWindow):
 
     @property
     def phases(self) -> dict[str, Dataset]:
-        return {ds.dataset_id: ds for ds in self.state.datasets if is_phase(ds)}
+        phases={ds.dataset_id:ds for ds in self.state.datasets if is_phase(ds)}
+        if self.sequence.strategy.models:
+            from .le_bail_phases import model_dataset
+            ds=model_dataset(self.sequence.strategy.models[0])
+            phases[ds.dataset_id]=ds
+        return phases
 
     def serialize(self) -> dict[str, Any]:
         return {"active": self.sequence.sequence_id, "sequences": [s.state() for s in self.sequences]}
@@ -468,7 +477,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.sequences_box.setCurrentIndex(self.sequences.index(self.sequence))
         self.phase.clear()
         for key, phase in self.phases.items():
-            self.phase.addItem(phase.display_name, key)
+            caption=" + ".join(m["name"] for m in self.sequence.strategy.models) if phase.metadata.get("geometry_only") else phase.display_name
+            self.phase.addItem(caption, key)
         strategy = self.sequence.strategy
         if not strategy.phase_id and self.phase.count():
             strategy.phase_id = str(self.phase.itemData(0))
@@ -482,7 +492,8 @@ class SequentialLeBailWindow(QMainWindow):
         self.failure.setText(tr(strategy.failure))
         if strategy.gsas:
             cycles = sum(stage.cycles for stage in strategy.stages if stage.enabled)
-            self.stages.setText(f"GSAS-II · Le Bail × {cycles}\n" + ", ".join(strategy.gsas["refine"]))
+            backend=strategy.gsas.get("backend","GSAS-II")
+            self.stages.setText(f"{backend} · Le Bail × {cycles}\n" + ", ".join(strategy.gsas["refine"]))
         else:
             self.stages.setText("\n".join(f"{i}. {tr(stage.name)}" for i, stage in enumerate(strategy.stages, 1) if stage.enabled))
         branch = self.map_branch.currentData()
@@ -620,6 +631,7 @@ class SequentialLeBailWindow(QMainWindow):
         saved = self.sequence.state()
         saved.pop("sequence_id")
         saved["results"] = {}
+        saved["history"] = {}
         saved["name"] += " · " + tr("Copy")
         self.sequence = Sequence.restore(saved)
         self.sequences.append(self.sequence)
@@ -687,6 +699,84 @@ class SequentialLeBailWindow(QMainWindow):
         value = WAVELENGTH_PRESETS_A.get(str(self.radiation.currentData()))
         self.wavelength.setPlaceholderText(tr("From each dataset") if value is None else f"{value:g}")
 
+    def edit_phases(self):
+        if self.task or self.queue:
+            return
+        from .le_bail_phases import edit_phases
+        models=edit_phases(self,self.sequence.strategy.models,[ds for ds in self.state.datasets if is_phase(ds)],self.phases.get(self.phase.currentData()))
+        if models is not None:
+            self.sequence.strategy.gsas=dict(self.sequence.strategy.gsas)
+            self.sequence.strategy.gsas.pop("phase_seeds",None)
+            self.sequence.strategy.models=models
+            self.sequence.strategy.phase_id=models[0]["id"] if models else ""
+            self.sequence.strategy.values.clear()
+            self.mark_stale()
+            self.dirty()
+            self.refresh()
+
+    def restore_revision(self):
+        key=self.selected()
+        revisions=self.sequence.history.get(key,[])
+        if not revisions or self.task or self.queue:
+            self.statusBar().showMessage(tr("No previous fit"))
+            return
+        labels=[f"{i+1} · Rwp {r['values']['Rwp']:.4g}" for i,r in enumerate(revisions)]
+        label,ok=QInputDialog.getItem(self,tr("Restore…"),tr("Fit"),labels,len(labels)-1,False)
+        if ok:
+            item=revisions[labels.index(label)]
+            self.sequence.commit(key,dict(item,status="Review required",revision=uuid4().hex))
+            self.validate_saved()
+            self.sync_workbench()
+            self.dirty()
+            self.refresh()
+
+    def use_result(self):
+        fit=self.selected_result()
+        if not fit or self.task or self.queue:
+            return
+        from .gsas import seed
+        strategy=self.sequence.strategy
+        record=self.sequence.results[self.selected()]
+        options=Strategy.restore(record["strategy"])
+        if options.phase_id!=strategy.phase_id or options.gsas.get("backend",bool(options.gsas))!=strategy.gsas.get("backend",bool(strategy.gsas)):
+            self.statusBar().showMessage(tr("Select a compatible phase and engine."))
+            return
+        for name,param in fit.parameters.items():
+            if name in PARAMETERS or (name.startswith("P") and "." in name):
+                strategy.values[name]=param.value
+                strategy.policies[name]="Reference"
+        if strategy.gsas:
+            strategy.gsas=seed(options.gsas,fit.parameters)
+            strategy.gsas["refine"]=self.engine.value()["refine"]
+            if ratio:=fit.parameters.get("I(L2)/I(L1)"):
+                strategy.alpha2_ratio=ratio.value
+        self.mark_stale()
+        self.dirty()
+        self.refresh()
+
+    def refine_parameter(self,key,active):
+        if self.task or self.queue or self.rendering:
+            return
+        strategy=self.sequence.strategy
+        if strategy.gsas:
+            from .gsas import flag_for
+            flags=set(strategy.gsas["refine"])
+            (flags.add if active else flags.discard)(flag_for(key))
+            strategy.gsas={**strategy.gsas,"refine":sorted(flags)}
+        else:
+            name=key.split(".")[-1]
+            enabled=[stage for stage in strategy.stages if stage.enabled]
+            if not enabled:
+                return
+            for stage in enabled:
+                if not active:
+                    stage.refine=tuple(p for p in stage.refine if p!=name)
+            if active and name not in enabled[-1].refine:
+                enabled[-1].refine=(*enabled[-1].refine,name)
+        self.mark_stale()
+        self.dirty()
+        self.refresh()
+
     def strategy_changed(self, *_args) -> bool:
         if self.rendering or self.task or self.queue:
             return False
@@ -705,6 +795,9 @@ class SequentialLeBailWindow(QMainWindow):
         except ValueError as exc:
             self.statusBar().showMessage(tr(str(exc)))
             return False
+        if strategy.models and strategy.phase_id != strategy.models[0]["id"]:
+            strategy.models=[]
+            strategy.gsas.pop("phase_seeds",None)
         if strategy != self.sequence.strategy:
             self.sequence.strategy = strategy
             self.mark_stale()
@@ -747,7 +840,7 @@ class SequentialLeBailWindow(QMainWindow):
         within_data = measured[0] - 1e-8 <= values[0] < values[1] <= measured[1] + 1e-8
         movable = within_data and not (override or self.task or self.queue)
         for plot, can_move in ((self.pattern_plot, movable), (self.residual_plot, False)):
-            region = pg.LinearRegionItem(values, movable=can_move, brush=pg.mkBrush(37, 99, 235, 18), pen=pg.mkPen("#2563EB"))
+            region = pg.LinearRegionItem(values, movable=False, brush=pg.mkBrush(37, 99, 235, 18), pen=pg.mkPen("#2563EB"))
             region.setZValue(-20)
             if can_move:
                 region.setBounds(measured)
@@ -836,7 +929,11 @@ class SequentialLeBailWindow(QMainWindow):
                     config, _ = configuration(dataset, phase, replace(options, background="No background"), row, [], cancel, cache)
                     if config.gsas:
                         from .gsas import installation, local_paths
-                        installation(*local_paths())
+                        if config.gsas.get("backend")=="FullProf":
+                            from . import fullprof
+                            fullprof.installation(*fullprof.local_paths())
+                        else:
+                            installation(*local_paths())
                         if not any(stage.enabled for stage in options.stages):
                             raise ValueError("Enable a refinement stage.")
                         continue
@@ -1213,15 +1310,22 @@ class SequentialLeBailWindow(QMainWindow):
         external = bool(fit and fit.statistics.message.startswith("GSAS-II"))
         if header := self.reflections.horizontalHeaderItem(2):
             header.setText("Fobs²" if external else tr("Area"))
-        parameters = [item for item in fit.parameters.values() if external or item.name in PARAMETERS] if fit else []
+        parameters = [item for item in fit.parameters.values() if not item.name.startswith("area_") and item.name!="phase_scale"] if fit else []
         self.parameters.setRowCount(len(parameters))
         for i, item in enumerate(parameters):
+            from .gsas import flag_for
+            strategy=self.sequence.strategy
+            check=QCheckBox()
+            check.setChecked(flag_for(item.name) in strategy.gsas["refine"] if strategy.gsas else any(item.name.split(".")[-1] in stage.refine for stage in strategy.stages if stage.enabled))
+            check.setEnabled(not self.task and not self.queue and item.name.split(".")[-1] not in ("eA","Lam2") and not (item.name=="wavelength" and strategy.radiation=="Cu Kα1/2"))
+            check.toggled.connect(lambda active,key=item.name:self.refine_parameter(key,active))
+            self.parameters.setCellWidget(i,3,check)
             for j, value in enumerate((item.name, f"{item.value:.7g}", tr("Fixed") if not item.refine else self.number(item.standard_error))):
                 cell(self.parameters, i, j, value, editable=False, numeric=j > 0)
         groups = fit.groups if fit else []
         self.reflections.setRowCount(len(groups))
         for i, group in enumerate(groups):
-            caption = ", ".join(" ".join(map(str, entry.hkl)) for entry in group.reflections)
+            caption = group.phase_name+" · "+", ".join(" ".join(map(str, entry.hkl)) for entry in group.reflections)
             for j, value in enumerate((caption, self.number(group.fitted_two_theta_deg), self.number(group.fitted_area))):
                 cell(self.reflections, i, j, value, editable=False, numeric=j > 0)
         self.log.setPlainText("\n".join([*record.get("warnings", []), *record.get("log", [])]))
@@ -1515,13 +1619,13 @@ class SequentialLeBailWindow(QMainWindow):
                 return False
             from materials_data_studio.modules.xrd.cif_backend import (
                 extract_cif_symmetry,
-                extract_cif_tables,
             )
             from materials_data_studio.modules.xrd.peak_fitting.configuration import phase_document
             from materials_data_studio.modules.xrd.sequential import assemble_result
 
             document = phase_document(cif)
-            cell_, _sites, _warnings = extract_cif_tables(document)
+            from .cif_backend import extract_cell
+            cell_ = extract_cell(document)
             symmetry = extract_cif_symmetry(document)
             record = assemble_result(result, options, row, [], set(), 0., checksum, ["Applied from Peak Fitting.", result.statistics.message],
                                      initial_cell=cell_, crystal_system=symmetry.crystal_system)
