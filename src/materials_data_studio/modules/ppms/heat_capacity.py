@@ -88,12 +88,11 @@ def average_adjacent_heat_capacity(
         eligible &= (np.isfinite(field[:-1]) & np.isfinite(field[1:])
                      & (np.abs(np.diff(field)) <= maximum_field_difference_oe))
     # Greedy, non-overlapping pairs retain the exact original grouping rule.
-    starts = []
-    index = 0
-    while index < len(temperature):
-        starts.append(index)
-        index += 2 if index < len(eligible) and eligible[index] else 1
-    first = np.asarray(starts, dtype=np.int64)
+    # Every failed adjacency starts a fresh run. Take alternate rows in each run.
+    positions = np.arange(len(temperature), dtype=np.int64)
+    run_start = np.maximum.accumulate(np.where(np.r_[True, ~eligible], positions, 0))
+    first = positions[(positions - run_start) % 2 == 0]
+    del positions, run_start
     lengths = np.diff(np.append(first, len(temperature)))
     last = first + lengths - 1
 
@@ -113,9 +112,11 @@ def average_adjacent_heat_capacity(
                 result[name] = np.where(finite, np.sqrt(squared_sum) / lengths, np.nan)
         else:
             result[name] = averaged(values)
-    source_rows = arrays.get("source_row_index", np.arange(len(temperature), dtype=float))
-    result["source_row_start"] = source_rows[first].copy()
-    result["source_row_stop"] = source_rows[last].copy()
+    source_rows = arrays.get("source_row_index")
+    if source_rows is None:
+        source_rows = np.arange(len(temperature), dtype=float)
+    result["source_row_start"] = source_rows[first]
+    result["source_row_stop"] = source_rows[last]
     return result
 
 

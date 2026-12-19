@@ -274,6 +274,7 @@ def _complete_interactive_export(widget: pg.PlotWidget, spec: PlotSpec, dialog: 
     filters = {
         "csv": "CSV (*.csv)",
         "tsv": "TSV (*.tsv)",
+        "itx": "Igor Text (*.itx)",
         "svg": "SVG (*.svg)",
         "pdf": "PDF (*.pdf)",
         "png": "PNG (*.png)",

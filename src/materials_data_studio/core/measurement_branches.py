@@ -114,19 +114,19 @@ def automatic_branches(dataset: Dataset) -> list[dict[str, Any]]:
             cooled_at = 0.0  # Assume zero-field cooling before acquisition.
             for start, end in pairwise(starts):
                 field = float(np.median(h[start:end]))
-                first = start
-                direction = 0
+                delta = np.diff(t[start:end])
+                valid = np.flatnonzero(np.isfinite(delta) & (np.abs(delta) >= .01))
                 runs = []
-                for i in range(start + 1, end):
-                    delta = t[i] - t[i-1]
-                    if abs(delta) < 0.01 or not np.isfinite(delta):
-                        continue
-                    sign = 1 if delta > 0 else -1
-                    if direction and sign != direction:
-                        runs.append((first, i-1, direction))
-                        first = i
-                    direction = sign
-                runs.append((first, end-1, direction))
+                if valid.size:
+                    warming = delta[valid] > 0
+                    turns = np.flatnonzero(warming[1:] != warming[:-1]) + 1
+                    boundaries = [start, *(start + valid[turns] + 1).tolist(), end]
+                    direction = 1 if warming[0] else -1
+                    for first, stop in pairwise(boundaries):
+                        runs.append((first, stop - 1, direction))
+                        direction = -direction
+                else:
+                    runs.append((start, end - 1, 0))
                 for first, last, direction in runs:
                     if direction < 0:
                         cooled_at = field

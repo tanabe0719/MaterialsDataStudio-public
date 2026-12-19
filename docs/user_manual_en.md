@@ -365,7 +365,7 @@ Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential 
 
 ### 3.2 X axis, wavelength, normalization, and stacking
 
-`X axis` provides `2θ`, `d`, `1/d`, and `TOF`. Angle-dispersive conversion uses
+`X axis` provides `2θ`, `d`, `1/d`, `TOF`, and `Q`. The scattering vector magnitude Q = 2π/d is in Å⁻¹. Angle-dispersive conversion uses
 `d = λ / (2 sin θ)`. `Apply wavelength to all datasets` copies the selected
 wavelength to every XRD dataset. TOF uses
 `TOF = DIFA·d² + DIFC·d + TZERO` and requires DIFA or DIFC.
@@ -990,7 +990,7 @@ with the default browser.
 
 `File > Export Data`, Ctrl+E, and Interactive plot `Export...` open the same
 `Export Interactive Plot` dialog. The `Data` page initially selects all visible
-curves. Deselect unwanted curves, choose CSV or TSV, and save. Each curve uses
+curves. Deselect unwanted curves, choose CSV, TSV or ITX (Igor Text), and save. ITX preserves the original point count for each curve as a pair of double-precision x and y waves. Each curve uses
 named x/y columns; shorter curves leave blank cells.
 
 ![Shared Export Interactive Plot dialog opened from File or Ctrl+E](screenshots/21_data_export_dialog.png)
@@ -1008,7 +1008,7 @@ legend, line widths, and resolution after export.
 
 The combined dialog has four pages:
 
-- `Data`: CSV or TSV for selected visible curves.
+- `Data`: CSV, TSV or ITX for selected visible curves.
 - `Vector image`: SVG or PDF, physical width/height, and transparency.
 - `Raster image`: PNG, TIFF, or JPEG, physical size, DPI, and transparency.
   JPEG disables transparency.

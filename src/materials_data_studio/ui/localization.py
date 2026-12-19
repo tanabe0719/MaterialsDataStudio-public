@@ -917,12 +917,16 @@ def translate_tree(root: QWidget, language: str | None = None) -> None:
                 current_value = getter()
                 if not isinstance(current_value, str):
                     continue
+                if not current_value:
+                    continue
                 previous_value = obj.property("mds" + name + "Source")
                 rendered_value = obj.property("mds" + name + "Rendered")
                 source_value = previous_value if isinstance(previous_value, str) and current_value == rendered_value else current_value
                 translation = JA.get(source_value, source_value) if language == "ja" else source_value
-                obj.setProperty("mds" + name + "Source", source_value)
-                obj.setProperty("mds" + name + "Rendered", translation)
+                if previous_value != source_value:
+                    obj.setProperty("mds" + name + "Source", source_value)
+                if rendered_value != translation:
+                    obj.setProperty("mds" + name + "Rendered", translation)
                 if current_value != translation:
                     setter(translation)
         if isinstance(obj, QWidget) and obj.isWindow():
@@ -996,7 +1000,8 @@ def set_language(language: str) -> None:
     if isinstance(application, QApplication):
         if application.property("mdsLanguageFilter") is None:
             listener = LanguageFilter(application)
-            application.installEventFilter(listener)
+            from materials_data_studio.ui.application_events import listen
+            listen(application, listener, QEvent.Type.Show)
             application.setProperty("mdsLanguageFilter", listener)
         for window in application.topLevelWidgets():
             translate_tree(window, language)

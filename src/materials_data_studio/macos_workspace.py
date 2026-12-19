@@ -1043,7 +1043,7 @@ class Workspace:
         if spec is None or not spec.curves:
             raise ValueError("There is no analysis plot to export.")
         suffix = path.suffix.lower()
-        if suffix in {".csv", ".tsv"}:
+        if suffix in {".csv", ".tsv", ".itx"}:
             indices = options.get("curves", list(range(len(spec.curves))))
             if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(spec.curves) for i in indices):
                 raise ValueError("Select valid curves to export.")

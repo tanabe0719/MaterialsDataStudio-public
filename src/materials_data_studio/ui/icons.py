@@ -42,6 +42,7 @@ def toolbar_icon_path(name: str, theme: str) -> Path:
 class _LineIcon(QIconEngine):
     def __init__(self, paths: tuple[tuple[tuple[float, float], ...], ...], tone: str, theme: str | None = None) -> None:
         super().__init__()
+        self._last: tuple[tuple[int, int, QIcon.Mode, str], QPixmap] | None = None
         self.paths = paths
         self.tone = tone
         self.theme = theme
@@ -74,11 +75,17 @@ class _LineIcon(QIconEngine):
         painter.restore()
 
     def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        from materials_data_studio.ui.theme import current_theme
+
+        key = (size.width(), size.height(), mode, self.theme or current_theme())
+        if self._last is not None and self._last[0] == key:
+            return QPixmap(self._last[1])
         image = QPixmap(size)
         image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         self.paint(painter, image.rect(), mode, state)
         painter.end()
+        self._last = (key, QPixmap(image))
         return image
 
 

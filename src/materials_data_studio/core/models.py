@@ -29,6 +29,7 @@ class AxisType(StrEnum):
     TWO_THETA = "two_theta"
     D_SPACING = "d_spacing"
     INV_D = "inverse_d"
+    Q = "q"
     TOF = "tof"
 
 

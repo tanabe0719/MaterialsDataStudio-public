@@ -124,12 +124,14 @@ AXIS_LABELS = {
     AxisType.D_SPACING: "d (Å)",
     AxisType.INV_D: "1/d (Å⁻¹)",
     AxisType.TOF: "TOF",
+    AxisType.Q: "Q (Å⁻¹)",
 }
 AXIS_EXPORT_NAMES = {
     AxisType.TWO_THETA: "TwoTheta_deg",
     AxisType.D_SPACING: "d_A",
     AxisType.INV_D: "InvD_A^-1",
     AxisType.TOF: "TOF",
+    AxisType.Q: "Q_A^-1",
 }
 
 

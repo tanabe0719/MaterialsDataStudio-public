@@ -263,4 +263,5 @@ def install_popup_style(app: QApplication) -> None:
             app.setEffectEnabled(effect, False)
         style = _PopupStyle(app)
         style.setObjectName("MdsPopupStyle")
-        app.installEventFilter(style)
+        from materials_data_studio.ui.application_events import listen
+        listen(app, style, QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Hide)
