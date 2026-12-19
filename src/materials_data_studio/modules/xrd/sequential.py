@@ -428,14 +428,14 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
     if options.models:
         from .le_bail_phases import extra_parameters
         for name, param in extra_parameters(options.models).items():
-            param.value = options.values.get(name, param.value)
-            param.lower, param.upper = options.bounds.get(name, (param.lower, param.upper))
-            if not param.lower <= param.value <= param.upper:
-                raise ValueError(f"Initial value for {name} is outside its bounds.")
+            value = options.values.get(name, param.value)
+            lower, upper = options.bounds.get(name, (param.lower, param.upper))
             if options.policies.get(name) != "Reference" and previous and name in previous[0]["values"]:
-                param.value = previous[0]["values"][name]
+                value = previous[0]["values"][name]
                 dependencies.add(previous[0]["revision"])
-            parameters[name] = param
+            if value is None or not math.isfinite(value) or not lower <= value <= upper:
+                raise ValueError(f"Initial value for {name} is outside its bounds.")
+            parameters[name] = replace(param, value=value, lower=lower, upper=upper)
     return FitConfiguration(
         dataset.dataset_id, dataset.display_name, phase.dataset_id, phase.display_name,
         phase.source_filename, x, observed, reflections, cell, symmetry.crystal_system, parameters,

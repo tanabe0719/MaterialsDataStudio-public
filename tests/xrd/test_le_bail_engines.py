@@ -45,6 +45,9 @@ def test_geometry_only_and_phase_identity():
     assert fit and {group.phase_name for group in fit.groups} == {"A", "B"}
     assert fit.parameters["P2.a"].value == 5.0
     assert all(len({r.phase_id for r in g.reflections}) == 1 for g in fit.groups)
+    with pytest.raises(ValueError, match=r"P2\.a"):
+        seq.configuration(dataset, phase, strategy, seq.Pattern(dataset.dataset_id),
+                          [{"values": {"P2.a": None}, "revision": "invalid"}], Event(), {})
     sequence = seq.Sequence(strategy=strategy)
     sequence.commit(dataset.dataset_id, record)
     sequence.commit(dataset.dataset_id, dict(record, revision="next"))
