@@ -172,6 +172,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.new_button)
         toolbar.addWidget(button("Export…", self.export, icon="export"))
+        toolbar.addWidget(button("Remove from sequence", self.remove_pattern, icon="remove"))
         toolbar.addWidget(self.sequence_caption, 1)
         toolbar.addStretch()
         toolbar.addWidget(self.bar)
@@ -240,7 +241,9 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
 
         self.send_graph_action = QAction("Send to Graph Editor", self)
         self.send_graph_action.triggered.connect(self.send_graph)
-        self.statusBar().addPermanentWidget(action_button(self.send_graph_action))
+        send = action_button(self.send_graph_action)
+        send.setStyleSheet("QToolButton { border: none; background: transparent; }")
+        self.statusBar().addPermanentWidget(send)
         self.progress.connect(self.show_progress)
         menu = self.menuBar().addMenu("File")
         menu.addAction("New sequence", self.new_sequence)
@@ -398,6 +401,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.engine = EngineSelector()
         self.engine.changed.connect(self.strategy_changed)
         form.addRow(tr("Le Bail engine"), self.engine)
+        form.addRow(button("Edit Strategy…", self.edit_strategy))
         self.mode = choice(MODES)
         self.phase = QComboBox()
         self.phase.currentTextChanged.connect(self.phase.setToolTip)
@@ -430,7 +434,6 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         form.addRow(button("Use fit as start",self.use_result))
         right.addLayout(form)
         right.addWidget(action_row([
-            button("Edit Strategy…", self.edit_strategy, icon="settings"),
             button("Phase Segments…", self.edit_segments, icon="table"),
             button("Preflight check", self.preflight, icon="status_check"),
         ]))
@@ -579,6 +582,17 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             self.sequence = active
             self.dirty()
             self.refresh()
+
+    def remove_pattern(self):
+        if self.task or self.queue or not self.selected():
+            return
+        if QMessageBox.question(self, tr("Remove from sequence"),
+                tr("Remove the selected pattern and its results from this sequence?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes:
+            self.sequence.history.pop(self.selected(), None)
+            super().remove_pattern()
+            self.sync_workbench()
 
     def new_sequence(self):
         self.new_from_template()
@@ -738,9 +752,9 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             return
         strategy=self.sequence.strategy
         if strategy.gsas:
-            from .gsas import flag_for
-            flags=set(strategy.gsas["refine"])
-            (flags.add if active else flags.discard)(flag_for(key))
+            from .gsas import expanded_flags, refinement_key
+            flags=expanded_flags(strategy.gsas["refine"])
+            (flags.add if active else flags.discard)(refinement_key(key))
             strategy.gsas={**strategy.gsas,"refine":sorted(flags)}
         else:
             name=key.split(".")[-1]
@@ -1097,10 +1111,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         parameters = [item for item in fit.parameters.values() if not item.name.startswith("area_") and item.name!="phase_scale"] if fit else []
         self.parameters.setRowCount(len(parameters))
         for i, item in enumerate(parameters):
-            from .gsas import flag_for
+            from .gsas import expanded_flags, refinement_key
             strategy=self.sequence.strategy
             check=QCheckBox()
-            check.setChecked(flag_for(item.name) in strategy.gsas["refine"] if strategy.gsas else any(item.name.split(".")[-1] in stage.refine for stage in strategy.stages if stage.enabled))
+            check.setChecked(refinement_key(item.name) in expanded_flags(strategy.gsas["refine"]) if strategy.gsas else any(item.name.split(".")[-1] in stage.refine for stage in strategy.stages if stage.enabled))
             check.setEnabled(not self.task and not self.queue and item.name.split(".")[-1] not in ("eA","Lam2") and not (item.name=="wavelength" and strategy.radiation=="Cu Kα1/2"))
             check.toggled.connect(lambda active,key=item.name:self.refine_parameter(key,active))
             self.parameters.setCellWidget(i,3,check)

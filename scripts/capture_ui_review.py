@@ -194,12 +194,7 @@ for theme in ("light", "dark"):
     preferences.hide()
 window.apply_theme("light")
 fitting.show()
-fitting._apply_arpls()
-deadline = monotonic() + 30
-while fitting._background_busy and monotonic() < deadline:
-    settle()
-if fitting._background_busy or not observed.metadata.get("background_enabled"):
-    raise RuntimeError("Could not apply the demo background")
+fitting.background_mode.setCurrentIndex(fitting.background_mode.findData("arpls"))
 fitting.le_bail_cycles.setValue(5)
 fitting._run_fit()
 deadline = monotonic() + 60

@@ -201,6 +201,14 @@ def probe(paths):
     return summary["version"]
 
 
+def expanded_flags(flags):
+    return (set(flags) - {"Cell"}) | (set(CELL) if "Cell" in flags else set())
+
+
+def refinement_key(name):
+    return name.split(".")[-1] if flag_for(name) == "Cell" else flag_for(name)
+
+
 def flag_for(name: str) -> str:
     if name.startswith("P") and "." in name:
         name = name.split(".", 1)[1]
@@ -274,7 +282,7 @@ def fit(config, cancel, progress=None):
     )
     flags.difference_update(incompatible)
     options = {**options, "refine": sorted(flags)}
-    if "Cell" in flags and "HStrain" in flags:
+    if expanded_flags(flags).intersection(CELL) and "HStrain" in flags:
         raise ValueError("Refine Cell and HStrain separately for a single histogram.")
     baseline = (
         np.zeros_like(config.y) if config.current_background is None else config.current_background
@@ -297,6 +305,28 @@ def fit(config, cancel, progress=None):
     models = current_models(config, {key: item.value for key, item in p.items()})
     payload["models"] = [{k: m[k] for k in ("group", "system", "cell")} for m in models]
     fullprof = options.get("backend") == "FullProf"
+    axes = set(CELL).intersection(flags)
+    independent = {k.split(".")[-1] for k in p if k.split(".")[-1] in CELL}
+    if axes and independent and independent <= axes:
+        payload["options"] = {**options, "refine": sorted((flags - axes) | {"Cell"})}
+        axes = set()
+    if axes and not fullprof:
+        # GSAS-II's native Cell switch refines every independent component.
+        # Vary only selected direct-cell parameters outside its profile fit.
+        free = []
+        for i, model in enumerate(models):
+            prefix = f"P{i+1}." if i else ""
+            for j, axis in enumerate(CELL):
+                if axis in axes and prefix + axis in p:
+                    linked = [j]
+                    if axis == "a" and model["system"] in ("hexagonal", "tetragonal", "trigonal", "cubic", "rhombohedral"):
+                        linked = [0, 1, 2] if model["system"] in ("cubic", "rhombohedral") or prefix+"alpha" in p else [0, 1]
+                    if axis == "alpha" and prefix+"beta" not in p and model["system"] in ("trigonal", "rhombohedral"):
+                        linked = [3, 4, 5]
+                    free.append((i, linked))
+        payload["free_axes"] = free
+        payload["options"] = {**options, "refine": sorted(flags - axes)}
+
     if fullprof:
         from .fullprof import execute as run
         from .fullprof import local_paths as paths
@@ -315,7 +345,7 @@ def fit(config, cancel, progress=None):
     for key, value in zip(CELL, summary["cell"], strict=True):
         if key in params:
             params[key].value = value
-            params[key].refine = "Cell" in flags
+            params[key].refine = key in expanded_flags(flags)
             if params[key].refine:
                 params[key].standard_error = summary.get("cell_errors", {}).get(key)
     for name, value in values.items():
@@ -334,7 +364,7 @@ def fit(config, cancel, progress=None):
         if name.split(".")[-1].startswith("Size["):
             item.unit = "µm"
         item.refine = (
-            flag_for(name) in flags
+            refinement_key(name) in expanded_flags(flags)
             or (name.startswith("D") and name[1:].isdigit() and "HStrain" in flags)
             or (name.startswith("Peak ") and "Peaks" in flags)
         )

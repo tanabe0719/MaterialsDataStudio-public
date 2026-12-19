@@ -188,7 +188,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert window.dataset_combo.count() == 1
     assert window.phase_combo.count() == 1
     assert "zero_shift" in window._parameter_rows
-    assert window.background_mode.count() == 1
+    assert window.background_mode.count() == 2
     assert window.background_mode.currentData() == "current"
     assert window.reflection_table.rowCount() == 3
     area_row = window._parameter_rows["area_1"]
@@ -212,13 +212,13 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
 
     assert window.run_button.isEnabled()
     original_raw = window._dataset().array("intensity").copy()
-    window.background_button.click()
-    qtbot.waitUntil(lambda: not window._background_busy, timeout=15000)
+    window.background_mode.setCurrentIndex(1)
+    assert np.any(window._configuration().current_background)
     assert window.run_button.isEnabled()
     assert window.splitter.widget(0) is window.steps
     assert window.reset_button.x() < window.save_button.x() < window.figure_button.x()
     assert window.serialize_state()["splitter_sizes"] == window.splitter.sizes()[::-1]
-    assert window._dataset().metadata["background_enabled"]
+    assert not window._dataset().metadata["background_enabled"]
     assert np.array_equal(window._dataset().array("intensity"), original_raw)
     dataset_ids = [dataset.dataset_id for dataset in state.datasets]
     pool = CapturingPool()
@@ -356,10 +356,10 @@ def test_peak_fitting_stop_requests_cooperative_cancellation(
 
     assert window.run_button.isEnabled()
     original_raw = window._dataset().array("intensity").copy()
-    window.background_button.click()
-    qtbot.waitUntil(lambda: not window._background_busy, timeout=15000)
+    window.background_mode.setCurrentIndex(1)
+    assert np.any(window._configuration().current_background)
     assert window.run_button.isEnabled()
-    assert window._dataset().metadata["background_enabled"]
+    assert not window._dataset().metadata["background_enabled"]
     assert np.array_equal(window._dataset().array("intensity"), original_raw)
     pool = CapturingPool()
     monkeypatch.setattr(
@@ -403,7 +403,7 @@ def test_peak_fit_plot_header_and_narrow_settings(qtbot):
     scroll = window.steps.findChild(QScrollArea)
     assert scroll is not None
     assert scroll.horizontalScrollBar().maximum() == 0
-    assert window.steps.isAncestorOf(window.background_button)
+    assert window.steps.isAncestorOf(window.background_fields)
     assert window.steps.isAncestorOf(window.phase_combo)
     before = tuple(window.main_plot.getPlotItem().items)
     legend = window.plot_header.legend_action
@@ -417,3 +417,19 @@ def test_peak_fit_plot_header_and_narrow_settings(qtbot):
     assert window.steps.isHidden()
     focus.trigger()
     assert not window.steps.isHidden()
+
+
+def test_peak_fit_uses_raw_counts_before_main_background(qtbot):
+    from materials_data_studio.modules.xrd.peak_fitting.fitting_window import XrdPeakFittingWindow
+
+    state = _state()
+    observed = state.datasets[0]
+    raw = observed.array("intensity").copy()
+    observed.processed_data["background"] = np.full_like(raw, 4.)
+    observed.metadata["background_enabled"] = True
+    window = XrdPeakFittingWindow(state, apply_callback=lambda *args: None)
+    qtbot.addWidget(window)
+    config = window._configuration()
+    np.testing.assert_array_equal(config.y, raw)
+    assert not np.any(config.current_background)
+    assert observed.metadata["background_enabled"]

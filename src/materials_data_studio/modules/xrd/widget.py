@@ -784,6 +784,22 @@ class XrdWidget(QWidget, XrdWorkflow):
                 "vertical_offset": dataset.metadata.get("offset", 0.0),
             },
         )
+        def preview_revert():
+            self._lattice_loading = True
+            try:
+                self._selected_symmetry = dialog.symmetry
+                for name, field in self.lattice_fields.items():
+                    value = float(getattr(dialog.cell, name))
+                    self._lattice_baseline[name] = value
+                    field.setValue(value)
+                    self.lattice_sliders[name].setValue(self._LATTICE_SLIDER_CENTER if name in {"a", "b", "c"}
+                                                         else round(value * self._ANGLE_SLIDER_SCALE))
+                self._set_lattice_editability()
+            finally:
+                self._lattice_loading = False
+
+        dialog.reverted.connect(preview_revert)
+        dialog.rejected.connect(lambda: self._load_selected(dataset))
         if dialog.exec() != CifEditorDialog.DialogCode.Accepted:
             return
         settings: dict[str, Any] = {
@@ -1917,7 +1933,12 @@ class XrdWidget(QWidget, XrdWorkflow):
         if selected_dataset_id is not None:
             preferred = selected_dataset_id
         if self._phase_search_window is None:
-            saved = self._phase_search_state if not preferred or self._phase_search_state.get("dataset_id") == preferred else {}
+            saved = self._phase_search_state
+            if preferred and saved.get("dataset_id") != preferred:
+                others = dict(saved.get("other_searches", {}))
+                if saved.get("dataset_id") and saved.get("matched_signature"):
+                    others[saved["dataset_id"]] = {k: v for k, v in saved.items() if k != "other_searches"}
+                saved = {**others.pop(preferred, {}), "other_searches": others}
             self._phase_search_window = PhaseSearchWindow(self.state, self, saved_state=saved, refresh_callback=self.refresh, selected_dataset_id=preferred)
         previous = self._phase_search_window.dataset_combo.currentData()
         self._phase_search_window._preferred_dataset = preferred

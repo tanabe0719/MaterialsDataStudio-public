@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from .gsas import defaults, flag_for
+from .gsas import defaults, expanded_flags, flag_for, refinement_key
 from .le_bail_phases import AXES
 
 
@@ -374,21 +374,29 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     exe = installation(*paths)
     p = coefficients(cfg)
     flags = cfg["options"]["refine"]
-    names = [key for key in p if flag_for(key) in flags]
+    names = [key for key in p if refinement_key(key) in expanded_flags(flags)]
     mask = (x >= cfg["range"][0]) & (x <= cfg["range"][1])
     for lo, hi in cfg["excluded"]:
         mask &= (x < lo) | (x > hi)
     deadline = time.monotonic() + 3600
     count = 0
+    cache = {}
 
     def evaluate(vector):
         nonlocal count
         p.update(zip(names, vector, strict=True))
+        key = vector.tobytes()
+        if key in cache:
+            return cache[key]
         count += 1
         if progress:
             progress(round(95 * count / (count + len(names) + 3)), f"FullProf · {count}")
         with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
-            return batch(Path(tmp), exe, cfg, p, x, y, weights, cancel, deadline)
+            result = batch(Path(tmp), exe, cfg, p, x, y, weights, cancel, deadline)
+        # Keep only the base evaluation for the finite-difference Jacobian.
+        cache.clear()
+        cache[key] = result
+        return result
 
     def residual(vector):
         diff = evaluate(vector)[2]["y"][mask] - y[mask]

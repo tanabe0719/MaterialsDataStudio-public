@@ -286,7 +286,8 @@ def test_close_releases_large_preview_arrays_and_reopen_restores_results(phase_w
     assert window._preview_cache is not None
     assert len(window.selected_results()) == 2
     assert any(curve.label == "Observed" for curve in window.plot._materials_plot_spec.curves)
-    assert not window._step1_ready
+    assert window._step1_ready and window.tabs.currentIndex() == 1
+    assert window.add_button.isEnabled()
     assert window.plot.getViewBox().viewRange()[0] == pytest.approx((25, 65))
 
 
@@ -511,3 +512,17 @@ def test_ticks_with_no_positive_log_parent_have_no_unpaired_sizes(phase_window):
     widget.log_y_axis.setChecked(True)
     curve = widget.build_plot_spec().curves[-1]
     assert len(curve.x) == len(curve.y) == len(curve.marker_sizes) == 0
+
+
+def test_sorting_preserves_candidate_identity(phase_window):
+    from PySide6.QtCore import Qt
+
+    window, _, _ = phase_window
+    table = window.candidate_table
+    table.sortItems(0, Qt.SortOrder.DescendingOrder)
+    table.setCurrentCell(0, 0)
+    table.selectRow(0)
+    assert window.selected_result() is window.results[1]
+    assert window.selected_results() == [window.results[1]]
+    window.refilter()
+    assert window.selected_result() is window.results[1]

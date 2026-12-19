@@ -124,7 +124,7 @@ class PeakWorkflow:
             raise ValueError("TOF datasets are not supported by this Bragg-angle fit.")
         x = np.asarray(dataset.array("x"), dtype=float)
         raw = np.asarray(dataset.array("intensity"), dtype=float)
-        if getattr(self, "sequence_apply", None) is not None:
+        if hasattr(self, "_fit_background") or getattr(self, "sequence_apply", None) is not None:
             return x, raw
         y = process_intensity(
             x,
@@ -189,27 +189,30 @@ class PeakWorkflow:
         document = phase_document(phase)
         cell = extract_cell(document)
         symmetry = extract_cif_symmetry(document)
-        current_background = dataset.processed_data.get("background")
-        if current_background is not None:
-            normalization = NormalizationMode(
-                str(dataset.metadata.get("normalization", "none"))
-            )
-            scale = float(dataset.metadata.get("scale", 1.0))
-            offset = float(dataset.metadata.get("offset", 0.0))
-            raw = np.asarray(dataset.array("intensity"), dtype=float)
-            if dataset.metadata.get("background_enabled", False):
-                current_background = np.full_like(raw, offset)
-            else:
-                current_background = (
-                    np.asarray(current_background, dtype=float)
-                    * normalization_factor(x, raw, normalization)
-                    * scale
-                    + offset
-                )
-        else:
-            current_background = np.zeros_like(y)
         if getattr(self, "sequence_apply", None) is not None:
             current_background = self.sequence_background if self.sequence_background is not None else np.zeros_like(y)
+        elif hasattr(self, "_fit_background"):
+            current_background = self._fit_background(y)
+        else:
+            current_background = dataset.processed_data.get("background")
+            if current_background is not None:
+                normalization = NormalizationMode(
+                    str(dataset.metadata.get("normalization", "none"))
+                )
+                scale = float(dataset.metadata.get("scale", 1.0))
+                offset = float(dataset.metadata.get("offset", 0.0))
+                raw = np.asarray(dataset.array("intensity"), dtype=float)
+                if dataset.metadata.get("background_enabled", False):
+                    current_background = np.full_like(raw, offset)
+                else:
+                    current_background = (
+                        np.asarray(current_background, dtype=float)
+                        * normalization_factor(x, raw, normalization)
+                        * scale
+                        + offset
+                    )
+            else:
+                current_background = np.zeros_like(y)
         uncertainty = next(
             (
                 np.asarray(dataset.array(name), dtype=float)
@@ -296,7 +299,10 @@ class PeakWorkflow:
             "alpha2_ratio": self.alpha2_ratio.value(),
             "shift_model": "2theta_Bragg + zero_shift + displacement*cos(theta_B)",
             "background_model": "current",
-            "background_algorithm": "fixed current processed background",
+            "background_algorithm": ("Sequence" if self.sequence_apply is not None else
+                                     "External engine" if self._engine_options() else
+                                     self.background_mode.currentText() if hasattr(self, "_fit_background")
+                                     else "fixed current processed background"),
             "background_order": 0,
             "intensity_mode": str(self.intensity_mode.currentData()),
             "weighting_mode": str(self.weighting.currentData()),
@@ -409,11 +415,11 @@ class PeakWorkflow:
                     ),
                 )
         if self._engine_options():
-            from ..gsas import CELL
+            from ..gsas import CELL, expanded_flags, refinement_key
             flags = self._engine_options()["refine"]
             parameters = {key: value for key, value in parameters.items() if key in (*CELL, "wavelength", "zero_shift") or (key.startswith("P") and "." in key)}
             for key, value in parameters.items():
-                value.refine = ("Cell" if key in CELL or key.startswith("P") else "Zero" if key == "zero_shift" else "Lam") in flags
+                value.refine = refinement_key(key) in expanded_flags(flags)
                 if key == "wavelength" and self.radiation.currentData() == "Cu Kα1/2":
                     value.refine = False
             if supplied:

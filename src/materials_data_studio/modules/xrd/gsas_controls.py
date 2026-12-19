@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 from materials_data_studio.core.workers import Worker
 from materials_data_studio.ui.localization import tr
 
-from .gsas import DEFAULTS, defaults, local_paths, probe
+from .gsas import CELL, DEFAULTS, defaults, expanded_flags, local_paths, probe
 
 
 class EngineSelector(QWidget):
@@ -151,7 +151,9 @@ class EngineDialog(QDialog):
         note.setWordWrap(True)
         form.addRow(note)
         self.choice(form, "geometry", ["Debye-Scherrer", "Bragg-Brentano"])
-        for key in ("Cell", "Zero", "Lam", "I(L2)/I(L1)"):
+        for key, label in zip(CELL, ("a", "b", "c", "α", "β", "γ"), strict=True):
+            self.row(form, key, None, label)
+        for key in ("Zero", "Lam", "I(L2)/I(L1)"):
             self.row(form, key, None)
         for key in DEFAULTS:
             self.row(form, key, [options["values"][key]], "Radius (mm)" if key == "Radius" else key)
@@ -238,7 +240,7 @@ class EngineDialog(QDialog):
         for key, choice in self.choices.items():
             choice.setCurrentText(opt[key])
         for key, check in self.checks.items():
-            check.setChecked(key in opt["refine"])
+            check.setChecked(key in expanded_flags(opt["refine"]))
         for key, field in self.entries.items():
             if key == "Peaks":
                 field.setText("; ".join(", ".join(map(str, row)) for row in opt["peaks"]))
@@ -292,7 +294,7 @@ class EngineDialog(QDialog):
             self.entries[key] = field
         if key != "Radius" and not key.endswith(" axis"):
             check = QCheckBox(tr("Refine"))
-            check.setChecked(key in self.options["refine"])
+            check.setChecked(key in expanded_flags(self.options["refine"]))
             layout.addWidget(check)
             self.checks[key] = check
         form.addRow(label or key, layout)
@@ -337,6 +339,8 @@ class EngineDialog(QDialog):
             options["refine"] = [
                 key for key, check in self.checks.items() if check.isEnabled() and check.isChecked()
             ]
+            if set(CELL).issubset(options["refine"]):
+                options["refine"] = [k for k in options["refine"] if k not in CELL] + ["Cell"]
             for key, combo in self.choices.items():
                 options[key] = combo.currentText()
             for key, entry in self.entries.items():

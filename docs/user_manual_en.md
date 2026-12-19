@@ -361,7 +361,7 @@ over-128-MiB profiles are rejected. Dataset behavior after import matches XY.
 
 ![Multiple XRD datasets with matching legend, line, and marker styles](screenshots/02_xrd_multidataset.png)
 
-Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential Le Bail. Above **Diffraction pattern**, you can reset the range, show or hide the legend, enable the cursor, export data or a figure, and focus the plot. In Search–Match, open **Local library** and click the search icon to filter registered CIFs by name, formula or space group.
+Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential Le Bail. Above **Diffraction pattern**, you can reset the range, show or hide the legend, enable the cursor, export data or a figure, and focus the plot. In Search–Match, open **Databases** and click the search icon to filter registered CIFs by name, formula or space group.
 
 ### 3.2 X axis, wavelength, normalization, and stacking
 
@@ -445,7 +445,7 @@ The settings are saved with the simulated phase in the session.
 ### 3.5 XRD Peak Fitting
 
 1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
-2. Optionally set smoothness, convergence ratio and iteration limit in the fit panel and press **Apply arPLS**. Raw data are retained.
+2. Peak Fitting uses measured intensities before background subtraction. For MDS, select **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
 3. Choose MDS, GSAS-II or FullProf. For multiple phases or work without a CIF, open **Le Bail phases…** and enter a space group and starting cell per phase or copy them from imported CIFs. Peak positions require initial cell lengths in Å and angles in degrees.
 
 Saved results remain available without the external engine. Configure the matching engine in the Qt application before rerunning. External fits are read-only in the native macOS interface. MDS never switches automatically to its built-in engine.
@@ -567,13 +567,12 @@ Cite the references listed in that screen when reporting research using these da
 4. Cu doublets use a joint Gaussian fit with constrained positions, one physical reflection per pair,
    and Kα1 centers for matching. Representative wavelengths are 1.540598 Å and 1.544426 Å; the default
    Kα2/Kα1 ratio is 0.5. `Cu Kα average` remains a single effective wavelength.
-5. Increase `Minimum signal / noise` or `Detection prominence` to suppress noise. **Advanced detection
-   settings…** exposes smoothing/noise σ, minimum/maximum FWHM, peak σ, background smoothness and
+5. Increase `Minimum signal / noise` or `Detection prominence` to suppress noise. **Advanced…** exposes smoothing/noise σ, minimum/maximum FWHM, peak σ, background smoothness and
    Cu intensity ratio. Smoothing σ, peak σ and FWHM are degrees; noise σ uses measured intensity units.
    Noise σ = 0 estimates noise; Peak σ = 0 fits the width, while a positive value fixes it. Re-run
    **Detect peaks** after changes. A red **Stop** is available during detection.
 6. Uncheck peaks to exclude them. **Step 2** becomes accessible only after successful detection or
-   reuse of fitted peaks. Reopening the window or changing dataset returns to Step 1.
+   reuse of fitted peaks. Detection starts automatically and stays on Step 1. Reopen a dataset with current search results to resume at Step 2. Click a results column header to sort in either direction.
 
 ![Review peaks in Step 1 before enabling Step 2](screenshots/91_xrd_phase_peaks.png)
 
@@ -638,7 +637,7 @@ From back to front, the search plot draws the faint pre-background curve, the co
 measurement, peak markers and the selected phase sticks. Candidate changes and redraws retain
 this order.
 
-Use **Register CIF files… / folder…** in `Local library` for user structures. Registration copies
+Use **Register CIF files… / folder…** in `Databases` for user structures. Registration copies
 contents; re-register edited CIFs. Only user CIFs require calculation, with unchanged content/conditions
 reused. Removed registrations disappear at the next search. User CIFs are never uploaded.
 
@@ -719,9 +718,7 @@ Removing a branch retains the parent's original data. Older session results rema
 Choose `M`, `χ`, `χT`, or `χ⁻¹`. The χT view multiplies the molar susceptibility by the temperature in kelvin at each point. Molar susceptibility is
 `χ = moment / (field × amount)`. Values near χ = 0 make χ⁻¹ diverge.
 
-`Automatic` divides ZFC and FC in measurement order. The point immediately
-before the first temperature decrease ends ZFC; the first decreasing point
-starts FC. Right-click the parent file and choose `Manually configure branches…` when the automatic boundary does not match the protocol. `View All` restores both segments after zooming.
+MDS assumes zero-field cooling before acquisition. Initial warming in a field is ZFCW, cooling in a field is FCC, subsequent warming in the same field is FCW and zero-field cooling is ZFCC. Fields within ±2 Oe count as zero. Right-click the parent file and use **Manually configure branches… → M–T protocol** to override each branch independently. `View All` restores both segments after zooming.
 
 ![Curie–Weiss fit with residual](screenshots/08_mpms_curie_weiss.png)
 
