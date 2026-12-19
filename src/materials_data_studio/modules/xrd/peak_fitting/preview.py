@@ -42,12 +42,14 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
     fit_region = pg.LinearRegionItem(
         values=fit_range,
         orientation="vertical",
-        movable=True,
+        movable=False,
         brush=pg.mkBrush(37, 99, 235, 18),
         pen=pg.mkPen("#2563EB"),
     )
     fit_region.setZValue(-20)
     if on_range is not None:
+        for edge in fit_region.lines:
+            edge.setMovable(True)
         fit_region.sigRegionChangeFinished.connect(lambda: on_range(fit_region))
     main.addItem(fit_region)
     residual_fit_region = pg.LinearRegionItem(

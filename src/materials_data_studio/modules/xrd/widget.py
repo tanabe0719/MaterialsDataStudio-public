@@ -600,7 +600,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         self._orientation_form.setProperty("wrapInspectorRows", True)
         self._cif_profile_controls_ready = False
         self._show_cif_profile_controls(False)
-        self.peak_fitting_card = QGroupBox("CIF-Constrained Peak Fitting")
+        self.peak_fitting_card = QGroupBox("XRD Peak Fitting")
         peak_fitting_layout = QVBoxLayout(self.peak_fitting_card)
         for action_button in (self.open_phase_search_button, self.open_peak_fitting_button, self.open_sequence_button):
             peak_fitting_layout.addWidget(action_button)
@@ -784,6 +784,22 @@ class XrdWidget(QWidget, XrdWorkflow):
                 "vertical_offset": dataset.metadata.get("offset", 0.0),
             },
         )
+        def preview_revert():
+            self._lattice_loading = True
+            try:
+                self._selected_symmetry = dialog.symmetry
+                for name, field in self.lattice_fields.items():
+                    value = float(getattr(dialog.cell, name))
+                    self._lattice_baseline[name] = value
+                    field.setValue(value)
+                    self.lattice_sliders[name].setValue(self._LATTICE_SLIDER_CENTER if name in {"a", "b", "c"}
+                                                         else round(value * self._ANGLE_SLIDER_SCALE))
+                self._set_lattice_editability()
+            finally:
+                self._lattice_loading = False
+
+        dialog.reverted.connect(preview_revert)
+        dialog.rejected.connect(lambda: self._load_selected(dataset))
         if dialog.exec() != CifEditorDialog.DialogCode.Accepted:
             return
         settings: dict[str, Any] = {
@@ -1803,10 +1819,10 @@ class XrdWidget(QWidget, XrdWorkflow):
             and not dataset.metadata.get("fit_model")
             and str(dataset.metadata.get("source_axis", "two_theta")) == AxisType.TWO_THETA.value
         ]
-        enabled = bool(phases and experimental)
+        enabled = bool(experimental)
         self.open_peak_fitting_button.setEnabled(enabled)
-        if not phases:
-            explanation = "Load a simulated CIF phase to enable peak fitting."
+        if not phases and experimental:
+            explanation = tr("Choose a CIF or enter a space group and starting cell.")
         elif not experimental:
             explanation = "Load an angle-dispersive experimental 2θ dataset to enable peak fitting."
         else:
@@ -1917,7 +1933,12 @@ class XrdWidget(QWidget, XrdWorkflow):
         if selected_dataset_id is not None:
             preferred = selected_dataset_id
         if self._phase_search_window is None:
-            saved = self._phase_search_state if not preferred or self._phase_search_state.get("dataset_id") == preferred else {}
+            saved = self._phase_search_state
+            if preferred and saved.get("dataset_id") != preferred:
+                others = dict(saved.get("other_searches", {}))
+                if saved.get("dataset_id") and saved.get("matched_signature"):
+                    others[saved["dataset_id"]] = {k: v for k, v in saved.items() if k != "other_searches"}
+                saved = {**others.pop(preferred, {}), "other_searches": others}
             self._phase_search_window = PhaseSearchWindow(self.state, self, saved_state=saved, refresh_callback=self.refresh, selected_dataset_id=preferred)
         previous = self._phase_search_window.dataset_combo.currentData()
         self._phase_search_window._preferred_dataset = preferred

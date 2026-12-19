@@ -4,7 +4,6 @@ import SwiftUI
 struct PeakFitEditor: View {
     @ObservedObject var model: WorkspaceModel
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = "prepare"
     @State private var settings: [String: String] = [:]
     @State private var confirmation: FitConfirmation?
     @State private var applied: Set<String> = ["lattice", "profile"]
@@ -35,10 +34,10 @@ struct PeakFitEditor: View {
                 }
                 Divider()
                 HStack {
-                    Text(tab == "prepare" ? fit.backgroundStatus : fit.progressLabel)
+                    Text(fit.progressLabel)
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     Spacer()
-                    if fit.busy && tab == "fit" {
+                    if fit.busy {
                         ProgressView(value: Double(fit.progress), total: 100).frame(width: 92)
                     }
                 }
@@ -48,7 +47,6 @@ struct PeakFitEditor: View {
             .background(Color(nsColor: .windowBackgroundColor))
             .onAppear { load(fit.fields) }
             .onChange(of: fit.fields) { _, fields in load(fields) }
-            .onChange(of: fit.backgroundReady) { _, ready in if ready { tab = "fit" } }
             .onChange(of: fit.warnings) { _, warnings in
                 if !warnings.isEmpty {
                     confirmation = FitConfirmation(title: "Parameter Correlation Warning", message: warnings.joined(separator: "\n\n")) {
@@ -76,38 +74,33 @@ struct PeakFitEditor: View {
 
     private func inspector(_ fit: FitState) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let engine = fit.externalEngine {
+                Text("\(engine) · Read-only. Use the Qt application to refine.").font(.caption)
+            }
             picker("Experimental Dataset", key: "dataset", fit: fit)
             picker("CIF Phase", key: "phase", fit: fit)
-            Picker("Peak Fit Settings", selection: $tab) {
-                Text("Background").tag("prepare")
-                Text("Fit Model").tag("fit")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if tab == "prepare" {
+                    DisclosureGroup("Optional background") {
+                        Text(fit.backgroundStatus).font(.caption)
                         fields(fit.background)
                         Button("Apply arPLS Background") { submit("background", fit: fit) }
                             .buttonStyle(.borderedProminent)
                             .disabled(fit.choices["dataset"]?.items.isEmpty != false)
-                    } else {
-                        modelSettings(fit)
                     }
+                    modelSettings(fit)
                 }
                 .padding(.trailing, 4)
             }
         }
         .padding(14)
         .background(Color(nsColor: .controlBackgroundColor))
-        .disabled(fit.busy || model.busy)
+        .disabled(fit.busy || model.busy || fit.externalEngine != nil)
     }
 
     private func modelSettings(_ fit: FitState) -> some View {
         Group {
-            if !fit.backgroundReady {
-                Text("Apply the background before fitting.").foregroundStyle(.secondary).font(.caption)
-            }
+
             if fit.choices["phase"]?.items.isEmpty != false {
                 Text("Import and simulate a CIF phase in XRD.").foregroundStyle(.secondary).font(.caption)
             }
@@ -123,14 +116,14 @@ struct PeakFitEditor: View {
             HStack {
                 Button("Run Fit") { submit("run", fit: fit) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!fit.phaseEnabled || !fit.backgroundReady || fit.choices["phase"]?.items.isEmpty != false)
+                    .disabled(!fit.phaseEnabled || fit.choices["phase"]?.items.isEmpty != false)
                 Button("Undo Fit") { model.run("peak_fit_undo") }.disabled(!fit.canUndo)
             }
             Menu("Use as Sequential Template…") {
                 Button("Current Parameters") { submit("template", fit: fit) }
                 Button("Fitted Parameters") { submit("template", fit: fit, extra: ["fitted": true]) }
                     .disabled(!fit.hasResult)
-            }.disabled(fit.sequenceFit || !fit.backgroundReady || fit.choices["phase"]?.items.isEmpty != false)
+            }.disabled(fit.sequenceFit || fit.choices["phase"]?.items.isEmpty != false)
             DisclosureGroup("Refinement Parameters") {
                 ForEach(fit.parameters.filter { !$0.name.hasPrefix("area_") }) { parameter in
                     parameterEditor(parameter, fit: fit)

@@ -704,6 +704,14 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QStatusBar {{ background: {tokens.background}; border: none; }}
     QStatusBar::item {{ border: none; }}
     QStatusBar#MaterialsAnalysisStatus {{ max-height: 20px; }}
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QTabWidget::pane,
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QTabBar,
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QTabBar::tab,
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QStackedWidget,
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QTableWidget,
+    QSplitter[diffractionResults="true"] QWidget#AnalysisResultsDrawer QPlainTextEdit {{
+        background: {tokens.control_fill};
+    }}
     QSplitter[diffractionResults="true"]::handle:vertical {{
         background: {tokens.control_fill};
     }}

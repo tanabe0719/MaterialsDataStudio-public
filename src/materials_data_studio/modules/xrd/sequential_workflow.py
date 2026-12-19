@@ -40,7 +40,12 @@ class SequentialWorkflow:
 
     @property
     def phases(self: Any) -> dict[str, Dataset]:
-        return {ds.dataset_id: ds for ds in self.state.datasets if is_phase(ds)}
+        phases={ds.dataset_id:ds for ds in self.state.datasets if is_phase(ds)}
+        if self.sequence.strategy.models:
+            from .le_bail_phases import model_dataset
+            ds=model_dataset(self.sequence.strategy.models[0])
+            phases[ds.dataset_id]=ds
+        return phases
 
     def serialize(self: Any) -> dict[str, Any]:
         return {
@@ -168,6 +173,11 @@ class SequentialWorkflow:
                     if self.sequence.results.get(row.dataset_id, {}).get("status")
                     not in ("Accepted", "Skipped")
                 ]
+            for row in rows:
+                options = self.sequence.effective(row)
+                if options.gsas:
+                    from .gsas import check_installation
+                    check_installation(options.gsas)
             if not rows:
                 raise ValueError("No pending patterns. Use Retry selected to refine again.")
         except ValueError as exc:
@@ -358,6 +368,7 @@ class SequentialWorkflow:
         saved = self.sequence.state()
         saved.pop("sequence_id")
         saved["results"] = {}
+        saved["history"] = {}
         saved["name"] += " · " + suffix
         self.sequence = Sequence.restore(saved)
         self.sequences.append(self.sequence)
@@ -379,16 +390,16 @@ class SequentialWorkflow:
             if live is None or cif is None or effective.phase_id != phase.dataset_id or current != expected or source_checksum(live, cif, effective) != checksum:
                 return False
             from materials_data_studio.modules.xrd.cif_backend import (
+                extract_cell,
                 extract_cif_symmetry,
-                extract_cif_tables,
             )
             from materials_data_studio.modules.xrd.peak_fitting.configuration import phase_document
             from materials_data_studio.modules.xrd.sequential import assemble_result
 
             document = phase_document(cif)
-            cell_, _sites, _warnings = extract_cif_tables(document)
+            cell_ = extract_cell(document)
             symmetry = extract_cif_symmetry(document)
-            record = assemble_result(result, options, row, [], set(), 0., checksum, ["Applied from Peak Fitting."],
+            record = assemble_result(result, options, row, [], set(), 0., checksum, ["Applied from Peak Fitting.", result.statistics.message],
                                      initial_cell=cell_, crystal_system=symmetry.crystal_system)
             record["manual_fit"] = {"fit_range": settings.fit_range, "excluded": settings.excluded_ranges,
                                     "radiation": settings.radiation, "cycles": settings.le_bail_cycles,

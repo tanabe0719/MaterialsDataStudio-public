@@ -39,7 +39,11 @@ def test_registration_handles_spaces_and_separate_document_icons(monkeypatch):
 
 def test_per_user_registration_is_idempotent_and_preserves_existing_defaults(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    values = {(r"Software\Classes\.mdss", ""): "Existing.Session.Handler"}
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    command = next(v for k, _, v in registration_entries() if k.endswith(r"\shell\open\command"))
+    values = {(r"Software\Classes\.mdss", ""): "Existing.Session.Handler",
+              (r"Software\Classes\ras_auto_file\shell\open\command", ""): command,
+              (r"Software\Classes\rasx_auto_file\shell\open\command", ""): "other application"}
     writes, notifications = [], []
 
     class Key:
@@ -72,6 +76,7 @@ def test_per_user_registration_is_idempotent_and_preserves_existing_defaults(mon
         KEY_QUERY_VALUE=1,
         KEY_SET_VALUE=2,
         REG_SZ=1,
+        OpenKey=lambda _hive, path, _reserved, access: Key(path, access),
         CreateKeyEx=lambda _hive, path, _reserved, access: Key(path, access),
         QueryValueEx=query,
         SetValueEx=set_value,
@@ -91,6 +96,8 @@ def test_per_user_registration_is_idempotent_and_preserves_existing_defaults(mon
     assert values[r"Software\Classes\.mdss", ""] == "Existing.Session.Handler"
     assert values[r"Software\Classes\.mdsg", ""] == DOCUMENT_TYPES[".mdsg"][0]
     assert notifications == [(0x08000000, 0, None, None)]
+    assert "ras.ico" in values[r"Software\Classes\ras_auto_file\DefaultIcon", ""]
+    assert (r"Software\Classes\rasx_auto_file\DefaultIcon", "") not in values
     write_count = len(writes)
     register_document_types()
     assert len(writes) == write_count and len(notifications) == 1

@@ -455,6 +455,13 @@ JA.update({
     "Database": "データベース", "COD + MP + User CIF": "COD + MP + ユーザーCIF", "User CIF": "ユーザーCIF",
     "Step 1 · Observed peaks": "Step 1 · 観測ピーク", "Step 2 · Search settings": "Step 2 · 検索設定",
     "Local library": "ローカルライブラリ", "Experimental dataset": "測定データ", "Detect peaks": "ピークを検出",
+    "Databases": "データベース",
+    "Search candidates": "候補を検索",
+    "Advanced…": "詳細設定…",
+    "Remove selected": "選択を削除",
+    "M–T protocol": "測定手順（M–T）",
+    "Remove the selected pattern and its results from this sequence?": "この系列から選択した測定と解析結果を削除しますか？",
+    "arPLS background": "arPLS 背景",
     "Use fitted peaks": "フィット済みピークを使用", "Stop": "停止", "Search candidates · score and rank": "候補を検索・採点・順位付け",
     "Required elements": "必須元素", "Allowed elements": "許可する元素", "Excluded elements": "除外元素", "COD IDs": "COD ID",
     "Space group": "空間群", "Crystal system": "結晶系", "All must be present: Na Cl": "すべて含む例: Na Cl",
@@ -738,6 +745,29 @@ JA.update({
 })
 
 
+JA.update({
+    "Le Bail engine": "Le Bailエンジン",
+    "GSAS-II settings…": "GSAS-II設定…",
+    "Connection": "接続",
+    "Installation folder": "インストールフォルダー",
+    "Python environment": "Python環境",
+    "GSASII package parent": "GSASIIの親フォルダー",
+    "Test connection": "接続テスト",
+    "Instrument": "装置",
+    "Broadening": "ピーク幅",
+    "geometry": "測定配置",
+    "Size model": "結晶子サイズモデル",
+    "Size axis": "結晶子サイズの軸",
+    "Mustrain model": "微ひずみモデル",
+    "Mustrain axis": "微ひずみの軸",
+    "Automatic by symmetry": "対称性から自動設定",
+    "Background peaks": "背景ピーク",
+    "Le Bail extracts Fobs². Use Cell or HStrain independently. Lam applies to single wavelengths and the ratio to doublets.": "Le BailでFobs²を抽出します。CellとHStrainは個別に精密化してください。単色線ではLam、二重線では強度比を精密化できます。",
+    "Comma-separated components in GSAS-II order. Leave HStrain blank for zeros.": "GSAS-IIの成分順にカンマ区切りで入力します。HStrainは空欄で全成分が0になります。",
+    "Enter position, intensity, σ², γ per peak. Separate peaks with semicolons.": "位置、強度、σ²、γをカンマ区切りで入力し、複数のピークはセミコロンで区切ります。",
+})
+
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text
@@ -816,6 +846,24 @@ JA.update({
 })
 
 JA.update({
+    "XRD Peak Fitting": "XRDピークフィッティング",
+    "Choose a CIF or enter a space group and starting cell.": "CIFを選択するか、空間群と初期格子定数を入力してください。",
+    "Optional arPLS background": "arPLS背景（任意）",
+    "arPLS background applied.": "arPLS背景を適用しました。",
+    "FullProf extracts integrated intensities. Refine Cell and HStrain separately.": "FullProfで積分強度を抽出します。CellとHStrainは別々に精密化してください。",
+    "FullProf settings…": "FullProf設定…",
+    "Restore…": "履歴から復元…",
+    "Use fit as start": "この結果を初期値に使用",
+    "No previous fit": "以前の結果はありません",
+    "Select a compatible phase and engine.": "対応する相とエンジンを選択してください。",
+    "Le Bail phases…": "Le Bail解析の相…",
+    "Le Bail phases": "Le Bail解析の相",
+    "Enter a space group and starting cell, or copy geometry from a CIF. Lengths in Å, angles in degrees.": "空間群と初期格子定数を入力するか、CIFから取り込みます。長さはÅ、角度は度で指定してください。",
+    "Add CIF": "CIFから追加",
+    "Add phase": "相を追加",
+    "Overwrite": "上書き",
+    "Save as…": "名前を付けて保存…",
+    "FullProf · HStrain: D11, D22, D33, D12, D13, D23. Generalized microstrain uses 15 quartic coefficients.": "FullProfのHStrainはD11、D22、D33、D12、D13、D23の順です。一般化微ひずみには4次式の係数15個を使います。",
     "Load Igor Text Waves…": "Igor Text Waveを読み込む…",
     "Load Igor Text Waves": "Igor Text Waveの読み込み",
     "Save Igor Text Wave": "Igor Text Waveとして保存",

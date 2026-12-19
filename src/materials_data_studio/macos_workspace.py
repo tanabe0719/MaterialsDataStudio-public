@@ -219,6 +219,8 @@ class Workspace:
 
             if self.fit.busy:
                 raise ValueError("Wait for peak fitting to finish.")
+            if self.fit.window.external:
+                raise ValueError("External refinements require the Qt application.")
             self.fit.set_fields(request)
             window = self.fit.window
             config = window._configuration()

@@ -62,9 +62,12 @@ def _mark_fit_range(panel, dataset, main, residual, on_drag):
     within_data = measured[0] - 1e-8 <= values[0] < values[1] <= measured[1] + 1e-8
     movable = on_drag is not None and within_data and not (override or panel.task or panel.queue)
     for plot, can_move in ((main, movable), (residual, False)):
-        region = pg.LinearRegionItem(values, movable=can_move, brush=pg.mkBrush(37, 99, 235, 18), pen=pg.mkPen("#2563EB"))
+        region = pg.LinearRegionItem(values, movable=False, brush=pg.mkBrush(37, 99, 235, 18), pen=pg.mkPen("#2563EB"))
         region.setZValue(-20)
         if can_move and on_drag is not None:
+            # Drag the boundaries to edit the interval; pan inside the band.
+            for edge in region.lines:
+                edge.setMovable(True)
             region.setBounds(measured)
             region.sigRegionChangeFinished.connect(lambda region=region: on_drag(region))
         item = plot.getPlotItem()
