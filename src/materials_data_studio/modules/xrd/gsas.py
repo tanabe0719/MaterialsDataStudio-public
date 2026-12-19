@@ -89,6 +89,18 @@ def local_paths():
     return [str(settings.value(key, "")) for key in ("installation", "python", "source")]
 
 
+def check_installation(options):
+    """Resolve the selected engine only from local settings."""
+    backend = options.get("backend", "GSAS-II")
+    if backend == "FullProf":
+        from . import fullprof
+        fullprof.installation(*fullprof.local_paths())
+    elif backend == "GSAS-II":
+        installation(*local_paths())
+    else:
+        raise ValueError("Unknown refinement engine.")
+
+
 def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     from .peak_fitting.optimizer import FitCancelledError
 

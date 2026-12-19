@@ -149,3 +149,61 @@ def test_preset_roundtrip_without_installation(qtbot, monkeypatch):
     assert "local-folder" not in settings.data["presets"]
     dialog.delete_preset()
     assert settings.data["presets"] == "{}"
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_template_round_trip_without_cif(qtbot, monkeypatch, index):
+    from types import SimpleNamespace
+    from typing import Any
+
+    from materials_data_studio.macos_fit_workspace import PeakAnalysis
+    from materials_data_studio.macos_sequence import SequenceWorkspace
+    from materials_data_studio.modules.xrd.sequential_actions import (
+        pattern_settings,
+        template_strategy,
+    )
+
+    state = _state()
+    state.datasets.pop()
+    window = XrdPeakFittingWindow(state, apply_callback=lambda *_: None)
+    qtbot.addWidget(window)
+    monkeypatch.setattr(phases, "edit_phases", lambda *_: models())
+    window.phase_edit.click()
+    window.engine.engine.setCurrentIndex(index)
+    config = window._configuration()
+    config.parameters["P2.a"].value = 5.1
+    options = template_strategy(config, None, (1e5, 0.01, 50))
+    assert options.values["P2.a"] == 5.1
+    assert options.gsas == config.gsas and options.gsas is not config.gsas
+    assert options.models == config.models and options.models is not config.models
+    row = seq.Pattern(config.dataset_id)
+    sequence = seq.Sequence(patterns=[row], strategy=options)
+    saved = pattern_settings(config.dataset_id, config.phase_id, options, None)
+    xrd: Any = SimpleNamespace(state=state, peak_settings=saved,
+                               sequence_state=lambda: {"sequences": [sequence.state()]})
+    native = SequenceWorkspace(xrd)
+    assert native.inputs(row)[1].dataset_id == config.phase_id
+    peak = PeakAnalysis(xrd)
+    assert peak.serialize_state()["gsas"] == options.gsas
+    assert peak._configuration().models == config.models
+    if index:
+        with pytest.raises(ValueError, match="Qt"):
+            native.run_scope("all")
+        with pytest.raises(ValueError, match="Qt"):
+            peak._run_fit(lambda *_: True)
+    else:
+        assert peak._configuration().reflections
+
+
+def test_missing_external_engine_keeps_results(qtbot, monkeypatch):
+    from materials_data_studio.modules.xrd.peak_fitting import fitting_window
+
+    window = XrdPeakFittingWindow(_state(), apply_callback=lambda *_: None)
+    qtbot.addWidget(window)
+    window.engine.engine.setCurrentIndex(1)
+    monkeypatch.setattr(gsas, "local_paths", lambda: ("", "", ""))
+    errors = []
+    monkeypatch.setattr(fitting_window, "show_error", lambda *_args: errors.append(_args[-1]))
+    window._run_fit()
+    assert errors and "GSAS-II" in errors[0]
+    assert window._fit_worker is None and window.engine.value()
