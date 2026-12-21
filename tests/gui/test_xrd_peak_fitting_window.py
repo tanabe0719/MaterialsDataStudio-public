@@ -433,3 +433,53 @@ def test_peak_fit_uses_raw_counts_before_main_background(qtbot):
     np.testing.assert_array_equal(config.y, raw)
     assert not np.any(config.current_background)
     assert observed.metadata["background_enabled"]
+
+
+def test_fit_snapshot_progress_and_restore(qtbot):
+    from materials_data_studio.modules.xrd.peak_fitting.export import FIT_ARRAY_FIELDS
+    from materials_data_studio.modules.xrd.peak_fitting.fitting_window import XrdPeakFittingWindow
+    from materials_data_studio.modules.xrd.peak_fitting.optimizer import fit_pattern
+
+    window = XrdPeakFittingWindow(_state(), apply_callback=lambda *_: None)
+    qtbot.addWidget(window)
+    expected = fit_pattern(window._configuration())
+    window._run_fit()
+    assert window.progress_bar.maximum() == 0
+    qtbot.waitUntil(lambda: window._fit_worker is None, timeout=30000)
+    assert window.progress_bar.value() == 100
+    assert "Generating reflections" in window.progress_details.toPlainText()
+    saved = window.serialize_state()
+    assert saved["last_result"] is window.serialize_state()["last_result"]
+    assert saved["last_result"] is window._history[-1]["last_result"]
+    window.restore_state(saved)
+    actual = window._result
+    assert actual is not None
+    for name in FIT_ARRAY_FIELDS:
+        np.testing.assert_array_equal(getattr(actual, name), getattr(expected, name))
+    assert actual.statistics.r_wp == expected.statistics.r_wp
+    assert {k: v.value for k, v in actual.parameters.items()} == {
+        k: v.value for k, v in expected.parameters.items()
+    }
+
+
+def test_history_notification_does_not_reschedule_itself(qtbot):
+    from materials_data_studio.ui.main_window import MainWindow
+
+    state = _state()
+    main = MainWindow(state)
+    qtbot.addWidget(main)
+    history = main.undo_history
+    for offset in (1.0, 2.0):
+        state.datasets[0].metadata["offset"] = offset
+        state.modified = True
+        token = state.change_token
+        history.checkpoint(force=False)
+        history.checkpoint(force=False)
+        assert state.modified and state.change_token == token
+    assert main.undo_stack.count() == 2
+    main.undo_stack.undo()
+    assert state.datasets[0].metadata["offset"] == 1.0
+    main.undo_stack.redo()
+    assert state.datasets[0].metadata["offset"] == 2.0
+    history.mark_clean()
+    assert not state.modified

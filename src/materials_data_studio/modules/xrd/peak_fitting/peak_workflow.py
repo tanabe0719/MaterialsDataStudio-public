@@ -28,7 +28,7 @@ from materials_data_studio.modules.xrd.peak_fitting.configuration import (
 from materials_data_studio.modules.xrd.peak_fitting.export import (
     export_analysis_log,
     export_fit_data,
-    result_to_state,
+    result_revision,
 )
 from materials_data_studio.modules.xrd.peak_fitting.models import (
     FitConfiguration,
@@ -181,7 +181,7 @@ class PeakWorkflow:
             intensities=list(phase.metadata.get("stick_intensity", [])),
         )
 
-    def _configuration(self: Any) -> FitConfiguration:
+    def _configuration(self: Any, *, defer=False) -> FitConfiguration:
         dataset, phase = self._dataset(), self._phase()
         if dataset is None or phase is None or not self.phase_enabled.isChecked():
             raise ValueError("Select a measurement and enable a phase.")
@@ -191,6 +191,8 @@ class PeakWorkflow:
         symmetry = extract_cif_symmetry(document)
         if getattr(self, "sequence_apply", None) is not None:
             current_background = self.sequence_background if self.sequence_background is not None else np.zeros_like(y)
+        elif defer:
+            current_background = None
         elif hasattr(self, "_fit_background"):
             current_background = self._fit_background(y)
         else:
@@ -229,7 +231,7 @@ class PeakWorkflow:
             phase.source_filename,
             x,
             y,
-            self._reflections(),
+            () if defer else self._reflections(),
             cell,
             symmetry.crystal_system,
             self._current_table_parameters(),
@@ -313,6 +315,12 @@ class PeakWorkflow:
             },
         }
 
+    def _snapshot_result(self: Any, result):
+        if getattr(self, "_snapshot_owner", None) is not result:
+            self._result_snapshot = result_revision(result)
+            self._snapshot_owner = result
+        return self._result_snapshot
+
     def serialize_state(self: Any) -> dict[str, Any]:
         """Return all configuration and optional fitted arrays for a session."""
         try:
@@ -352,7 +360,7 @@ class PeakWorkflow:
             "loss": self.loss.currentData(),
             "splitter_sizes": self.splitter.sizes(),
             "last_result": (
-                result_to_state(self._result) if self._result is not None else None
+                self._snapshot_result(self._result) if self._result is not None else None
             ),
         }
 
@@ -515,7 +523,7 @@ class PeakWorkflow:
             f"{phase_area}: {group.fitted_area:.7g}"
         )
 
-    def _fit_preview(self: Any, x, observed, calculate=preview_pattern):
+    def _fit_preview(self: Any, x, observed, calculate=preview_pattern, *, prepared=None):
         # Reuse the solved arrays. Re-evaluating a preview can change refined areas.
         if self._result is not None:
             result = self._result
@@ -523,7 +531,9 @@ class PeakWorkflow:
             calculated, background, groups = result.calculated, result.background, result.groups
         else:
             try:
-                if self._engine_options():
+                if prepared is not None:
+                    calculated, background, groups = prepared
+                elif self._engine_options():
                     calculated, background, groups = np.full_like(observed, np.nan), np.zeros_like(observed), []
                 else:
                     calculated, background, groups = calculate(self._configuration())

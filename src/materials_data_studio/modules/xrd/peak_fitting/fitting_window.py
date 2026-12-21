@@ -6,11 +6,12 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 from threading import Event
+from time import monotonic
 from typing import Any, cast
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -48,6 +49,7 @@ from materials_data_studio.modules.xrd.peak_fitting.export import (
     export_fit_data,
     export_fit_figure,
     result_from_state,
+    result_revision,
 )
 from materials_data_studio.modules.xrd.peak_fitting.models import (
     FitConfiguration,
@@ -56,6 +58,7 @@ from materials_data_studio.modules.xrd.peak_fitting.models import (
     PeakFitResult,
 )
 from materials_data_studio.modules.xrd.peak_fitting.optimizer import (
+    _check_cancel,
     correlation_safeguards,
     fit_pattern,
     preview_pattern,
@@ -155,8 +158,87 @@ class FitSettingsScrollArea(QScrollArea):
         return hint
 
 
+def _prepare_pattern(inputs, cancel, emit):
+    config, build, baseline = inputs
+    _check_cancel(cancel)
+    if build:
+        emit(-1, "Generating reflections…")
+        config.reflections = build()
+    _check_cancel(cancel)
+    if baseline:
+        from ..background import arpls_background
+        emit(-1, "Preparing background…")
+        try:
+            config.current_background = arpls_background(
+                config.y, smoothness=baseline[0], convergence_ratio=baseline[1],
+                max_iterations=baseline[2], cancel_event=cancel)
+        except InterruptedError:
+            _check_cancel(cancel)
+            raise
+        return baseline, config.y.copy(), config.current_background
+    if config.current_background is None:
+        config.current_background = np.zeros_like(config.y)
+    return None
+
+
+def _preview_job(inputs, cancel, generation):
+    config = inputs[0]
+    try:
+        cache = _prepare_pattern(inputs, cancel, lambda *_: None)
+        _check_cancel(cancel)
+        return generation, preview_pattern(config), cache
+    except Exception:
+        if not cancel.is_set():
+            LOGGER.debug("Preview unavailable", exc_info=True)
+        return generation, (np.zeros_like(config.y), np.zeros_like(config.y), []), None
+
+
+def _solve(inputs, cancel, confirm, emit):
+    config = inputs[0]
+    cache = _prepare_pattern(inputs, cancel, emit)
+    if not config.gsas:
+        groups = group_reflections(config.reflections, fwhm_deg=config.parameters["fwhm"].value,
+                                   grouping_factor=config.grouping_factor, fit_range=config.fit_range,
+                                   excluded_ranges=config.excluded_ranges)
+        warnings = correlation_safeguards(config, len(groups))
+        if warnings:
+            ready, approved = Event(), Event()
+            confirm((warnings, ready, approved))
+            while not ready.wait(.1):
+                _check_cancel(cancel)
+            if not approved.is_set():
+                cancel.set()
+    _check_cancel(cancel)
+    config.external_progress = emit
+    last = 0.0
+
+    messages: list[str] = []
+    percent = 0
+
+    def report(progress: FitProgress):
+        nonlocal last, percent
+        percent, detail = progress.display()
+        messages.append(detail)
+        if monotonic() - last >= .08:
+            emit(percent, "\n".join(messages))
+            messages.clear()
+            last = monotonic()
+
+    result = fit_pattern(config, progress_callback=report, cancel_event=cancel,
+                         stage_callback=lambda message: emit(-1, message))
+    _check_cancel(cancel)
+    if messages:
+        emit(percent, "\n".join(messages))
+    emit(-1, "Preparing results…")
+    snapshot = result_revision(result)
+    _check_cancel(cancel)
+    return result, snapshot, cache
+
+
 class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
     """CIF-constrained whole-pattern fitting without modifying raw XRD data."""
+
+    confirm_fit = Signal(object)
 
     def __init__(
         self,
@@ -181,7 +263,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.models: list[dict] = []
         self._history: list[dict] = []
         self._undo_fit_state: dict[str, Any] | None = None
-        self._result: PeakFitResult | None = None
+        self._current_result: PeakFitResult | None = None
+        self._snapshot_owner: PeakFitResult | None = None
+        self._result_snapshot = None
         self._stale_fit = False
         self._parameter_rows: dict[str, int] = {}
         self._parameter_errors: dict[str, float | None] = {}
@@ -191,6 +275,12 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._updating_reflections = False
         self._updating_range = False
         self._theme = theme
+        self.confirm_fit.connect(self._confirm_fit)
+        self._elapsed_timer = QTimer(self, interval=1000)
+        self._elapsed_timer.timeout.connect(self._show_elapsed)
+        self._preview_active = None
+        self._preview_pending = False
+        self._preview_generation = 0
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(80)
@@ -880,6 +970,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             if error_item is not None and error_item.text() != "—":
                 error_item.setText("—")
         set_feedback(self.progress_label, tr("Fit results are stale" if self._stale_fit else "Not fitted"), "warning" if self._stale_fit else "information")
+        self._invalidate_preview()
         self._preview_timer.start()
 
     def _run_or_stop_fit(self) -> None:
@@ -888,64 +979,112 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         else:
             self._run_fit()
 
+    @property
+    def _result(self) -> PeakFitResult | None:
+        return self._current_result
+
+    @_result.setter
+    def _result(self, value):
+        if value is not self._snapshot_owner:
+            self._snapshot_owner = self._result_snapshot = None
+        self._current_result = value
+
+    def _job_inputs(self):
+        from copy import deepcopy
+        from functools import partial
+
+        from .reflections import reflections_from_metadata
+
+        config = self._configuration(defer=True)
+        config.models = deepcopy(config.models)
+        config.gsas = deepcopy(config.gsas)
+        build = None
+        if config.gsas:
+            from ..gsas import check_installation
+            check_installation(config.gsas)
+        else:
+            if config.models:
+                from ..le_bail_phases import reflections
+                build = partial(reflections, config.models, config.parameters["wavelength"].value, config.fit_range[1])
+            else:
+                phase = self._phase()
+                if phase is None:
+                    raise ValueError("Select a phase.")
+                metadata = phase.metadata
+                build = partial(
+                    reflections_from_metadata, phase_id=phase.dataset_id, phase_name=phase.display_name,
+                    labels=list(metadata.get("stick_hkl_labels", [])),
+                    positions=list(metadata.get("stick_two_theta_deg", [])),
+                    d_spacings=list(metadata.get("stick_d_spacing_a", [])),
+                    intensities=list(metadata.get("stick_intensity", [])),
+                )
+        baseline = None
+        if self.sequence_apply is None and not config.gsas and self.background_mode.currentData() == "arpls":
+            key = (self.arpls_smoothness.value(), self.arpls_ratio.value(), self.arpls_iterations.value())
+            cached = getattr(self, "_arpls_cache", None)
+            if cached is not None and cached[0] == key and np.array_equal(cached[1], config.y):
+                config.current_background = cached[2]
+            else:
+                baseline = key
+        return config, build, baseline
+
+    def _confirm_fit(self, request):
+        warnings, ready, approved = request
+        try:
+            if not self._fit_cancel_event or self._fit_cancel_event.is_set():
+                return
+            if QMessageBox.question(self, "Parameter Correlation Warning",
+                                        "\n\n".join(warnings) + "\n\nProceed with the fit?") == QMessageBox.StandardButton.Yes:
+                approved.set()
+        finally:
+            ready.set()
+
     def _run_fit(self) -> None:
         if self._fit_worker is not None:
             return
+        self._invalidate_preview()
+        self._preview_timer.stop()
+        self.progress_details.clear()
+        self._started = monotonic()
+        self._fit_progress(-1, "Preparing refinement…")
         try:
-            configuration = self._configuration()
-            if configuration.gsas:
-                from ..gsas import check_installation
-                check_installation(configuration.gsas)
-            groups = group_reflections(
-                configuration.reflections,
-                fwhm_deg=configuration.parameters["fwhm"].value if not configuration.gsas else 0.1,
-                grouping_factor=configuration.grouping_factor,
-                fit_range=configuration.fit_range,
-                excluded_ranges=configuration.excluded_ranges,
-            )
-            warnings = [] if configuration.gsas else correlation_safeguards(configuration, len(groups))
-            if warnings:
-                response = QMessageBox.question(
-                    self,
-                    "Parameter Correlation Warning",
-                    "\n\n".join(warnings) + "\n\nProceed with the fit?",
-                )
-                if response != QMessageBox.StandardButton.Yes:
-                    return
+            inputs = self._job_inputs()
+            self._pending_fit_state = self.serialize_state()
         except Exception as exc:
-            show_error(self, "Peak Fitting", str(exc))
+            self._fit_error(str(exc), "")
             return
-        self._pending_fit_state = self.serialize_state()
         self._set_fitting(True)
         self.status.setPlainText("Le Bail fitting in a background worker…")
-        self.progress_bar.setValue(0)
-        self.progress_label.setText(
-            f"Starting 0/{configuration.le_bail_cycles} cycles"
-        )
-        self.progress_details.clear()
+        self._elapsed_timer.start()
         cancel_event = Event()
-        progress_emitter: Any = None
-
-        def report(progress: FitProgress) -> None:
-            if progress_emitter is None:
-                return
-            progress_emitter(*progress.display())
-
-        worker = Worker(
-            fit_pattern,
-            configuration,
-            progress_callback=report,
-            cancel_event=cancel_event,
-        )
-        progress_emitter = worker.signals.progress.emit
-        configuration.external_progress = progress_emitter
+        worker = Worker(_solve, inputs, cancel_event, self.confirm_fit.emit)
+        worker.kwargs["emit"] = worker.signals.progress.emit
         worker.signals.progress.connect(self._fit_progress)
-        worker.signals.result.connect(self._fit_finished)
+        worker.signals.result.connect(self._accept_fit)
         worker.signals.error.connect(self._fit_error)
-        worker.signals.finished.connect(lambda: self._set_fitting(False))
+        worker.signals.finished.connect(self._worker_finished)
         self._fit_cancel_event = cancel_event
         self._fit_worker = worker
         QThreadPool.globalInstance().start(worker)
+
+    def _worker_finished(self):
+        self._elapsed_timer.stop()
+        self._set_fitting(False)
+
+    def _accept_fit(self, output):
+        if self._fit_cancel_event and self._fit_cancel_event.is_set():
+            self._fit_error("Fit cancelled by user.", "")
+            return
+        result, snapshot, cache = output
+        if cache:
+            self._arpls_cache = cache
+        self._snapshot_owner, self._result_snapshot = result, snapshot
+        self._fit_finished(result)
+
+    def _show_elapsed(self):
+        if self._fit_cancel_event and self._fit_cancel_event.is_set():
+            return
+        set_feedback(self.progress_label, f"{self._stage} · {int(monotonic() - self._started)} s")
 
     def _request_stop(self) -> None:
         if self._fit_cancel_event is None:
@@ -956,9 +1095,13 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_label.setText("Stopping after the current calculation…")
 
     def _fit_progress(self, percent: int, detail: str) -> None:
-        self.progress_bar.setValue(percent)
-        first_line = detail.splitlines()[0]
-        set_feedback(self.progress_label, first_line)
+        if self._fit_cancel_event and self._fit_cancel_event.is_set():
+            return
+        self.progress_bar.setRange(0, 0 if percent < 0 else 100)
+        if percent >= 0:
+            self.progress_bar.setValue(percent)
+        self._stage = next(line for line in reversed(detail.splitlines()) if not line.startswith(" "))
+        set_feedback(self.progress_label, self._stage)
         self.progress_details.appendPlainText(detail)
         self.results_drawer.summary.setText(tr("Running"))
 
@@ -980,7 +1123,6 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 self.alpha2_ratio.setValue(ratio.value)
                 self.alpha2_ratio.blockSignals(False)
         self._rebuild_parameters(result.parameters)
-        self._fill_reflection_table(result)
         snapshot=self.serialize_state()
         snapshot["dataset_name"]=self.dataset_combo.currentText().split(" — ")[0]
         self._history.append(snapshot)
@@ -989,6 +1131,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._refresh_plots()
         self._set_result_actions(True)
         statistics = result.statistics
+        self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         if statistics.success:
             set_feedback(self.progress_label, f"Completed {statistics.cycles} Le Bail cycles", "success")
@@ -1000,6 +1143,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.state.modified = True
 
     def _fit_error(self, message: str, traceback_text: str) -> None:
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
         self._stale_fit = False
         self._pending_fit_state = None
         if message == "Fit cancelled by user.":
@@ -1079,7 +1224,27 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._updating_range = False
         self._range_options_changed()
 
-    def _refresh_plots(self) -> None:
+    def _invalidate_preview(self):
+        self._preview_generation += 1
+        self._preview_pending = False
+        if self._preview_active is not None:
+            self._preview_active.set()
+
+    def _preview_done(self, output):
+        generation, pattern, cache = output
+        if generation != self._preview_generation:
+            return
+        if cache:
+            self._arpls_cache = cache
+        self._refresh_plots(prepared=pattern)
+
+    def _preview_finished(self):
+        self._preview_active = None
+        if self._preview_pending:
+            self._preview_pending = False
+            self._refresh_plots()
+
+    def _refresh_plots(self, *, prepared=None) -> None:
         if self._restoring:
             return
         self._preview_timer.stop()
@@ -1091,9 +1256,29 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             exclusions = self._excluded_ranges()
         except Exception:
             return
-        main_spec, residual_spec, groups = self._fit_preview(x, observed, preview_pattern)
+        if prepared is None:
+            self._invalidate_preview()
+            expensive = (len(x) >= 10000 or self.models
+                         or (self.background_mode.currentData() == "arpls" and self.arpls_iterations.value() > 100)
+                         or len(getattr(self._phase(), "metadata", {}).get("stick_two_theta_deg", [])) >= 100)
+            if expensive and self._result is None and not self.engine.value() and self._fit_worker is None:
+                if self._preview_active is not None:
+                    self._preview_pending = True
+                    return
+                try:
+                    inputs = self._job_inputs()
+                except Exception:
+                    prepared = np.zeros_like(observed), np.zeros_like(observed), []
+                else:
+                    self._preview_active = Event()
+                    worker = Worker(_preview_job, inputs, self._preview_active, self._preview_generation)
+                    worker.signals.result.connect(self._preview_done)
+                    worker.signals.finished.connect(self._preview_finished)
+                    QThreadPool.globalInstance().start(worker)
+                    return
+        main_spec, residual_spec, groups = self._fit_preview(x, observed, preview_pattern, prepared=prepared)
         residual_spec.y_label = tr("Residual")
-        self._fill_reflection_table(groups)
+        self._fill_reflection_table(self._result or groups)
         from materials_data_studio.modules.xrd.peak_fitting.preview import render_fit
 
         render_fit(self.main_plot, self.residual_plot, main_spec, residual_spec, groups,
@@ -1400,7 +1585,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             if isinstance(stored_result, dict):
                 self._result = result_from_state(stored_result)
                 self._rebuild_parameters(self._result.parameters)
-                self._fill_reflection_table(self._result)
+                self._snapshot_owner = self._result
+                self._result_snapshot = result_revision(self._result)
                 self._set_result_actions(True)
         except Exception as exc:
             LOGGER.warning("Ignoring incompatible peak-fitting session state: %s", exc)
@@ -1437,6 +1623,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._initialize_selection()
 
     def closeEvent(self, event) -> None:
+        self._invalidate_preview()
+        self._preview_timer.stop()
         if self._fit_worker is not None:
             self._request_stop()
         self.run_button.setEnabled(bool(self._dataset() and self._phase()))

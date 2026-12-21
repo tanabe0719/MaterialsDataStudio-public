@@ -750,12 +750,19 @@ def fit_pattern(
     configuration: FitConfiguration,
     *,
     progress_callback: Callable[[FitProgress], None] | None = None,
+    stage_callback: Callable[[str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> PeakFitResult:
     """Fit one experimental angle-dispersive dataset against one CIF phase."""
+    _check_cancel(cancel_event)
+    stage = stage_callback
     if configuration.gsas:
+        if stage:
+            stage(f"Starting {configuration.gsas.get('backend', 'GSAS-II')}…")
         from ..gsas import fit
         return fit(configuration, cancel_event, configuration.external_progress)
+    if stage:
+        stage("Preparing optimizer…")
     from scipy.optimize import least_squares
 
     x = np.asarray(configuration.x, dtype=float)
@@ -916,6 +923,8 @@ def fit_pattern(
             solution, _, _ = evaluate(proposed_positions(values), fwhm_floor=broad_fwhm)
             return calculate_residual(solution.calculated, fit_mask, fit_observed, root_weights)
 
+        if stage:
+            stage("Optimizing initial lattice…")
         preliminary = least_squares(
             broad_objective,
             initial[position_indices],
@@ -971,6 +980,8 @@ def fit_pattern(
         if configuration.intensity_mode == "independent"
         else 1
     )
+    if stage:
+        stage("Refining first cycle…")
     for cycle in range(1, cycle_count + 1):
         _check_cancel(cancel_event)
         before = {

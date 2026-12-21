@@ -86,6 +86,36 @@ def result_to_state(result: PeakFitResult, *, include_arrays: bool = True) -> di
     }
 
 
+def result_revision(result: PeakFitResult):
+    """Share one JSON-compatible revision across Restore, Undo and recovery."""
+    import sys
+
+    from materials_data_studio.core.array_digest import array_digest
+    from materials_data_studio.core.immutable_json import (
+        FrozenDict,
+        FrozenList,
+        fingerprint,
+        freeze,
+    )
+    from materials_data_studio.core.memory import object_sizes
+
+    fields = result_to_state(result, include_arrays=False)
+    for name in FIT_ARRAY_FIELDS:
+        array = np.asarray(getattr(result, name), dtype=bool if name.endswith("_mask") else float)
+        if array.ndim != 1:
+            return freeze(result_to_state(result))
+        values = FrozenList(array.tolist())
+        # Hash the original contiguous values without formatting every float
+        # into decimal text. The session writer still sees normal JSON lists.
+        values._digest = f"{array.dtype.str}:{array.size}:{array_digest(array).hex()}"
+        values._retained_size = sys.getsizeof(values) + len(values) * sys.getsizeof(0.0)
+        fields[name] = values
+    revision = freeze(fields)
+    revision._digest = FrozenDict(fingerprint(fields)).content_digest
+    object_sizes(revision)
+    return revision
+
+
 def result_from_state(state: dict[str, Any]) -> PeakFitResult:
     """Restore an optional fit result without touching source datasets."""
     parameters = {

@@ -149,12 +149,21 @@ class Sequence:
 
     @classmethod
     def restore(cls, data: dict[str, Any]) -> Sequence:
+        from materials_data_studio.core.immutable_json import prepare_revision
+
+        def restore_record(record):
+            fit = record.get("fit")
+            if fit and "arrays" in fit:
+                return {**record, "fit": {**fit, "arrays": prepare_revision(fit["arrays"])}}
+            return record
+
         return cls(
             name=data.get("name", "New sequence"), sequence_id=data.get("sequence_id") or uuid4().hex,
             variable=data.get("variable", "Pressure"), unit=data.get("unit", "GPa"),
             reference_id=data.get("reference_id", ""), patterns=[Pattern(**row) for row in data.get("patterns", [])],
             strategy=Strategy.restore(data.get("strategy", {})), segments=data.get("segments", {}).copy(),
-            results=data.get("results", {}).copy(), history=data.get("history", {}).copy(),
+            results={k: restore_record(v) for k, v in data.get("results", {}).items()},
+            history={k: [restore_record(r) for r in rows] for k, rows in data.get("history", {}).items()},
         )
 
     def effective(self, row: Pattern) -> Strategy:
@@ -515,6 +524,8 @@ def fit_record(result: PeakFitResult) -> dict[str, Any]:
         name: base64.b64encode(np.asarray(getattr(result, name), dtype="?" if name.endswith("_mask") else "<f8")).decode("ascii")
         for name in FIT_ARRAY_FIELDS
     }
+    from materials_data_studio.core.immutable_json import prepare_revision
+    state["arrays"] = prepare_revision(state["arrays"])
     return state
 
 

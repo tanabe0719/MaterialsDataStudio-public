@@ -968,10 +968,11 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
             self.analysis = copy.deepcopy(saved.get("analysis", {}))
             self.engine_metrics = copy.deepcopy(saved.get("engine_metrics", {}))
             self.stick_scale = float(saved.get("stick_scale", .6))
-            self.peaks = copy.deepcopy(saved.get("peaks", []))
+            from materials_data_studio.core.immutable_json import thaw
+            self.peaks = thaw(saved.get("peaks", []))
             self.matched_peaks = copy.deepcopy(saved.get("matched_peaks", []))
             self.matched_signature = saved.get("matched_signature", "")
-            self.candidates = [Candidate(**r) for r in saved.get("candidates", [])]
+            self.candidates = [Candidate(**thaw(r)) for r in saved.get("candidates", [])]
             self.results = copy.deepcopy(saved.get("results", []))
             self._checked_phases = set(saved.get("checked_phases", []))
             self.search_conditions = copy.deepcopy(saved.get("search_conditions", {}))
