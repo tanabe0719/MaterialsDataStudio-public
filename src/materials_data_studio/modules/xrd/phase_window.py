@@ -60,6 +60,7 @@ from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
     create_plot_widget,
+    interactive_surface,
     render_plot,
     update_rendered_plot_data,
 )
@@ -213,7 +214,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         previews = QSplitter(Qt.Orientation.Vertical)
         previews.setProperty("diffractionResults", True)
         previews.setChildrenCollapsible(False)
-        previews.addWidget(self.plot)
+        previews.addWidget(interactive_surface(self.plot))
         self.candidate_drawer = ResultsDrawer(self.candidate_table, previews)
         self._candidate_drawer_chosen = False
         self.candidate_drawer.toggle.clicked.connect(self._remember_candidate_drawer)

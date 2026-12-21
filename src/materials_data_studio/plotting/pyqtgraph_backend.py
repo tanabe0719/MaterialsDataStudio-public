@@ -177,6 +177,25 @@ class RightDragZoomViewBox(ViewBox):
         super().mouseDragEvent(event, axis=axis)
 
 
+def interactive_surface(plot):
+    import sys
+
+    if sys.platform == "win32":
+        from materials_data_studio.core.settings import create_settings
+
+        mode = create_settings().value("plot/renderEngine", "compat")
+        if mode in ("auto", "d3d11"):
+            try:
+                from materials_data_studio.plotting.rhi_plot import wrap
+
+                return wrap(plot, automatic=mode == "auto")
+            except Exception:
+                import logging
+
+                logging.getLogger(__name__).exception("Using PyQtGraph for interactive plot")
+    return plot
+
+
 def create_plot_widget(*, cursor: bool = True, analysis_legend: bool = False) -> pg.PlotWidget:
     """Create a plot with the application's three-button mouse behavior."""
     plot_item = ScientificPlotItem(
@@ -461,6 +480,12 @@ def apply_plot_theme(widget: pg.PlotWidget, theme: str) -> None:
             )
 
 
+    layer = getattr(widget, "_rhi_layer", None)
+    if layer is not None:
+        layer.background = qt_color(colors.background)
+        layer.sync()
+
+
 def link_residual_plot(main: pg.PlotWidget, residual: pg.PlotWidget) -> None:
     """Align the two ViewBoxes and use the main plot's exact x limits."""
     item = main.getPlotItem()
@@ -568,6 +593,7 @@ def render_plot(widget: pg.PlotWidget, spec: PlotSpec) -> None:
             symbolPen=pg.mkPen(qt_color(style.marker_edge_color or style.color), width=style.marker_edge_width),
             symbolBrush=pg.mkBrush(qt_color(style.marker_fill_color)) if style.marker_fill_color else None,
             autoDownsample=ascending_x,
+            antialias=hasattr(widget, "_rhi_layer") or pg.getConfigOption("antialias"),
         )
         # PyQtGraph 0.14 with PySide 6.10 can resolve the PlotWidget instead of
         # its ViewBox when clipToView is supplied to PlotItem.plot(). Enabling
@@ -764,4 +790,7 @@ def update_rendered_plot_data(widget: pg.PlotWidget, spec: PlotSpec) -> bool:
     widget._materials_plot_spec = spec  # type: ignore[attr-defined]
     if isinstance(plot_item, ScientificPlotItem):
         plot_item.set_source_curves(spec.curves, items, [_can_reduce(c) for c in spec.curves])
+    layer = getattr(widget, "_rhi_layer", None)
+    if layer is not None:
+        layer.sync()
     return True

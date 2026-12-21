@@ -51,6 +51,12 @@ rust_notices = os.path.join(project_root, ".test-tmp", "native-xrd-notices")
 if not os.path.isfile(xrd_library) or not os.path.isfile(os.path.join(rust_notices, "COPYRIGHT-library.html")):
     raise ValueError("Run scripts/build_native_xrd.py before PyInstaller")
 binaries = [(xrd_library, "materials_data_studio/modules/xrd")]
+if sys.platform == "win32":
+    rhi_dir = Path(project_root) / ".test-tmp/rhi"
+    destination = "materials_data_studio/plotting"
+    binaries.append((str(rhi_dir / "plot_core.dll"), destination))
+    for shader in ("plot.vert.qsb", "plot.frag.qsb"):
+        datas.append((str(rhi_dir / shader), destination))
 datas.append((rust_notices, "licenses/rust-xrd"))
 datas += copy_metadata("pymatgen")
 # Figure.savefig selects vector backends dynamically. Include them explicitly

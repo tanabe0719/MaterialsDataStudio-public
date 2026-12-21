@@ -45,6 +45,7 @@ from materials_data_studio.plotting.matplotlib_backend import (
 from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
     create_plot_widget,
+    interactive_surface,
     render_plot,
 )
 from materials_data_studio.ui.action_layout import ActionBar, button_role, install_dataset_import
@@ -271,7 +272,7 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
         })
         splitter = WorkspaceSplitter()
         splitter.addWidget(left)
-        splitter.addWidget(self.plot_widget)
+        splitter.addWidget(interactive_surface(self.plot_widget))
         splitter.addWidget(scroll)
         splitter.setSizes([280, 850, 380])
         self.splitter = splitter

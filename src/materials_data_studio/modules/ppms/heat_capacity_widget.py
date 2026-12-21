@@ -42,6 +42,7 @@ from materials_data_studio.plotting.matplotlib_backend import (
 from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
     create_plot_widget,
+    interactive_surface,
     render_plot,
 )
 from materials_data_studio.ui.action_layout import button_role, install_dataset_import
@@ -107,9 +108,9 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
         self.plot_tabs.setDocumentMode(True)
         self.plot_tabs.tabBar().setProperty("navigation", "plot")
         self.plot_tabs.tabBar().setExpanding(False)
-        self.plot_tabs.addTab(self.cp_plot, "Cp–T")
-        self.plot_tabs.addTab(self.ct_plot, "Cp/T–T²")
-        self.plot_tabs.addTab(self.ct_temperature_plot, "Cp/T–T")
+        self.plot_tabs.addTab(interactive_surface(self.cp_plot), "Cp–T")
+        self.plot_tabs.addTab(interactive_surface(self.ct_plot), "Cp/T–T²")
+        self.plot_tabs.addTab(interactive_surface(self.ct_temperature_plot), "Cp/T–T")
         self.plot_tabs.currentChanged.connect(self._plot_tab_changed)
         self.residual_widget = create_plot_widget()
         self._build_controls()

@@ -86,6 +86,15 @@ jobs:
       - run: rustup toolchain install 1.95.0-x86_64-pc-windows-gnu --profile minimal
       - run: uv sync --frozen --extra dev --extra mcp
       - run: uv run python scripts/build_native_xrd.py
+      - name: Build and exercise portable plot core and D3D shaders
+        if: matrix.python == '3.12'
+        run: |
+          uv run --no-sync python scripts/build_plot_core.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run --no-sync python -m pytest -q tests/plotting/test_rhi_plot.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MDS_REQUIRE_RHI: "1"
       - id: suite
         run: uv run --no-sync python -m scripts.ci_test_plan windows "${{ matrix.python }}"
         env:

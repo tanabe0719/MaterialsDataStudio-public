@@ -54,6 +54,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
     create_plot_widget,
     install_legend_toggle,
+    interactive_surface,
     render_plot,
 )
 from materials_data_studio.plotting.styles import default_plot_style
@@ -125,8 +126,8 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         self.tabs.tabBar().setExpanding(False)
         self.mt_plot = create_plot_widget(analysis_legend=True)
         self.mh_plot = create_plot_widget(analysis_legend=True)
-        self.tabs.addTab(self.mt_plot, "M–T / Curie–Weiss")
-        self.tabs.addTab(self.mh_plot, "M–H")
+        self.tabs.addTab(interactive_surface(self.mt_plot), "M–T / Curie–Weiss")
+        self.tabs.addTab(interactive_surface(self.mh_plot), "M–H")
         self._build_controls()
         self.legend_context_actions = [
             install_legend_toggle(

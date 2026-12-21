@@ -1090,6 +1090,7 @@ class MainWindow(QMainWindow):
         if plot is None:
             tabs = getattr(widget, "tabs", None)
             plot = tabs.currentWidget() if tabs is not None else None
+        plot = getattr(plot, "interactivePlot", plot)
         if plot is not None:
             module = self.active_module()
             module_name = str(getattr(module, "module_id", "Graph")).upper()

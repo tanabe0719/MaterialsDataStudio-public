@@ -455,7 +455,8 @@ class XrdWidget(QWidget, XrdWorkflow):
 
         center = QWidget()
         center_layout = QVBoxLayout(center)
-        center_layout.addWidget(self.plot_widget)
+        from materials_data_studio.plotting.pyqtgraph_backend import interactive_surface
+        center_layout.addWidget(interactive_surface(self.plot_widget))
 
         right = QWidget()
         right_layout = QVBoxLayout(right)

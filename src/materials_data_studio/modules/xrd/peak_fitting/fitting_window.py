@@ -70,6 +70,7 @@ from materials_data_studio.plotting.matplotlib_backend import (
 )
 from materials_data_studio.plotting.pyqtgraph_backend import (
     create_plot_widget,
+    interactive_surface,
 )
 from materials_data_studio.ui.action_layout import (
     ActionBar,
@@ -474,7 +475,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         plot_card.setProperty("panelSurface", True)
         plots_layout = QVBoxLayout(plot_card)
         plots_layout.addWidget(self.progress_label)
-        plots_layout.addWidget(self.main_plot, 3)
+        plots_layout.addWidget(interactive_surface(self.main_plot), 3)
         plots_layout.addWidget(self.residual_plot, 1)
         results = QTabWidget()
         results.setProperty("flatTabs", True)

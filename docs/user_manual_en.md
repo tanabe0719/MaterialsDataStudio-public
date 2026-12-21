@@ -254,6 +254,13 @@ Close; branch editing keeps Add / Use rows separate from Delete and automatic re
 
 ### 2.1 Interactive plot controls
 
+On Windows, select **Preferences → Appearance → Rendering Engine** and restart the application.
+**Compatibility** (default) uses PyQtGraph. **Automatic** tries GPU rendering for supported plots
+with at least 1.5 million points in total. **Hardware Accelerated** also tries Direct3D 11 for smaller plots.
+It can improve zooming and panning across multiple traces but may increase memory use.
+Unsupported markers, line styles, manual downsampling and unavailable GPUs use the compatibility renderer.
+Analysis and exports retain the original data. If display problems occur, switch back to Compatibility.
+
 Dropdowns and numeric fields do not change value with the mouse wheel, even while focused.
 The wheel scrolls the surrounding panel. Change values by clicking, typing, using keyboard arrows
 or the field's step buttons. Wheel zoom over a plot remains available.

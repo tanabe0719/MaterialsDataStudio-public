@@ -110,6 +110,7 @@ class PreferencesDialog(QDialog):
         page_layout.addLayout(previews)
         options = QFormLayout()
         self.density = QComboBox()
+        self.render_engine = QComboBox()
         self.plot_theme = QComboBox()
         for control, key, choices in (
             (self.density, DENSITY_SETTING, (("Standard", "standard"), ("Compact", "compact"), ("Comfortable", "comfortable"))),
@@ -121,6 +122,16 @@ class PreferencesDialog(QDialog):
             control.setCurrentIndex(max(0, control.findData(settings.value(key, choices[0][1]))))
         options.addRow("Interface density", self.density)
         options.addRow("Interactive plot theme", self.plot_theme)
+        import sys
+        if sys.platform == "win32":
+            self.render_engine.setProperty("mdsTranslateItems", True)
+            self.render_engine.addItem("Automatic", "auto")
+            self.render_engine.addItem("Hardware Accelerated (Direct3D 11)", "d3d11")
+            self.render_engine.addItem("Compatibility (PyQtGraph)", "compat")
+            index = self.render_engine.findData(settings.value("plot/renderEngine", "compat"))
+            self.render_engine.setCurrentIndex(index if index >= 0 else 2)
+            options.addRow("Rendering Engine", self.render_engine)
+            options.addRow(QLabel("Experimental preview · Restart to apply"))
         page_layout.addLayout(options)
         page_layout.addStretch()
         self._add_page("Appearance", appearance_page)
@@ -601,6 +612,7 @@ class PreferencesDialog(QDialog):
         self.theme.setCurrentIndex(self.theme.findData("light"))
         self.language.setCurrentIndex(self.language.findData("en"))
         self.density.setCurrentIndex(self.density.findData("standard"))
+        self.render_engine.setCurrentIndex(self.render_engine.findData("compat"))
         self.plot_theme.setCurrentIndex(self.plot_theme.findData("application"))
         self._set_controls(DEFAULT_PLOT_APPEARANCE)
         self.igor_executable.clear()

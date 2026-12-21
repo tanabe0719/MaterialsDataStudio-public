@@ -85,6 +85,7 @@ from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 from materials_data_studio.plotting.pyqtgraph_backend import (
     apply_plot_theme,
     create_plot_widget,
+    interactive_surface,
     render_plot,
 )
 from materials_data_studio.ui.action_layout import ActionBar, action_row, set_feedback
@@ -309,7 +310,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         charts.setProperty("panelSurface", True)
         charts_layout = QVBoxLayout(charts)
         charts_layout.setContentsMargins(4, 4, 4, 4)
-        charts_layout.addWidget(self.pattern_plot, 4)
+        charts_layout.addWidget(interactive_surface(self.pattern_plot), 4)
         charts_layout.addWidget(self.residual_plot, 1)
         pattern_panels.addWidget(charts)
         details = QTabWidget()
