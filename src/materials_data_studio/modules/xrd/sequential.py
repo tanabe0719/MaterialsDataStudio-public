@@ -335,10 +335,19 @@ def seeded_value(name: str, policy: str, value: float, bounds: tuple[float, floa
     return value, ()
 
 
+def prepare_background(observed, options, cancel):
+    values = np.array(observed, dtype=float, copy=True)
+    if values.ndim != 1 or cancel.is_set():
+        return None
+    return (values, options.smoothness, options.background_ratio, options.background_iterations,
+            arpls_background(values.copy(), smoothness=options.smoothness, convergence_ratio=options.background_ratio,
+                             max_iterations=options.background_iterations, cancel_event=cancel))
+
+
 def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Pattern,
                   previous: list[dict[str, Any]], cancel: Event,
                   reflection_cache: dict[tuple, tuple] | None = None,
-                  reference: dict[str, Any] | None = None) -> tuple[FitConfiguration, set[str]]:
+                  reference: dict[str, Any] | None = None, prepared_background=None) -> tuple[FitConfiguration, set[str]]:
     x = np.asarray(dataset.raw_data["x"], dtype=float)
     observed = np.asarray(dataset.raw_data["intensity"], dtype=float)
     if x.ndim != 1 or observed.shape != x.shape or not np.isfinite(x).any() or not np.isfinite(observed).any():
@@ -393,13 +402,19 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
     # position and group them at each stage's current geometry.
     pad = max(1.0, .08 * fit_range[1])
     envelope = (max(.01, fit_range[0] - pad), min(179.9, fit_range[1] + pad))
-    key = (phase.dataset_id, document.edited_text, wavelength, envelope)
+    key: tuple = (phase.dataset_id, document.edited_text, wavelength, envelope)
+    if options.models:
+        key += (json.dumps(options.models, sort_keys=True), fit_range[1])
     reflections = reflection_cache.get(key) if reflection_cache is not None else None
     if options.gsas:
         reflections = ()
-    elif options.models:
+    elif options.models and reflections is None:
         from .le_bail_phases import reflections as generate
         reflections = generate(options.models, wavelength, fit_range[1])
+        if reflection_cache is not None:
+            if len(reflection_cache) >= 12:
+                reflection_cache.pop(next(iter(reflection_cache)))
+            reflection_cache[key] = reflections
     elif reflections is None:
         sticks = simulate_cif(document, wavelength_a=wavelength, two_theta_range=envelope, occupancy_preview=False)
         if sticks.d_spacing_a is None:
@@ -415,9 +430,20 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
         raise ValueError("No calculated CIF reflection lies inside the fit range.")
     background = np.zeros_like(observed)
     if options.background == BACKGROUNDS[0]:
-        background = arpls_background(observed, smoothness=options.smoothness,
-                                      convergence_ratio=options.background_ratio, max_iterations=options.background_iterations,
-                                      cancel_event=cancel)
+        prepared = None
+        if prepared_background is not None:
+            try:
+                prepared = prepared_background.result()
+            except Exception:
+                # A failed speculative job must not mask normal validation or retries.
+                prepared = None
+        if (prepared is not None and prepared[1:4] == (options.smoothness, options.background_ratio, options.background_iterations)
+                and np.array_equal(prepared[0], observed, equal_nan=True)):
+            background = prepared[4]
+        else:
+            background = arpls_background(observed, smoothness=options.smoothness,
+                                          convergence_ratio=options.background_ratio, max_iterations=options.background_iterations,
+                                          cancel_event=cancel)
     elif options.background == BACKGROUNDS[1]:
         saved_background = dataset.processed_data.get("background")
         if saved_background is None or np.shape(saved_background) != observed.shape:
@@ -581,9 +607,10 @@ def assemble_result(result: PeakFitResult, options: Strategy, row: Pattern, prev
 def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pattern,
                    previous: list[dict[str, Any]], cancel: Event, progress: Callable[[int, str], None],
                    reflection_cache: dict[tuple, tuple], *,
-                   reference: dict[str, Any] | None = None) -> dict[str, Any]:
+                   reference: dict[str, Any] | None = None, prepared_background=None) -> dict[str, Any]:
     start = monotonic()
-    config, dependencies = configuration(dataset, phase, options, row, previous, cancel, reflection_cache, reference)
+    config, dependencies = configuration(dataset, phase, options, row, previous, cancel, reflection_cache, reference,
+                                         prepared_background)
     stages = [stage for stage in options.stages if stage.enabled]
     if not stages:
         raise ValueError("Enable at least one refinement stage.")

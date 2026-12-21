@@ -425,9 +425,20 @@ def fit_debye_einstein(
     fit_cp = cp[mask]
     fit_sigma = sigma[mask] if sigma is not None else None
 
+    # Finite differences frequently perturb just a weight or another oscillator.
+    # Limit cached components to this fit and its fixed temperature grid.
+    @lru_cache(maxsize=8)
+    def oscillator(debye: bool, theta: float) -> NDArray[np.float64]:
+        return (debye_heat_capacity if debye else einstein_heat_capacity)(fit_t, theta)
+
     def evaluate(parameters: dict[str, float], values: NDArray[np.float64]) -> NDArray[np.float64]:
         theta_e = tuple(parameters[f"theta_e{i}"] for i in range(1, n_einstein + 1))
         weight_e = tuple(parameters[f"weight_e{i}"] for i in range(1, n_einstein + 1))
+        if values is fit_t:
+            model = parameters["gamma"] * fit_t + parameters["weight_d"] * oscillator(True, parameters["theta_d"])
+            for theta, weight in zip(theta_e, weight_e, strict=True):
+                model += weight * oscillator(False, theta)
+            return model
         return debye_einstein_model(
             values,
             theta_d=parameters["theta_d"],
@@ -533,8 +544,8 @@ def integrate_residual_entropy(
         raise AnalysisError("At least two measured points are required for entropy integration.")
     selected_t = temperature[mask]
     selected_r = residual[mask]
-    unique_t = np.unique(selected_t)
+    unique_t, inverse, counts = np.unique(selected_t, return_inverse=True, return_counts=True)
     if len(unique_t) < 2:
         raise AnalysisError("Entropy integration requires at least two distinct temperatures.")
-    averaged = np.array([float(np.mean(selected_r[selected_t == value])) for value in unique_t])
+    averaged = np.bincount(inverse.ravel(), weights=selected_r) / counts
     return float(np.trapezoid(averaged / unique_t, unique_t))

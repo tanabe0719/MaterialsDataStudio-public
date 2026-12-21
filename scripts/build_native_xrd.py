@@ -60,10 +60,15 @@ def main() -> None:
             *linker_options, "-C", f"strip={strip}", "--remap-path-prefix", f"{ROOT}=.",
             "-o", str(output), str(XRD / "native_xrd.rs"),
         ], cwd=ROOT, check=True)
-        if sys.platform == "darwin":
-            from ctypes import CDLL
-
-            CDLL(str(output))
+        # Check all packaged platforms in a child so Windows releases the DLL
+        # before the atomic replacement. Catch missing exports at build time.
+        subprocess.run([
+            sys.executable, "-I", "-c",
+            "import ctypes,sys; lib=ctypes.CDLL(sys.argv[1]); "
+            "[getattr(lib, 'mds_'+name) for name in sys.argv[2:]]",
+            str(output), "diffraction", "peak_score", "group_reflections", "scale_grid",
+            "profiles", "measurement", "residual", "broaden",
+        ], check=True)
         output.replace(XRD / filename)
 
 

@@ -148,15 +148,25 @@ if free:
     use = (xy[:,0] >= cfg["range"][0]) & (xy[:,0] <= cfg["range"][1])
     for lo,hi in cfg["excluded"]:
         use &= (xy[:,0] < lo) | (xy[:,0] > hi)
+    last = {}
     def trial(vector):
         for (i,indices),value in zip(free,vector):
             for j in indices:
                 cfg["models"][i]["cell"][j] = float(value)
+        key = vector.tobytes()
+        if key in last:
+            return last[key]
         with tempfile.TemporaryDirectory(dir=root) as temp:
-            shutil.copyfile(root/"data.xye", Path(temp)/"data.xye")
+            try:
+                os.link(root/"data.xye", Path(temp)/"data.xye")
+            except OSError:
+                shutil.copyfile(root/"data.xye", Path(temp)/"data.xye")
             os.chdir(temp)
             try:
-                return calculate()
+                result = calculate()
+                last.clear()
+                last[key] = result
+                return result
             finally:
                 os.chdir(root)
     def residual(vector):

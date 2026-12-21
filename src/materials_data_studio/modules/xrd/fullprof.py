@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from .gsas import defaults, expanded_flags, flag_for, refinement_key
+from .gsas import defaults, expanded_flags, flag_for, refinement_key, write_measurement
 from .le_bail_phases import AXES
 
 
@@ -221,10 +221,8 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     if np.any(np.diff(grid) <= 0):
         raise ValueError("Invalid FullProf angular grid")
     bg = background(p, x, cfg["range"])
-    np.savetxt(
-        folder / "fit.dat",
-        np.c_[grid, y - bg, 1 / np.sqrt(weights)],
-        comments="",
+    write_measurement(
+        folder / "fit.dat", grid, y - bg, weights, fmt="%.18e",
         header="XYDATA\nINTER 1 1 0 0\n!\n!\n!\n!",
     )
     lo, hi = np.interp(cfg["range"], x, grid)
@@ -393,21 +391,28 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             progress(round(95 * count / (count + len(names) + 3)), f"FullProf · {count}")
         with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
             result = batch(Path(tmp), exe, cfg, p, x, y, weights, cancel, deadline)
-        # Keep only the base evaluation for the finite-difference Jacobian.
-        cache.clear()
+        # Keep the base evaluation throughout finite differencing. The final
+        # accepted vector often matches it, saving one entire process launch.
+        if len(cache) >= 2:
+            cache.pop(next(reversed(cache)))
         cache[key] = result
         return result
 
+    observed, root_weights = y[mask], np.sqrt(weights[mask])
+
     def residual(vector):
-        diff = evaluate(vector)[2]["y"][mask] - y[mask]
+        diff = evaluate(vector)[2]["y"][mask] - observed
         if not np.isfinite(diff).all():
             raise ValueError("FullProf did not return the measured points in range")
-        return diff * np.sqrt(weights[mask])
+        return diff * root_weights
 
     initial = np.array([p[key] for key in names], float)
 
     def jac(vector):
         base = residual(vector)
+        accepted = cache[vector.tobytes()]
+        cache.clear()
+        cache[vector.tobytes()] = accepted
         changes = []
         for i, key in enumerate(names):
             trial = vector.copy()

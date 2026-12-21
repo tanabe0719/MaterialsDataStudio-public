@@ -101,6 +101,20 @@ def check_installation(options):
         raise ValueError("Unknown refinement engine.")
 
 
+def write_measurement(path, x, y, weights, *, header="", fmt="%.17g"):
+    """Stream the external engines' whitespace-delimited, float64 input."""
+    from materials_data_studio.core.native_numeric_text import write_rows
+
+    with path.open("w", encoding="ascii") as stream:
+        if header:
+            stream.write(header + "\n")
+        for start in range(0, len(x), 32768):
+            rows = slice(start, start+32768)
+            matrix = np.column_stack((x[rows], y[rows], 1 / np.sqrt(weights[rows]))).astype(float, copy=False)
+            if not write_rows(stream, matrix, " "):
+                np.savetxt(stream, matrix, fmt=fmt)
+
+
 def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     from .peak_fitting.optimizer import FitCancelledError
 
@@ -123,7 +137,7 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
         folder = Path(tmp)
         (folder / "input.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
         (folder / "fit.py").write_text(SCRIPT, encoding="utf-8")
-        np.savetxt(folder / "data.xye", np.column_stack((x, y, 1 / np.sqrt(weights))), fmt="%.17g")
+        write_measurement(folder / "data.xye", x, y, weights)
         deadline = monotonic() + timeout
         with (
             (folder / "log").open("wb") as log,
@@ -137,10 +151,13 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
             ) as process,
         ):
             stage = ""
+            last_size = -1
             while process.poll() is None:
-                if progress:
+                size = (folder / "log").stat().st_size if progress else 0
+                if progress and size != last_size:
+                    last_size = size
                     with (folder / "log").open("rb") as stream:
-                        stream.seek(max(0, log.tell() - 4096))
+                        stream.seek(max(0, size - 4096))
                         tail = stream.read()
                     for tag, percent in (
                         (b"refinement", 70),
