@@ -221,7 +221,7 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         self.branch_line_style.addItems(["-", "--", ":", "-.", "none"])
         self.branch_line_width = QDoubleSpinBox()
         self.branch_line_width.setRange(0, 20)
-        self.branch_line_width.setValue(1.6)
+        self.branch_line_width.setValue(1.2)
         self.branch_marker = StyleCombo("marker")
         self.branch_marker.addItems(["none", "o", "s", "^", "v", "d", "x", "+"])
         self.branch_marker_size = QDoubleSpinBox()

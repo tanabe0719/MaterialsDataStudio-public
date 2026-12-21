@@ -61,15 +61,27 @@ def test_nonmonotonic_gaps_log_and_ticks(native):
     assert series.vertices(view, 18)[0] > 12
 
 
-def test_missing_backend_keeps_original_plot(monkeypatch, tmp_path):
+def test_missing_backend_keeps_original_plot(qapp, monkeypatch, tmp_path):
+    import sys
+
+    from PySide6.QtGui import QGuiApplication
+
     from materials_data_studio.core.settings import create_settings
     from materials_data_studio.plotting import rhi_plot
     from materials_data_studio.plotting.pyqtgraph_backend import interactive_surface
 
     monkeypatch.setenv("MDS_SETTINGS_DIRECTORY", str(tmp_path))
-    monkeypatch.setattr(rhi_plot, "ROOT", tmp_path)
+
+    # Exercise the desktop branch even when CI runs Qt offscreen.
+    settings = create_settings()
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(QGuiApplication, "platformName", lambda: "windows")
+    monkeypatch.setattr("materials_data_studio.core.settings.create_settings", lambda: settings)
     plot = object()
+    monkeypatch.setattr(rhi_plot, "wrap", lambda widget, automatic: (widget, automatic))
+    assert interactive_surface(plot) == (plot, False)
+    settings.setValue("plot/renderEngine", "compat")
     assert interactive_surface(plot) is plot
-    create_settings().setValue("plot/renderEngine", "d3d11")
+    settings.setValue("plot/renderEngine", "d3d11")
     monkeypatch.setattr(rhi_plot, "wrap", lambda *args, **kwargs: (_ for _ in ()).throw(OSError()))
     assert interactive_surface(plot) is plot

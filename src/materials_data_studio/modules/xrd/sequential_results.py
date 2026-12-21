@@ -236,7 +236,7 @@ def csv_summary(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def pattern_curves(fit, label):
-    curves = [CurveSpec(fit.x, values, label(name), PlotStyle(color=color, line_style=line))
+    curves = [CurveSpec(fit.x, values, label(name), PlotStyle(color=color, line_style=line, line_width=1.5 if name == "Calculated" else 1.2))
               for name, values, color, line in (("Observed", fit.observed, "#637794", "-"),
                                                 ("Calculated", fit.calculated, "#BC4343", "--"),
                                                 ("Background", fit.background, "#A78334", "-"))]

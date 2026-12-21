@@ -17,7 +17,11 @@ def apply_fit_theme(main, residual, theme):
         items = getattr(widget, "_materials_curve_items", [])
         if items:
             style = widget._materials_plot_spec.curves[0].style
-            items[0].setPen(pg.mkPen(dark_color if theme == "dark" else style.color, width=style.line_width))
+            dark = widget.property("materialsTheme") == "dark"
+            items[0].setPen(pg.mkPen(dark_color if dark else style.color, width=style.line_width))
+            layer = getattr(widget, "_rhi_layer", None)
+            if layer is not None:
+                layer.sync()
     main.getPlotItem().getAxis("bottom").setStyle(showValues=False)
 
 
@@ -43,8 +47,8 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
         values=fit_range,
         orientation="vertical",
         movable=False,
-        brush=pg.mkBrush(37, 99, 235, 18),
-        pen=pg.mkPen("#2563EB"),
+        brush=pg.mkBrush(106, 142, 184, 18),
+        pen=pg.mkPen("#7294BC"),
     )
     fit_region.setZValue(-20)
     if on_range is not None:
@@ -56,8 +60,8 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
         values=fit_range,
         orientation="vertical",
         movable=False,
-        brush=pg.mkBrush(37, 99, 235, 12),
-        pen=pg.mkPen("#2563EB"),
+        brush=pg.mkBrush(106, 142, 184, 12),
+        pen=pg.mkPen("#7294BC"),
     )
     residual_fit_region.setZValue(-20)
     residual.addItem(residual_fit_region)
@@ -66,7 +70,7 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
             excluded_region = pg.LinearRegionItem(
                 values=(lower, upper),
                 movable=False,
-                brush=pg.mkBrush(220, 38, 38, 35),
+                brush=pg.mkBrush(184, 104, 104, 35),
                 pen=pg.mkPen(None),
             )
             excluded_region.setZValue(-10)
@@ -78,5 +82,5 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
         main.plot(
             np.asarray(tick_x).ravel(),
             np.asarray(tick_y).ravel(),
-            pen=pg.mkPen("#2563EB", width=1),
+            pen=pg.mkPen("#7294BC", width=1),
         )

@@ -542,7 +542,7 @@ class PeakWorkflow:
                     "Observed",
                     PlotStyle(
                         color="#334155",
-                        line_width=0.8,
+                        line_width=1.2,
                         marker="none",
                         legend_text="Observed",
                     ),

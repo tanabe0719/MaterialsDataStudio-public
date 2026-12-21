@@ -99,7 +99,8 @@ class BranchEditor(QDialog):
                 break
         layout.addWidget(self.signal)
         self.plot = create_plot_widget()
-        self.region = pg.LinearRegionItem((0, max(0, self.model.rowCount() - 1)))
+        self.region = pg.LinearRegionItem((0, max(0, self.model.rowCount() - 1)),
+                                         brush=pg.mkBrush(106, 142, 184, 35), pen=pg.mkPen("#7294BC"))
         self.region.setBounds((0, max(0, self.model.rowCount() - 1)))
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.raw_table)

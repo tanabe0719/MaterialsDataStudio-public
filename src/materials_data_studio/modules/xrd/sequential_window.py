@@ -1099,7 +1099,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
 
             curves, residual = preview_curves(fit, tr)
         elif dataset:
-            curves = [CurveSpec(np.asarray(dataset.raw_data["x"], dtype=float), np.asarray(dataset.raw_data["intensity"], dtype=float), tr("Observed"), PlotStyle(color="#397DAF"))]
+            curves = [CurveSpec(np.asarray(dataset.raw_data["x"], dtype=float), np.asarray(dataset.raw_data["intensity"], dtype=float), tr("Observed"), PlotStyle(color="#397DAF", line_width=1.2))]
         render_plot(self.pattern_plot, PlotSpec("2θ (deg)", tr("Intensity"), curves, legend_enabled=len(curves) > 1))
         render_plot(self.residual_plot, PlotSpec("2θ (deg)", tr("Residual"), residual, legend_enabled=False))
         from materials_data_studio.plotting.analysis_overlays import mark_sequence

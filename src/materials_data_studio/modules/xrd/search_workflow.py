@@ -250,8 +250,8 @@ class SearchWorkflow:
             _, x, y, raw = self._preview_cache
             spec = PlotSpec("2θ (deg)", self._translate("Relative intensity"), [])
             if analysis_current or main_background:
-                spec.curves.append(CurveSpec(x, raw, self._translate("Before automatic background"), PlotStyle(color="#aab3c2", marker="none")))
-            spec.curves.append(CurveSpec(x, y, self._translate("Observed"), PlotStyle(color="#e2e8f0" if getattr(self, "_theme", "light") == "dark" else "#334155", marker="none")))
+                spec.curves.append(CurveSpec(x, raw, self._translate("Before automatic background"), PlotStyle(color="#aab3c2", marker="none", line_width=1.2)))
+            spec.curves.append(CurveSpec(x, y, self._translate("Observed"), PlotStyle(color="#e2e8f0" if getattr(self, "_theme", "light") == "dark" else "#334155", marker="none", line_width=1.2)))
             results = self.selected_results() if self.current_results(signature) else []
             result = results[0] if results else None
             owners = peak_owners(results)

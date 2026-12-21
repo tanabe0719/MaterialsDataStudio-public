@@ -254,9 +254,11 @@ Close; branch editing keeps Add / Use rows separate from Delete and automatic re
 
 ### 2.1 Interactive plot controls
 
+Use **Preferences → Text & lines** to set separate fonts and sizes for axis titles and tick labels. Both default to Arial. Legends start with a transparent background and border. If a trace crosses the legend, adjust the legend background color and opacity in Preferences.
+
 On Windows, select **Preferences → Appearance → Rendering Engine** and restart the application.
-**Compatibility** (default) uses PyQtGraph. **Automatic** tries GPU rendering for supported plots
-with at least 1.5 million points in total. **Hardware Accelerated** also tries Direct3D 11 for smaller plots.
+**Compatibility** uses PyQtGraph. **Automatic** tries GPU rendering for supported plots
+with at least 1.5 million points in total. **Hardware Accelerated** (default) also tries Direct3D 11 for smaller plots.
 It can improve zooming and panning across multiple traces but may increase memory use.
 Unsupported markers, line styles, manual downsampling and unavailable GPUs use the compatibility renderer.
 Analysis and exports retain the original data. If display problems occur, switch back to Compatibility.

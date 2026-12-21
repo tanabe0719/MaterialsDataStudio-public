@@ -142,7 +142,7 @@ class CurveLayer(QRhiWidget):
                         or curve.marker_sizes is not None or stroke <= 0 or not len(curve.x)):
                     return
                 from materials_data_studio.plotting.pyqtgraph_backend import qt_color
-                c = qt_color((style.marker_edge_color or style.color) if tick else style.color)
+                c = qt_color(style.marker_edge_color or style.color) if tick else items[i].opts["pen"].color()
                 if c.alpha() != 255:
                     return
                 color = c.red() | c.green() << 8 | c.blue() << 16 | 0xff000000

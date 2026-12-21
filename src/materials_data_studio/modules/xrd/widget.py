@@ -285,7 +285,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.line_style.addItems(["-", "--", ":", "-.", "none"])
         self.line_width = QDoubleSpinBox()
         self.line_width.setRange(0, 20)
-        self.line_width.setValue(1.6)
+        self.line_width.setValue(1.2)
         self.marker = StyleCombo("marker")
         self.marker.addItems(["none", "o", "s", "^", "v", "d", "x", "+", "|", "dagger"])
         self.marker_fill = ColorEdit("none")

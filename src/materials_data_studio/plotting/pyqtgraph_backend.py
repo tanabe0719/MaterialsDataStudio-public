@@ -81,7 +81,7 @@ _SYMBOLS = {
 class ScientificAxisItem(pg.AxisItem):
     """Independent major/minor tick lengths, including minor-only axes."""
 
-    major_length: float = 5.0
+    major_length: float = 6.0
     minor_length: float = 3.0
     grid_pen: QPen | None = None
 
@@ -173,6 +173,8 @@ class RightDragZoomViewBox(ViewBox):
                     ]
             else:
                 self.updateScaleBox(event.buttonDownPos(Qt.MouseButton.RightButton), event.pos())
+                self.rbScaleBox.setBrush(pg.mkBrush(108, 144, 186, 48))
+                self.rbScaleBox.setPen(pg.mkPen("#7294BC", width=1))
             return
         super().mouseDragEvent(event, axis=axis)
 
@@ -181,9 +183,12 @@ def interactive_surface(plot):
     import sys
 
     if sys.platform == "win32":
-        from materials_data_studio.core.settings import create_settings
+        from PySide6.QtGui import QGuiApplication
 
-        mode = create_settings().value("plot/renderEngine", "compat")
+        from materials_data_studio.core.settings import create_settings
+        if QGuiApplication.instance() is None or QGuiApplication.platformName() != "windows":
+            return plot
+        mode = create_settings().value("plot/renderEngine", "d3d11")
         if mode in ("auto", "d3d11"):
             try:
                 from materials_data_studio.plotting.rhi_plot import wrap
@@ -403,9 +408,10 @@ def apply_plot_theme(widget: pg.PlotWidget, theme: str) -> None:
     axis_label_color = qt_color(colors.axis_label)
     label_format = QColor.NameFormat.HexRgb if axis_label_color.alpha() == 255 else QColor.NameFormat.HexArgb
     axis_label_css = axis_label_color.name(label_format)
-    axis_label_font = QFont()
+    axis_label_font = QFont(appearance.axis_label_font)
+    axis_label_font.setWeight(QFont.Weight.Normal)
     axis_label_font.setPointSize(appearance.axis_label_font_size)
-    tick_label_font = QFont()
+    tick_label_font = QFont(appearance.tick_label_font)
     tick_label_font.setPointSize(appearance.tick_label_font_size)
     title_font = QFont()
     title_font.setPointSize(appearance.title_font_size)
