@@ -456,6 +456,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_label = QLabel("Not fitted")
         self.progress_details = QPlainTextEdit()
         self.progress_details.setReadOnly(True)
+        self.progress_details.setMaximumBlockCount(600)
         self.progress_details.setMaximumHeight(150)
         self.progress_details.setPlaceholderText(
             "Le Bail cycle progress and parameter changes appear here."
@@ -1134,10 +1135,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         if statistics.success:
-            set_feedback(self.progress_label, f"Completed {statistics.cycles} Le Bail cycles", "success")
+            caption = f"Completed {statistics.cycles} Le Bail cycles"
+            if self.engine.value():
+                caption = f"Converged · {statistics.cycles} cycles" if statistics.cycles else "Converged"
+            set_feedback(self.progress_label, caption, "success")
         else:
             set_feedback(self.progress_label, "Fit finished without convergence", "warning")
         state = tr("Converged") if statistics.success else tr("Review required")
+        if any("correlation" in warning.lower() for warning in result.warnings):
+            state += " · Check correlations in Fit log"
         self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
         self._describe_result(result)
         self.state.modified = True

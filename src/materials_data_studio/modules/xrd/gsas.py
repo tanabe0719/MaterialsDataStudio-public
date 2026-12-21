@@ -150,36 +150,27 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             ) as process,
         ):
-            stage = ""
-            last_size = -1
+            from .engine_monitor import EngineMonitor
+
+            monitor = EngineMonitor("GSAS-II", payload["cycles"], progress,
+                                    outer=bool(payload.get("free_axes")), refine=bool(payload["options"]["refine"]))
+            monitor.attach(folder / "cycles.jsonl")
             while process.poll() is None:
-                size = (folder / "log").stat().st_size if progress else 0
-                if progress and size != last_size:
-                    last_size = size
-                    with (folder / "log").open("rb") as stream:
-                        stream.seek(max(0, size - 4096))
-                        tail = stream.read()
-                    for tag, percent in (
-                        (b"refinement", 70),
-                        (b"intensities", 35),
-                        (b"reflections", 15),
-                    ):
-                        if b"MDS: " + tag in tail:
-                            if stage == tag.decode():
-                                break
-                            stage = tag.decode()
-                            progress(percent, "GSAS-II · " + stage)
-                            break
+                monitor.poll(process)
                 if cancel.wait(0.1) or monotonic() > deadline:
                     process.kill()
                     if cancel.is_set():
                         raise FitCancelledError("Fit cancelled by user.")
                     raise TimeoutError("GSAS-II timed out.")
+        monitor.poll()
         if process.returncode:
             raise ValueError(
                 "GSAS-II: " + (folder / "log").read_text(encoding="utf-8", errors="replace")[-1300:]
             )
         summary = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        from .engine_monitor import correlations
+        summary["warnings"] = correlations(summary.pop("cov_names", []), summary.pop("covariance", None))
+        summary["trace"] = monitor.log()
         with np.load(folder / "result.npz", allow_pickle=False) as output:
             arrays = dict(output)
         if not np.allclose(arrays["x"], x, atol=1e-8, rtol=0) or not all(
@@ -421,9 +412,14 @@ def fit(config, cancel, progress=None):
     if not denom:
         raise ValueError("No observed intensity in range.")
     info = ", ".join(f"{k}={v:.7g}" for k, v in values.items())
-    message = (
-        f"{summary['version']} · Le Bail {config.le_bail_cycles} · {summary['message']}\n{info}"
-    )
+    accounting = (f"FullProf cycles {summary['cycles'] or 'unavailable'} · Evaluations {summary.get('evaluations', 1)}"
+                  if fullprof else f"Le Bail {summary.get('extracted', config.le_bail_cycles)}")
+    if not fullprof and summary.get("refined"):
+        accounting += f" · Refinement {summary['cycles'] or 'unavailable'}"
+    message = f"{summary['version']} · {accounting} · {summary['message']}\n{info}"
+    trace = summary.get("trace", "")
+    if trace:
+        message += "\n" + trace
     stats = FitStatistics(
         summary["converged"],
         message,
@@ -437,8 +433,8 @@ def fit(config, cancel, progress=None):
         float(np.abs(residual[mask]).sum() / np.abs(config.y[mask]).sum()),
         float(np.linalg.norm(weighted[mask]) / denom),
         None,
+        summary.get("evaluations", summary["cycles"]),
         summary["cycles"],
-        config.le_bail_cycles,
     )
     return PeakFitResult(
         params,
@@ -452,4 +448,5 @@ def fit(config, cancel, progress=None):
         mask,
         excluded,
         stats,
+        warnings=summary.get("warnings", []),
     )

@@ -12,10 +12,50 @@ if sys.argv[1]:
     sys.path.insert(0, sys.argv[1])
 from GSASII import GSASIIscriptable as G, GSASIIstrMain, GSASIIspc, GSASIIpwd
 
+import inspect
+telemetry = Path("cycles.jsonl").resolve()
+trial_number = 0
+
+def notify(stage, number=0, rwp=None):
+    try:
+        with telemetry.open("a", encoding="ascii") as stream:
+            print(json.dumps([trial_number, stage, number, rwp], allow_nan=False), file=stream)
+    except (OSError, ValueError):
+        pass
+
+def observe(stage, counts):
+    def update(histograms, index=None, *unused, **kwargs):
+        if index is None or not isinstance(histograms, dict):
+            return
+        number = int(index) + 1
+        counts[stage] = number
+        value = None
+        for key, hist in histograms.items():
+            if str(key).startswith("PWDR") and isinstance(hist, dict):
+                raw = hist.get("Residuals", {}).get("wR")
+                if raw is not None and np.isfinite(raw):
+                    value = float(raw)
+                break
+        notify(stage, number, value)
+    return update
+
+def with_progress(fn, stage, counts):
+    # Older engines may not offer the optional plotting callback.
+    if "refPlotUpdate" not in inspect.signature(fn).parameters:
+        return fn
+    def wrapped(*args, **kwargs):
+        if kwargs.get("refPlotUpdate") is None:
+            kwargs["refPlotUpdate"] = observe(stage, counts)
+        return fn(*args, **kwargs)
+    return wrapped
+
 options = cfg["options"]
 values = options["values"]
 refine = set(options["refine"])
 def calculate():
+    global trial_number
+    trial_number += 1
+    counts = {}
     project = G.G2Project(newgpx="fit.gpx")
     instrument = {key: values[key] for key in ("U", "V", "W", "X", "Y", "Z", "SH/L")}
     instrument["Zero"] = cfg["zero"]
@@ -81,10 +121,11 @@ def calculate():
     project.save()
     # First build the reflection list from symmetry. GSASIIscriptable.refine
     # alone assumes an existing Le Bail reflection list.
-    print("MDS: reflections",flush=True)
+    notify("Generating reflections")
     GSASIIstrMain.Refine(project.filename, newLeBail=True)
-    print("MDS: intensities",flush=True)
-    ok, outcome = GSASIIstrMain.DoLeBail(project.filename, cycles=cfg["cycles"])
+    notify("Extracting intensities")
+    extract = with_progress(GSASIIstrMain.DoLeBail, "Le Bail", counts)
+    ok, outcome = extract(project.filename, cycles=cfg["cycles"])
     if not ok:
         raise ValueError(outcome.get("msg","Le Bail extraction failed"))
     project.reload()
@@ -92,8 +133,15 @@ def calculate():
         phase.set_refinements({"Cell": "Cell" in refine})
     if refine:
         project.set_Controls("cycles", cfg["cycles"])
-        print("MDS: refinement",flush=True)
-        project.refine()
+        notify("Refining parameters")
+        # Keep G2Project's indexing, constraint checks and reload. This
+        # temporary adapter exists only inside the isolated worker.
+        original = GSASIIstrMain.Refine
+        try:
+            GSASIIstrMain.Refine = with_progress(original, "Refinement", counts)
+            project.refine()
+        finally:
+            GSASIIstrMain.Refine = original
         if not project.data["Covariance"]["data"]["varyList"]:
             raise ValueError("GSAS-II could not refine any requested parameters. Check the fit range and correlations.")
     cov = project.data["Covariance"]["data"]
@@ -136,7 +184,16 @@ def calculate():
         params.update({f"P{i}.{k}":float(v) for k,v in zip(("a","b","c","alpha","beta","gamma"),other.data["General"]["Cell"][1:7])})
     summary = dict(cell_errors=errors,version=str(G.GSASIIpath.getG2VersionInfo()).strip(), cell=phase.data["General"]["Cell"][1:7],
                    params=params, count=len(cov["varyList"]), message=results.get("msg",""),
-                   converged=not refine or bool(results.get("converged")), cycles=int(results.get("num cyc",0)))
+                   converged=not refine or bool(results.get("converged")),
+                   cycles=counts.get("Refinement", int(results.get("num cyc") or 0)) if refine else counts.get("Le Bail",cfg["cycles"]),
+                   extracted=counts.get("Le Bail",cfg["cycles"]), refined=bool(refine))
+    if refine:
+        matrix = cov.get("covMatrix")
+        names = cov.get("varyList", [])
+        if matrix is not None and np.shape(matrix) == (len(names),len(names)) and np.isfinite(matrix).all():
+            summary["cov_names"] = list(map(str,names))
+            summary["covariance"] = np.asarray(matrix).tolist()
+        notify("Converged" if summary["converged"] else "Not converged")
     return summary, hist, refs, phase_indices
 
 free = cfg.get("free_axes", [])
@@ -179,7 +236,7 @@ if free:
     summary,hist,refs,phase_indices = trial(solution.x)
     summary["count"] += len(free)
     summary["converged"] = summary["converged"] and bool(solution.success)
-    summary["message"] = "Selected cell axes (outer least squares): " + solution.message
+    summary["message"] = "Selected cell axes (outer least squares): " + solution.message + " " + summary["message"]
 else:
     summary,hist,refs,phase_indices = calculate()
 Path("result.json").write_text(json.dumps(summary,allow_nan=False,default=float),encoding="utf-8")

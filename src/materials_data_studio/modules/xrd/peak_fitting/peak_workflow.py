@@ -608,8 +608,8 @@ class PeakWorkflow:
                     else "not meaningful"
                 )
             ),
-            f"Optimizer evaluations: {statistics.evaluations}",
-            f"Le Bail cycles: {statistics.cycles}",
+            *([f"Optimizer evaluations: {statistics.evaluations}", f"Le Bail cycles: {statistics.cycles}"]
+              if not self._engine_options() else []),
         ]
         if result.warnings:
             lines.extend(["", "Warnings:", *result.warnings])

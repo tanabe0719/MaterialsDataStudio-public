@@ -324,6 +324,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.reflections = table(("Reflection", "2θ (deg)", "Area"))
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(600)
         details.addTab(self.review_results, "Sequence")
         details.addTab(self.parameters, "Parameters")
         details.addTab(self.reflections, "Reflections")
@@ -871,6 +872,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             self.refresh()
             return
         key = self.current = self.queue[0]
+        self._live_log = []
         row = next(r for r in self.sequence.patterns if r.dataset_id == key)
         try:
             dataset, phase, options = self.inputs(row)
@@ -924,13 +926,22 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         if self.queue:
             self.queue.pop(0)
         self.retrying = False
+        self.bar.setFormat("%p%")
         self.bar.setValue(self.bar.maximum() - len(self.queue) * 100)
         QTimer.singleShot(0, self, self.begin_next)
 
     def show_progress(self, percent, message):
         if self.task is not None and self.queue:
             dataset = self.datasets.get(self.current)
-            self.bar.setValue(self.bar.maximum() - len(self.queue) * 100 + percent)
+            self.bar.setFormat("…" if percent < 0 else "%p%")
+            self.bar.setValue(self.bar.maximum() - len(self.queue) * 100 + max(0, percent))
+            if message.startswith(("GSAS-II", "FullProf")):
+                self._live_log.append(message)
+                del self._live_log[:-500]
+                if self.selected() == self.current:
+                    if len(self._live_log) == 1:
+                        self.log.clear()
+                    self.log.appendPlainText(message)
             self.statusBar().showMessage((dataset.display_name if dataset else "") + " · " + message)
 
     def pause(self):
@@ -1127,7 +1138,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             caption = group.phase_name+" · "+", ".join(" ".join(map(str, entry.hkl)) for entry in group.reflections)
             for j, value in enumerate((caption, self.number(group.fitted_two_theta_deg), self.number(group.fitted_area))):
                 cell(self.reflections, i, j, value, editable=False, numeric=j > 0)
-        self.log.setPlainText("\n".join([*record.get("warnings", []), *record.get("log", [])]))
+        lines = [*record.get("warnings", []), *record.get("log", [])]
+        if status == "Running" and getattr(self, "_live_log", None):
+            lines = self._live_log
+        self.log.setPlainText("\n".join(lines))
 
     @staticmethod
     def number(number):

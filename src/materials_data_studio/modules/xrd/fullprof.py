@@ -294,6 +294,9 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
         "0 0 0 0 0 0",
     ]
     (folder / "fit.pcr").write_text("\n".join(header + lines) + "\n", encoding="ascii")
+    monitor = cfg.get("_monitor")
+    if monitor:
+        monitor.attach(folder / "fit.log")
     with (
         (folder / "console").open("wb") as log,
         subprocess.Popen(
@@ -306,6 +309,8 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
         ) as proc,
     ):
         while proc.poll() is None:
+            if monitor:
+                monitor.poll(proc)
             if cancel.wait(0.04) or time.monotonic() > deadline:
                 proc.kill()
                 if cancel.is_set():
@@ -313,6 +318,8 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
 
                     raise FitCancelledError("Fit cancelled by user.")
                 raise TimeoutError("FullProf batch timeout")
+    if monitor:
+        monitor.poll()
     console = (folder / "console").read_text(errors="replace")
     log = (
         (folder / "fit.log").read_text(errors="replace")
@@ -361,13 +368,16 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     return (
         version,
         cells,
-        dict(y=calculated, bg=bg, refs=np.array(refs), widths=widths, phase_indices=ids),
+        dict(y=calculated, bg=bg, refs=np.array(refs), widths=widths, phase_indices=ids,
+             batch_cycles=monitor.cycle if monitor else 0, evaluation=monitor.trial if monitor else 0),
         "Convergence reached" in log,
     )
 
 
 def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dict]:
     from scipy.optimize import least_squares
+
+    from .engine_monitor import EngineMonitor, correlations
 
     exe = installation(*paths)
     p = coefficients(cfg)
@@ -378,6 +388,8 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         mask &= (x < lo) | (x > hi)
     deadline = time.monotonic() + 3600
     count = 0
+    monitor = EngineMonitor("FullProf", cfg["cycles"], progress, outer=bool(names))
+    cfg = {**cfg, "_monitor": monitor}
     cache = {}
 
     def evaluate(vector):
@@ -387,8 +399,8 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         if key in cache:
             return cache[key]
         count += 1
-        if progress:
-            progress(round(95 * count / (count + len(names) + 3)), f"FullProf · {count}")
+        monitor.trial = count
+        monitor.report("Starting batch")
         with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
             result = batch(Path(tmp), exe, cfg, p, x, y, weights, cancel, deadline)
         # Keep the base evaluation throughout finite differencing. The final
@@ -457,12 +469,30 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         )
     version, cells, data, ok = evaluate(solution.x if solution is not None else initial)
     output = {k: v for k, v in p.items() if not k.startswith("P1.")}
+    warnings = []
+    if solution is not None and len(names) > 1:
+        try:
+            # Use the already evaluated weighted Jacobian, never rerun the fit.
+            _, singular, vt = np.linalg.svd(solution.jac, full_matrices=False)
+            if len(singular) == len(names) and singular[-1] > singular[0] * max(solution.jac.shape) * np.finfo(float).eps:
+                basis = vt.T / singular
+                warnings = correlations(names, basis @ basis.T)
+            else:
+                warnings = ["Parameter correlations unavailable: rank-deficient Jacobian."]
+        except np.linalg.LinAlgError:
+            warnings = ["Parameter correlations unavailable: Jacobian decomposition failed."]
+    converged = ok and (solution is None or solution.success)
+    monitor.trial = data.get("evaluation", count)
+    monitor.report("Converged" if converged else "Not converged")
     return dict(
         version="FullProf · " + version,
         cell=cells[0],
         params=output,
         count=len(names),
-        cycles=count,
+        cycles=data.get("batch_cycles", 0),
+        evaluations=count,
+        trace=monitor.log(),
+        warnings=warnings,
         message="Jbt=2 · " + (solution.message if solution is not None else "intensity extraction"),
-        converged=ok and (solution is None or solution.success),
+        converged=converged,
     ), data

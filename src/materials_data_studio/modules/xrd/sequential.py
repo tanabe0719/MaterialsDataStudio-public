@@ -589,11 +589,13 @@ def assemble_result(result: PeakFitResult, options: Strategy, row: Pattern, prev
                   Cycles=float(result.statistics.cycles), Seconds=elapsed)
     errors.update(geometry_errors)
     notes = [warning for warning in result.warnings
-             if warning.startswith(("Le Bail intensity errors are local linearized", "Parameter uncertainties from a robust-loss"))]
+             if warning.startswith(("Le Bail intensity errors are local linearized", "Parameter uncertainties from a robust-loss",
+                                    "Strong correlation:", "Parameter correlations unavailable:"))]
     warnings = [warning for warning in result.warnings if warning not in notes]
     statistics = result.statistics
     if not statistics.success:
-        warnings.append(f"Optimizer did not converge: {statistics.message}")
+        reason = statistics.message.partition("\n")[0]
+        warnings.append(f"Optimizer did not converge: {reason}")
     if options.require_converged and statistics.le_bail_converged is False:
         warnings.append(f"Le Bail did not stabilize within {statistics.cycles} cycles.")
     if not math.isfinite(values["Rwp"]):
