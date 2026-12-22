@@ -133,6 +133,9 @@ a = Analysis(
     # the desktop application. Explicit exclusions prevent transitive imports
     # in pymatgen/pyqtgraph from restoring hundreds of MiB removed above.
     excludes=mac_exclusions + [
+        # GHSA-rr9w-vmjp-9cg9: MDS uses Pillow codecs but not ImageMath.
+        "PIL.ImageMath",
+        "PIL._imagingmath",
         "tkinter",
         "pytest",
         "_pytest",
@@ -160,6 +163,10 @@ if native_mac:
                     continue
                 if set(roots).intersection(mac_exclusions):
                     raise ValueError("Unexpected UI dependency in " + name)
+if any(name == "PIL.ImageMath" for name, _, _ in a.pure) or any(
+    Path(name).name.lower().startswith(("_imagingmath.", "orjson.")) for name, _, _ in a.binaries
+):
+    raise RuntimeError("Unexpected native JSON or Pillow ImageMath code in the desktop build")
 pyz = PYZ(a.pure)
 platform_options = {}
 if sys.platform == "win32":
