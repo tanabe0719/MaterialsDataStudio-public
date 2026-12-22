@@ -4,9 +4,9 @@ File open, save, and folder pickers start in the last folder selected anywhere i
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.4
+**Applies to:** v0.18.5
 
-**Updated:** 2026-11-29
+**Updated:** 2026-12-23
 
 Materials Data Studio is a desktop application for importing, comparing,
 processing, fitting, and exporting laboratory XRD, MPMS, and PPMS data. This
@@ -54,12 +54,12 @@ In Custom Plot, right-click a dataset filename and select **Manually configure b
 Choose **Apply** to commit, then select child branches to configure their styles and fits. **Cancel** leaves definitions unchanged.
 Original file data is retained and branch definitions are stored in the session.
 
-## Working with v0.18.4
+## Working with v0.18.5
 
-- Graph Editor includes 27 built-in figure templates. Choose **Graph → Create Graph from Template…**, assign columns or waves, and check units and row ranges before plotting.
-- Save a graph or layout as a reusable figure template, or apply just the fonts, lines, markers and axes with **Graph Style Templates**. Review fixed axis limits and sample names in annotations when changing datasets.
-- Apple Silicon Macs now use a SwiftUI workspace for analysis, graph editing and document recovery. Install this version from the DMG. Future update checks use the latest official stable release.
-- Windows and Linux use MDS blue for primary actions and gray for hover and selection. Windows Explorer uses distinct icons for .mdss, .mdsg, .xy, .ras and .rasx when MDS is selected as the default app.
+- Windows and Linux users can run multiphase Le Bail fits in Peak Fitting and Sequential Le Bail. Use the built-in MDS engine or connect a separately installed GSAS-II or FullProf. Start from a CIF or enter a space group and initial cell.
+- Compare previous fits with Restore, review the reason for a flagged pattern and sort Search Match results by column. Export plotted measurements to Igor Text (.itx) or switch the diffraction axis to Q (Å⁻¹).
+- Choose MPMS cooling and warming protocols manually when the recorded field history is incomplete. The first warming scan assumes zero-field cooling.
+- Windows tries Direct3D 11 for supported interactive plots and falls back to compatible rendering when needed. Use Preferences → Appearance → Rendering Engine to choose Compatibility, then restart.
 
 ## 1. Starting and Closing
 
@@ -455,6 +455,9 @@ The settings are saved with the simulated phase in the session.
 
 1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
 2. Peak Fitting uses measured intensities before background subtraction. For MDS, select **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
+
+   ![Background controls for the MDS engine](screenshots/96_xrd_fit_background.png)
+
 3. Choose MDS, GSAS-II or FullProf. For multiple phases or work without a CIF, open **Le Bail phases…** and enter a space group and starting cell per phase or copy them from imported CIFs. Peak positions require initial cell lengths in Å and angles in degrees.
 
 Saved results remain available without the external engine. Configure the matching engine in the Qt application before rerunning. External fits are read-only in the native macOS interface. MDS never switches automatically to its built-in engine.
@@ -498,7 +501,7 @@ In FullProf settings select the folder containing fp2k and test the connection. 
 
 FullProf extracts intensities. MDS varies cell, instrument, sample and background terms between batch runs. The counter shows actual batch calls. Width, strain and background peak conventions differ between engines. When Z or directional broadening is active, each reflection uses one of up to 99 profile blocks across all phases. Narrow the range if this limit is exceeded. Multiphase FullProf fits share size and strain settings.
 
-### Using GSAS-II### Using GSAS-II for Le Bail fits
+### Using GSAS-II for Le Bail fits
 
 Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate local installation of GSAS-II.
 

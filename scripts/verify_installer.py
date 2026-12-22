@@ -76,7 +76,7 @@ def main() -> None:
         records = {re.sub(r"[-_.]+", "-", p["component"].lower()): p for p in inventory["packages"]}
         assert all(records[name]["version"] == version for name, version in security_versions.items())
         assert "orjson" not in records
-        assert not any(Path(name).name.lower().startswith("orjson") and name.lower().endswith(".pyd") for name in names)
+        assert not any(Path(name).name.lower().startswith(("orjson", "_imagingmath")) and name.lower().endswith(".pyd") for name in names)
         for required in ("pyside6-essentials", "shiboken6", "igor2", "gemmi", "certifi", "tqdm", "numpy", "scipy", "pandas", "matplotlib", "pyqtgraph", "pillow", "fonttools", "spglib"):
             assert required in records and records[required]["notices"], required
             assert all(legal_prefix + p in names for p in records[required]["notices"]), required
