@@ -2,9 +2,9 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.4
+**Applies to:** v0.18.5
 
-**Updated:** 2026-12-13
+**Updated:** 2026-12-23
 
 Prepare data, create graphs, analyze, finish and export: this guide follows the working process. Screenshots use synthetic demonstration data.
 
@@ -33,6 +33,9 @@ Click a color control and choose **Standard** for a grid of presets or **Custom 
 - [14. Igor / IPF conversion and troubleshooting](#section-14)
 
 ## 1. Getting started and the workspace
+
+In Properties, click either the arrow or the bold heading to expand a section. With the keyboard, press Tab to reach a heading and Space to toggle it. In Quick Fit, the triangular Run control changes to a square Stop control while the calculation runs.
+
 
 The figure sits on a paper inside the work surface. Use **Fit page** to fit its
 display to the available area. The page zoom changes the on-screen view, while

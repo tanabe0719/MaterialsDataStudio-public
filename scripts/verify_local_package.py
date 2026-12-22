@@ -38,6 +38,7 @@ def comparable(value: Any) -> Any:
 
 def verify_frozen_application(root: Path, reader: CArchiveReader) -> int:
     archive = reader.open_embedded_archive("PYZ.pyz")
+    assert "PIL.ImageMath" not in archive.toc, "PIL.ImageMath is excluded from desktop builds"
     modules = 0
     for source in (root / "src/materials_data_studio").rglob("*.py"):
         module = source.relative_to(root / "src").with_suffix("").as_posix().replace("/", ".")

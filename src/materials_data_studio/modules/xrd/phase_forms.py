@@ -29,8 +29,17 @@ def table(headers: list[str]) -> QTableWidget:
     result.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     result.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     result.verticalHeader().hide()
+    result.horizontalHeader().setStretchLastSection(True)
     set_result_table_density(result)
     return result
+
+
+class ResultItem(QTableWidgetItem):
+    def __lt__(self, other):
+        try:
+            return float(self.text().rstrip("%")) < float(other.text().rstrip("%"))
+        except ValueError:
+            return self.text().casefold() < other.text().casefold()
 
 
 def fill_table(target: QTableWidget, rows: list[list[Any]]) -> None:
@@ -43,7 +52,7 @@ def fill_table(target: QTableWidget, rows: list[list[Any]]) -> None:
                 item = target.item(i, j)
                 text = str(value)
                 if item is None:
-                    target.setItem(i, j, QTableWidgetItem(text))
+                    target.setItem(i, j, ResultItem(text))
                 elif item.text() != text:
                     item.setText(text)
         target.resizeColumnsToContents()
@@ -84,7 +93,7 @@ class SearchForm(QWidget, SearchOptions):
         advanced_form = QFormLayout(advanced)
         advanced.setVisible(False)
         toggle = QToolButton()
-        toggle.setText("Advanced detection settings…")
+        toggle.setText("Advanced…")
         toggle.setCheckable(True)
         toggle.toggled.connect(advanced.setVisible)
         self.numeric: dict[str, FlexibleDoubleSpinBox] = {}
@@ -140,7 +149,7 @@ class SearchForm(QWidget, SearchOptions):
             self.numeric[key] = field
             (search_form if key == "candidate_limit" else form).addRow(label, field)
         self.advanced_search = QToolButton()
-        self.advanced_search.setText("Advanced search settings…")
+        self.advanced_search.setText("Advanced…")
         self.advanced_search.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced_search.setCheckable(True)
         self.advanced_search.setIcon(disclosure_icon(False))

@@ -439,6 +439,10 @@ def capture_xrd(
     fitting.progress_details.setPlainText("\n".join(progress_lines[-6:]))
     fitting.splitter.setSizes([500, 940])
     save_widget(fitting, "06_peak_fitting.png", size=WINDOW_SIZE)
+    for tabs in fitting.results_drawer.findChildren(QTabWidget):
+        for index in range(tabs.count()):
+            if tabs.widget(index).isAncestorOf(fitting.progress_details):
+                tabs.setCurrentIndex(index)
     ensure_visible(fitting, fitting.progress_details)
     scroll_by(fitting, fitting.progress_details, 80)
     save_widget(fitting, "06b_peak_fitting_progress.png", size=WINDOW_SIZE)

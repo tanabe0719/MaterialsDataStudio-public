@@ -145,7 +145,16 @@ class SequenceWorkspace(SequentialWorkflow):
             self.mark_stale()
         self.dirty()
 
+    def run_scope(self, scope):
+        self.require_native_engine()
+        super().run_scope(scope)
+
+    def require_native_engine(self):
+        if self.sequence.strategy.gsas or any(self.sequence.effective(row).gsas for row in self.sequence.patterns):
+            raise ValueError("External refinements require the Qt application.")
+
     def start_preflight(self):
+        self.require_native_engine()
         requests = [(row, *self.inputs(row)) for row in execution_order(self.sequence)]
         if not requests:
             raise ValueError("Enable at least one pattern.")
@@ -166,6 +175,7 @@ class SequenceWorkspace(SequentialWorkflow):
     def edit_strategy(self, request):
         seq = self.sequence
         target = request["target"]
+        self.require_native_engine()
         options = validated_strategy(request["strategy"])
         if options.phase_id not in self.phases:
             raise ValueError("Choose a CIF phase.")
@@ -190,6 +200,8 @@ class SequenceWorkspace(SequentialWorkflow):
 
     def act(self, action: str, request: dict[str, Any]):
         seq = self.sequence
+        if action in {"from", "run", "preflight", "phase", "preset", "mode", "radiation", "inherit"}:
+            self.require_native_engine()
         if action == "poll":
             if self.task:
                 self.task.poll()

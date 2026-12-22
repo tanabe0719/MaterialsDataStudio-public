@@ -248,6 +248,7 @@ struct FitState: Decodable {
     let busy: Bool
     let canStop: Bool
     let hasResult: Bool
+    let externalEngine: String?
     let backgroundReady: Bool
     let phaseEnabled: Bool
     let canUndo: Bool

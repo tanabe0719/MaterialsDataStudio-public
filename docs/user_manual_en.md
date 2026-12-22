@@ -4,9 +4,9 @@ File open, save, and folder pickers start in the last folder selected anywhere i
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.4
+**Applies to:** v0.18.5
 
-**Updated:** 2026-11-29
+**Updated:** 2026-12-23
 
 Materials Data Studio is a desktop application for importing, comparing,
 processing, fitting, and exporting laboratory XRD, MPMS, and PPMS data. This
@@ -54,12 +54,12 @@ In Custom Plot, right-click a dataset filename and select **Manually configure b
 Choose **Apply** to commit, then select child branches to configure their styles and fits. **Cancel** leaves definitions unchanged.
 Original file data is retained and branch definitions are stored in the session.
 
-## Working with v0.18.4
+## Working with v0.18.5
 
-- Graph Editor includes 27 built-in figure templates. Choose **Graph → Create Graph from Template…**, assign columns or waves, and check units and row ranges before plotting.
-- Save a graph or layout as a reusable figure template, or apply just the fonts, lines, markers and axes with **Graph Style Templates**. Review fixed axis limits and sample names in annotations when changing datasets.
-- Apple Silicon Macs now use a SwiftUI workspace for analysis, graph editing and document recovery. Install this version from the DMG. Future update checks use the latest official stable release.
-- Windows and Linux use MDS blue for primary actions and gray for hover and selection. Windows Explorer uses distinct icons for .mdss, .mdsg, .xy, .ras and .rasx when MDS is selected as the default app.
+- Windows and Linux users can run multiphase Le Bail fits in Peak Fitting and Sequential Le Bail. Use the built-in MDS engine or connect a separately installed GSAS-II or FullProf. Start from a CIF or enter a space group and initial cell.
+- Compare previous fits with Restore, review the reason for a flagged pattern and sort Search Match results by column. Export plotted measurements to Igor Text (.itx) or switch the diffraction axis to Q (Å⁻¹).
+- Choose MPMS cooling and warming protocols manually when the recorded field history is incomplete. The first warming scan assumes zero-field cooling.
+- Windows tries Direct3D 11 for supported interactive plots and falls back to compatible rendering when needed. Use Preferences → Appearance → Rendering Engine to choose Compatibility, then restart.
 
 ## 1. Starting and Closing
 
@@ -254,6 +254,15 @@ Close; branch editing keeps Add / Use rows separate from Delete and automatic re
 
 ### 2.1 Interactive plot controls
 
+Use **Preferences → Text & lines** to set separate fonts and sizes for axis titles and tick labels. Both default to Arial. Legends start with a transparent background and border. If a trace crosses the legend, adjust the legend background color and opacity in Preferences.
+
+On Windows, select **Preferences → Appearance → Rendering Engine** and restart the application.
+**Compatibility** uses PyQtGraph. **Automatic** tries GPU rendering for supported plots
+with at least 1.5 million points in total. **Hardware Accelerated** (default) also tries Direct3D 11 for smaller plots.
+It can improve zooming and panning across multiple traces but may increase memory use.
+Unsupported markers, line styles, manual downsampling and unavailable GPUs use the compatibility renderer.
+Analysis and exports retain the original data. If display problems occur, switch back to Compatibility.
+
 Dropdowns and numeric fields do not change value with the mouse wheel, even while focused.
 The wheel scrolls the surrounding panel. Change values by clicking, typing, using keyboard arrows
 or the field's step buttons. Wheel zoom over a plot remains available.
@@ -361,11 +370,11 @@ over-128-MiB profiles are rejected. Dataset behavior after import matches XY.
 
 ![Multiple XRD datasets with matching legend, line, and marker styles](screenshots/02_xrd_multidataset.png)
 
-Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential Le Bail. Above **Diffraction pattern**, you can reset the range, show or hide the legend, enable the cursor, export data or a figure, and focus the plot. In Search–Match, open **Local library** and click the search icon to filter registered CIFs by name, formula or space group.
+Use **Analyze** in the work bar for Search–Match, Peak Fitting and Sequential Le Bail. Above **Diffraction pattern**, you can reset the range, show or hide the legend, enable the cursor, export data or a figure, and focus the plot. In Search–Match, open **Databases** and click the search icon to filter registered CIFs by name, formula or space group.
 
 ### 3.2 X axis, wavelength, normalization, and stacking
 
-`X axis` provides `2θ`, `d`, `1/d`, and `TOF`. Angle-dispersive conversion uses
+`X axis` provides `2θ`, `d`, `1/d`, `TOF`, and `Q`. The scattering vector magnitude Q = 2π/d is in Å⁻¹. Angle-dispersive conversion uses
 `d = λ / (2 sin θ)`. `Apply wavelength to all datasets` copies the selected
 wavelength to every XRD dataset. TOF uses
 `TOF = DIFA·d² + DIFC·d + TZERO` and requires DIFA or DIFC.
@@ -442,22 +451,17 @@ plane, and adjust Alignment. A value of 1 gives random orientation, and lower
 values give stronger alignment. The plot updates as you commit each value.
 The settings are saved with the simulated phase in the session.
 
-### 3.5 CIF-constrained peak fitting
+### 3.5 XRD Peak Fitting
 
-This is single-phase whole-pattern fitting of one angle-dispersive XRD dataset
-against one CIF phase. It uses iterative Le Bail intensity extraction and a
-symmetric pseudo-Voigt profile. It is not Rietveld refinement.
+1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
+2. Peak Fitting uses measured intensities before background subtraction. For MDS, select **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
 
-![Step 1 applies arPLS background](screenshots/96_xrd_fit_background.png)
+   ![Background controls for the MDS engine](screenshots/96_xrd_fit_background.png)
 
-![Step 2 fitting workspace with controls, Parameters, and Reflection Groups](screenshots/06_peak_fitting.png)
+3. Choose MDS, GSAS-II or FullProf. For multiple phases or work without a CIF, open **Le Bail phases…** and enter a space group and starting cell per phase or copy them from imported CIFs. Peak positions require initial cell lengths in Å and angles in degrees.
 
-1. Import measured XRD and a CIF simulation.
-2. Select the measurement and open `Peak Fitting`.
-3. In **Step 1 · arPLS Background**, select the dataset and background smoothness, convergence ratio
-   and iteration limit; press **Apply arPLS Background**. This uses the same arPLS as the main Analysis
-   tab, subtracts the background and retains raw data. Completion enables Step 2.
-4. In **Step 2 · Fit settings**, select the phase, radiation, `Fit range` and optional `Excluded ranges`.
+Saved results remain available without the external engine. Configure the matching engine in the Qt application before rerunning. External fits are read-only in the native macOS interface. MDS never switches automatically to its built-in engine.
+4. Set radiation, fit range and excluded ranges.
    **Cu Kα1/2** fits a Bragg-constrained pair with an adjustable intensity ratio (default 0.5).
 5. Use **Parameters** below the plots to select what to refine and verify initial values and bounds.
 6. In `Reflection Groups`, choose `Refine area` for each Le Bail group.
@@ -470,8 +474,7 @@ intensity/area, FWHM, and status. Editing either range refreshes the rows
 immediately. Group-area refine controls are only in this table; the Parameters
 table identifies those rows as managed by Reflection Groups.
 
-The fit uses the arPLS background applied in Step 1 without estimating a second baseline.
-Changing datasets or closing/reopening returns to Step 1. A fitted reflection area is the total
+In the built-in engine, a fitted reflection area is the total
 area of its two Cu components.
 
 ![Fit log with the Le Bail cycle results and parameter changes](screenshots/06b_peak_fitting_progress.png)
@@ -488,10 +491,24 @@ Peak positions approximately follow
 `Reset to Initial` asks for confirmation before discarding ranges, options,
 parameters, and the current result.
 
-Current limitations are one phase and symmetric pseudo-Voigt profiles. Atomic
-coordinates, occupancy, displacement parameters, preferred orientation,
-anisotropic broadening, microstrain, and phase fractions are not refined. Do not
-report the result as Pawley or Rietveld refinement.
+**Repeat and restore fits**
+
+Change refinement flags in Results → Parameters and run again from the latest parameters. External flags such as Cell apply to groups. Intensities are extracted anew. **Restore…** keeps up to 12 snapshots in the Peak Fitting window or per measurement in Sequential Le Bail. Use **Use fit as start** in the sequence to set starting values. Restoring after a strategy change may require recalculation. Atomic coordinates and phase fractions are outside the scope of these fits.
+
+**FullProf**
+
+In FullProf settings select the folder containing fp2k and test the connection. GSAS-II and FullProf each have local presets. Save, load, overwrite or delete presets independently of the installation path.
+
+FullProf extracts intensities. MDS varies cell, instrument, sample and background terms between batch runs. The counter shows actual batch calls. Width, strain and background peak conventions differ between engines. When Z or directional broadening is active, each reflection uses one of up to 99 profile blocks across all phases. Narrow the range if this limit is exceeded. Multiphase FullProf fits share size and strain settings.
+
+### Using GSAS-II for Le Bail fits
+
+Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate local installation of GSAS-II.
+
+1. Select GSAS-II and open its settings. Choose a trusted installation folder. For a separate Python environment, use advanced settings and optionally specify the parent of `GSASII`. Test the connection to run a small diffraction calculation.
+2. Select a pattern and CIF, wavelength and range. Only the space group and starting cell pass from the CIF to GSAS-II. Atomic coordinates and occupancies are unused. Refine Lam for monochromatic data or the intensity ratio for the fixed Cu Kα doublet.
+3. Match the sample corrections and radius (mm) to your geometry. Set instrument widths, asymmetry, background, size (µm) and microstrain as needed. Background terms fit what remains after preprocessing. Mustrain affects widths and HStrain affects positions. Refine Cell and HStrain separately per pattern.
+4. Select refinement flags in GSAS-II settings. Sequential fits sum the enabled stage cycles for intensity extraction and refinement per pattern. MDS stage-specific flags, bounds, robust loss and intensity carryover do not apply. Check version and convergence in the log and inspect residuals. Reflection Fobs² is a squared structure factor, distinct from peak area.
 
 ### Sequential Le Bail
 
@@ -562,13 +579,12 @@ Cite the references listed in that screen when reporting research using these da
 4. Cu doublets use a joint Gaussian fit with constrained positions, one physical reflection per pair,
    and Kα1 centers for matching. Representative wavelengths are 1.540598 Å and 1.544426 Å; the default
    Kα2/Kα1 ratio is 0.5. `Cu Kα average` remains a single effective wavelength.
-5. Increase `Minimum signal / noise` or `Detection prominence` to suppress noise. **Advanced detection
-   settings…** exposes smoothing/noise σ, minimum/maximum FWHM, peak σ, background smoothness and
+5. Increase `Minimum signal / noise` or `Detection prominence` to suppress noise. **Advanced…** exposes smoothing/noise σ, minimum/maximum FWHM, peak σ, background smoothness and
    Cu intensity ratio. Smoothing σ, peak σ and FWHM are degrees; noise σ uses measured intensity units.
    Noise σ = 0 estimates noise; Peak σ = 0 fits the width, while a positive value fixes it. Re-run
    **Detect peaks** after changes. A red **Stop** is available during detection.
 6. Uncheck peaks to exclude them. **Step 2** becomes accessible only after successful detection or
-   reuse of fitted peaks. Reopening the window or changing dataset returns to Step 1.
+   reuse of fitted peaks. Detection starts automatically and stays on Step 1. Reopen a dataset with current search results to resume at Step 2. Click a results column header to sort in either direction.
 
 ![Review peaks in Step 1 before enabling Step 2](screenshots/91_xrd_phase_peaks.png)
 
@@ -633,7 +649,7 @@ From back to front, the search plot draws the faint pre-background curve, the co
 measurement, peak markers and the selected phase sticks. Candidate changes and redraws retain
 this order.
 
-Use **Register CIF files… / folder…** in `Local library` for user structures. Registration copies
+Use **Register CIF files… / folder…** in `Databases` for user structures. Registration copies
 contents; re-register edited CIFs. Only user CIFs require calculation, with unchanged content/conditions
 reused. Removed registrations disappear at the next search. User CIFs are never uploaded.
 
@@ -714,9 +730,7 @@ Removing a branch retains the parent's original data. Older session results rema
 Choose `M`, `χ`, `χT`, or `χ⁻¹`. The χT view multiplies the molar susceptibility by the temperature in kelvin at each point. Molar susceptibility is
 `χ = moment / (field × amount)`. Values near χ = 0 make χ⁻¹ diverge.
 
-`Automatic` divides ZFC and FC in measurement order. The point immediately
-before the first temperature decrease ends ZFC; the first decreasing point
-starts FC. Right-click the parent file and choose `Manually configure branches…` when the automatic boundary does not match the protocol. `View All` restores both segments after zooming.
+MDS assumes zero-field cooling before acquisition. Initial warming in a field is ZFCW, cooling in a field is FCC, subsequent warming in the same field is FCW and zero-field cooling is ZFCC. Fields within ±2 Oe count as zero. Right-click the parent file and use **Manually configure branches… → M–T protocol** to override each branch independently. `View All` restores both segments after zooming.
 
 ![Curie–Weiss fit with residual](screenshots/08_mpms_curie_weiss.png)
 
@@ -988,7 +1002,7 @@ with the default browser.
 
 `File > Export Data`, Ctrl+E, and Interactive plot `Export...` open the same
 `Export Interactive Plot` dialog. The `Data` page initially selects all visible
-curves. Deselect unwanted curves, choose CSV or TSV, and save. Each curve uses
+curves. Deselect unwanted curves, choose CSV, TSV or ITX (Igor Text), and save. ITX preserves the original point count for each curve as a pair of double-precision x and y waves. Each curve uses
 named x/y columns; shorter curves leave blank cells.
 
 ![Shared Export Interactive Plot dialog opened from File or Ctrl+E](screenshots/21_data_export_dialog.png)
@@ -1006,7 +1020,7 @@ legend, line widths, and resolution after export.
 
 The combined dialog has four pages:
 
-- `Data`: CSV or TSV for selected visible curves.
+- `Data`: CSV, TSV or ITX for selected visible curves.
 - `Vector image`: SVG or PDF, physical width/height, and transparency.
 - `Raster image`: PNG, TIFF, or JPEG, physical size, DPI, and transparency.
   JPEG disables transparency.

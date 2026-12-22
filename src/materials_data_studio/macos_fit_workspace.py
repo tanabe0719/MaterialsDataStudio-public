@@ -73,11 +73,19 @@ class PeakAnalysis(PeakWorkflow):
         self.weighting = Choice([('Uniform', 'uniform'), ('Poisson-like', 'poisson'), ('Custom uncertainty', 'custom')])
         for dataset in self.compatible_datasets(self.state):
             self.dataset_combo.addItem(dataset.display_name, dataset.dataset_id)
-        for phase in self.phase_datasets(self.state):
-            self.phase_combo.addItem(phase.display_name, phase.dataset_id)
         self.restore(xrd.peak_settings)
 
+    def _engine_options(self):
+        return self.external
+
     def restore(self, saved):
+        self.external = saved.get("gsas") or {}
+        self.models = saved.get("models") or []
+        self.phase_combo.clear()
+        if self.models:
+            self.phase_combo.addItem(" + ".join(m["name"] for m in self.models), self.models[0]["id"])
+        for phase in self.phase_datasets(self.state):
+            self.phase_combo.addItem(phase.display_name, phase.dataset_id)
         self.log.clear()
         self.progress_bar.setValue(0)
         self.progress_label.setText("Not fitted")
@@ -151,8 +159,8 @@ class PeakAnalysis(PeakWorkflow):
                         accept, cancelled=stop, on_error=self.background_status.setText)
 
     def _run_fit(self, confirm):
-        if not self._background_ready:
-            raise ValueError("Apply the background before fitting.")
+        if self.external:
+            raise ValueError("Open this external refinement in the Qt application.")
         config = self._configuration()
         groups = group_reflections(config.reflections, fwhm_deg=config.parameters["fwhm"].value,
                                    grouping_factor=config.grouping_factor, fit_range=config.fit_range,
@@ -246,7 +254,8 @@ class FitWorkspace:
     def save(self) -> None:
         if self.window.sequence_apply is not None:
             return
-        self.window.xrd.peak_settings = self.window.serialize_state()
+        if not self.window.external:
+            self.window.xrd.peak_settings = self.window.serialize_state()
 
     def fields(self, labels: dict[str, str]) -> list[dict[str, Any]]:
         return [{"id": key, "label": label,
@@ -319,6 +328,10 @@ class FitWorkspace:
             return
         if self.busy:
             raise ValueError("Wait for peak fitting or stop it before editing.")
+        if window.external and action not in {"figure", "data"}:
+            raise ValueError("External fit is read-only. Use the Qt application to edit or rerun it.")
+        if window.models and (action == "apply" or (action == "choose" and request["key"] in {"phase", "intensity_mode"})):
+            raise ValueError("Edit the phase list in the Qt application.")
         self.warnings = []
         if action == "choose":
             if window.sequence_apply is not None and request["key"] in ("phase", "dataset"):
@@ -392,6 +405,7 @@ class FitWorkspace:
         for key, value in window._current_table_parameters().items():
             parameters.append({**asdict(value), "label": _PARAMETER_LABELS.get(key, key)})
         return {
+            "externalEngine": window.external.get("backend", "GSAS-II") if window.external else None,
             "sequenceFit": window.sequence_apply is not None, "busy": self.busy, "canStop": True, "hasResult": window._result is not None,
             "phaseEnabled": window.phase_enabled.isChecked(),
             "backgroundReady": window._background_ready, "canUndo": window._undo_fit_state is not None,

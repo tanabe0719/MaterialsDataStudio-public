@@ -40,6 +40,9 @@ def test_desktop_verifies_template_modules_but_allows_source_only_mcp(tmp_path):
     assert verify_frozen_application(tmp_path, reader) == 1
     archive.extract.assert_called_once_with(module)
 
+    archive.toc["PIL.ImageMath"] = object()
+    with pytest.raises(AssertionError, match="ImageMath"):
+        verify_frozen_application(tmp_path, reader)
     archive.toc.clear()
     with pytest.raises(AssertionError, match=module):
         verify_frozen_application(tmp_path, reader)

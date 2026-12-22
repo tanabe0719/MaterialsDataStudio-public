@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from materials_data_studio.core.settings import create_settings
-from materials_data_studio.ui.action_layout import ActionBar, DiagnosticLabel
+from materials_data_studio.ui.action_layout import ActionBar, DiagnosticLabel, button_role
 from materials_data_studio.ui.localization import JA, set_language, translate_tree
 from materials_data_studio.ui.panels import CardCollapse, install_settings_panel
 from materials_data_studio.ui.settings_actions import ExecutionFooter
@@ -160,6 +160,7 @@ def test_sticky_execution_uses_focused_section_and_respects_disabled_parent(qtbo
         card = QGroupBox(title)
         row = QVBoxLayout(card)
         button = QPushButton("Run Fit")
+        button_role(button, "primary", action="run")
         button.clicked.connect(lambda _checked=False, name=title: calls.append(name))
         row.addWidget(button)
         result = QPlainTextEdit()
@@ -560,6 +561,7 @@ def test_clear_fit_sits_at_right_of_run(qtbot: Any):
     card = QGroupBox("Fit")
     card_layout = QVBoxLayout(card)
     run = QPushButton("Run Fit")
+    button_role(run, "primary", action="run")
     clear = QPushButton("Clear fit result")
     card_layout.addWidget(run)
     card_layout.addWidget(clear)
@@ -568,6 +570,7 @@ def test_clear_fit_sits_at_right_of_run(qtbot: Any):
     layout.addWidget(footer)
     host.show()
     qtbot.wait(10)
+    assert not footer.execute.icon().isNull()
     assert clear.parentWidget() is footer
     assert clear.x() > footer.execute.x()
 
@@ -612,4 +615,4 @@ def test_recovery_center_defaults_to_recover(qtbot: Any):
     recover = next(button for button in center.findChildren(QPushButton) if button.text() == "Recover selected")
     delete = next(button for button in center.findChildren(QPushButton) if button.text() == "Delete selected…")
     assert recover.isDefault()
-    assert delete.property("buttonRole") == "stop"
+    assert delete.property("buttonRole") == "delete"

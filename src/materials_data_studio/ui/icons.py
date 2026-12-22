@@ -42,6 +42,7 @@ def toolbar_icon_path(name: str, theme: str) -> Path:
 class _LineIcon(QIconEngine):
     def __init__(self, paths: tuple[tuple[tuple[float, float], ...], ...], tone: str, theme: str | None = None) -> None:
         super().__init__()
+        self._last: tuple[tuple[int, int, QIcon.Mode, str], QPixmap] | None = None
         self.paths = paths
         self.tone = tone
         self.theme = theme
@@ -58,13 +59,17 @@ class _LineIcon(QIconEngine):
         painter.translate(rect.topLeft())
         scale = min(rect.width(), rect.height()) / 16
         painter.scale(scale, scale)
-        color = QColor(getattr(tokens, self.tone))
+        color = QColor("#FF9A96" if self.tone == "danger" and tokens == DARK else getattr(tokens, self.tone))
         if mode == QIcon.Mode.Disabled:
-            color.setAlphaF(.45)
+            color = QColor(tokens.text_muted)
+            color.setAlphaF(.72)
         pen = QPen(color, 1.35)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
+        if self.paths in (_INTERFACE_ICONS["run"], _INTERFACE_ICONS["stop"]):
+            painter.setBrush(color)
+            painter.setPen(Qt.PenStyle.NoPen)
         for points in self.paths:
             outline = QPainterPath()
             outline.moveTo(*points[0])
@@ -74,15 +79,23 @@ class _LineIcon(QIconEngine):
         painter.restore()
 
     def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        from materials_data_studio.ui.theme import current_theme
+
+        key = (size.width(), size.height(), mode, self.theme or current_theme())
+        if self._last is not None and self._last[0] == key:
+            return QPixmap(self._last[1])
         image = QPixmap(size)
         image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         self.paint(painter, image.rect(), mode, state)
         painter.end()
+        self._last = (key, QPixmap(image))
         return image
 
 
 _INTERFACE_ICONS = {
+    "run": (((2, 2), (13, 8), (2, 14), (2, 2)),),
+    "stop": (((2, 3), (12, 3), (12, 13), (2, 13), (2, 3)),),
     "chevron_right": (((6, 3), (11, 8), (6, 13)),),
     "chevron_down": (((3, 6), (8, 11), (13, 6)),),
     "search": (((7, 2), (10, 3), (12, 6), (11, 9), (8, 11), (5, 11), (2, 8), (2, 5), (4, 3), (7, 2)), ((10, 10), (14, 14))),

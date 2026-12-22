@@ -12,10 +12,10 @@
 
 ### Changes in v{{VERSION}}
 
-- Graph Editor includes 27 built-in figure templates. Choose **Graph → Create Graph from Template…**, assign columns or waves, and check units and row ranges before plotting.
-- Save a graph or layout as a reusable figure template, or apply just the fonts, lines, markers and axes with **Graph Style Templates**. Review fixed axis limits and sample names in annotations when changing datasets.
-- Apple Silicon Macs now use a SwiftUI workspace for analysis, graph editing and document recovery. Install this version from the DMG. Future update checks use the latest official stable release.
-- Windows and Linux use MDS blue for primary actions and gray for hover and selection. Windows Explorer uses distinct icons for .mdss, .mdsg, .xy, .ras and .rasx when MDS is selected as the default app.
+- Windows and Linux users can run multiphase Le Bail fits in Peak Fitting and Sequential Le Bail. Use the built-in MDS engine or connect a separately installed GSAS-II or FullProf. Start from a CIF or enter a space group and initial cell.
+- Compare previous fits with Restore, review the reason for a flagged pattern and sort Search Match results by column. Export plotted measurements to Igor Text (.itx) or switch the diffraction axis to Q (Å⁻¹).
+- Choose MPMS cooling and warming protocols manually when the recorded field history is incomplete. The first warming scan assumes zero-field cooling.
+- Windows tries Direct3D 11 for supported interactive plots and falls back to compatible rendering when needed. Use Preferences → Appearance → Rendering Engine to choose Compatibility, then restart.
 
 **Session compatibility.** Sessions saved with v0.15.2 or newer require a version that supports this format. Keep original copies when working with versions before v0.15.2.
 
@@ -55,10 +55,10 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 
 ### v{{VERSION}}の変更点
 
-- Graph Editorに27種類の標準作図テンプレートを追加しました。**グラフ → テンプレートから作図…** で列やwaveを割り当て、単位と使用行を確認して作図できます。
-- グラフやレイアウトを自作テンプレートとして保存できます。フォント・線・マーカー・軸だけを再利用するには **グラフ書式テンプレート** を使います。データを差し替えたら固定軸範囲と注釈中の試料名を確認してください。
-- Apple Silicon Macでは解析、作図、文書復元にSwiftUI版の画面を採用しました。今回はDMGから導入してください。今後の更新確認は公式の最新安定版が対象です。
-- Windows・Linuxの主要な操作にはMDSロゴの青、選択やホバーにはグレーを採用しました。WindowsでMDSを既定のアプリにすると、.mdss、.mdsg、.xy、.ras、.rasxを専用アイコンで区別できます。
+- Windows・LinuxのPeak FittingとSequential Le Bailで多相解析に対応しました。内蔵MDSのほか、別途導入したGSAS-IIやFullProfを選べます。CIFがない場合は空間群と初期格子定数を入力してください。
+- Restoreから過去のフィットに戻り、逐次解析で要確認となった理由を確認できます。Search Matchの表は列ごとに並べ替えられます。回折軸のQ（Å⁻¹）表示とIgor Text（.itx）へのデータ出力にも対応しました。
+- MPMSで最初の昇温はゼロ磁場冷却後と仮定します。磁場履歴が不完全な場合は、ブランチごとに測定手順を手動指定できます。
+- Windowsでは対応グラフにDirect3D 11を使い、利用できない場合は互換描画に切り替えます。表示に問題があれば環境設定の外観で描画エンジンを「互換」に変更し、再起動してください。
 
 **セッションの互換性。** v0.15.2以降で保存したセッションは、この形式に対応する版で開いてください。v0.15.2より前の版を併用する場合は、元ファイルを保管してください。
 
