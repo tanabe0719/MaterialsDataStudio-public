@@ -1522,7 +1522,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         render_fit(self.main_plot, self.residual_plot, main_spec, residual_spec, groups,
                    (self.fit_min.value(), self.fit_max.value()), exclusions, self._range_region_changed, phase_order=[m["id"] for m in self._phase_pool])
         self.residual_plot.setToolTip(tr("Residual = observed − calculated intensity"))
-        self.main_plot.addItem(self.reflection_hover, ignoreBounds=True)
+        cast(Any, self.main_plot.getPlotItem()).addItem(self.reflection_hover, ignoreBounds=True)
         self.reflection_hover.hide()
         self.apply_theme(self._theme)
 
