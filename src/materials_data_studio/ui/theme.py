@@ -496,8 +496,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QComboBox[sideField="true"]::drop-down, QAbstractSpinBox[sideField="true"]::up-button,
     QAbstractSpinBox[sideField="true"]::down-button {{ background: {tray}; }}
     QPushButton[sideField="true"] {{ background: {tray}; border-color: {side_edge}; }}
-    QLineEdit:hover:enabled, QAbstractSpinBox:hover:enabled, QComboBox:hover:enabled,
-    QPushButton[sideField="true"]:hover:enabled {{ background: {tokens.hover}; }}
+    QLineEdit:hover:enabled, QAbstractSpinBox:hover:enabled, QComboBox:hover:enabled {{ background: {tokens.hover}; }}
     QTabBar QToolButton {{ padding: 2px 4px; min-height: 16px; }}
     QToolButton[disclosureHeading="true"] {{
         background: transparent; border: 1px solid transparent;
@@ -822,6 +821,9 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QComboBox QLineEdit:focus:enabled, QComboBox QLineEdit:hover:enabled {{ background: transparent; }}
     QPushButton:focus:enabled, QToolButton:focus:enabled {{ background: {tokens.hover}; }}
     QPushButton[primary="true"]:focus:enabled {{ background: {tokens.primary_hover}; }}
+    QPushButton[sideField="true"]:hover:enabled:!pressed {{
+        background: {mix(tokens.surface, .65) if tokens == LIGHT else mix(tokens.text, .12)};
+    }}
     QPushButton[sideField="true"]:disabled {{ background: {tokens.surface_muted}; border-color: {tokens.border}; }}
     QComboBox[sideField="true"]::drop-down:hover, QAbstractSpinBox[sideField="true"]::up-button:hover,
     QAbstractSpinBox[sideField="true"]::down-button:hover {{ background: {tokens.selection}; }}

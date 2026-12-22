@@ -29,6 +29,7 @@ def table(headers: list[str]) -> QTableWidget:
     result.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     result.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     result.verticalHeader().hide()
+    result.horizontalHeader().setStretchLastSection(True)
     set_result_table_density(result)
     return result
 

@@ -133,3 +133,18 @@ def test_initial_inspector_width(qtbot, sizes, width):
     window.hide()
     window.show()
     assert window.splitter.sizes()[0] == 390
+
+
+def test_reflection_tooltip_does_not_change_auto_range(qtbot):
+    w = XrdPeakFittingWindow(_state(), apply_callback=lambda *_: None)
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    view = w.main_plot.getViewBox()
+    bounds = view.childrenBounds()[1]
+    assert bounds is not None
+    w.reflection_hover.setText("110")
+    w.reflection_hover.show()
+    for y in (-1e9, 1e9):
+        w.reflection_hover.setPos(30, y)
+        assert view.childrenBounds()[1] == bounds

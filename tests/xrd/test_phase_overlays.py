@@ -550,3 +550,9 @@ def test_search_inspector_modes_and_counts(phase_window, qtbot):
     window.splitter.focus_action.trigger()
     window.manage.click()
     assert window.tabs.currentIndex() == 2
+
+
+def test_result_tables_fill_viewport(phase_window):
+    window, _, _ = phase_window
+    for table in (window.candidate_table, window.library_table, window.peak_table):
+        assert table.horizontalHeader().stretchLastSection()
