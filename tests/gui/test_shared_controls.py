@@ -55,3 +55,35 @@ def test_component_tokens():
             assert tokens.radius == 5 and tokens.combo_arrow_width == 32 and tokens.focus_width == 2
             assert 'QPushButton[segment="true"]:checked' in style
             assert 'QToolButton[splitAction="true"]::menu-button' in style
+
+
+def test_semantic_actions(qtbot):
+    from PySide6.QtWidgets import QPushButton
+
+    from materials_data_studio.ui.action_layout import button_role, disclosure_heading
+    from materials_data_studio.ui.icons import interface_icon
+
+    button = QPushButton("Apply")
+    qtbot.addWidget(button)
+    button_role(button, "primary", action="apply")
+    assert button.icon().isNull()
+    button_role(button, "primary", action="run")
+    assert not button.icon().isNull()
+    button_role(button, "secondary")
+    assert button.icon().isNull()
+    custom = interface_icon("folder")
+    button.setIcon(custom)
+    button_role(button, "primary", action="run")
+    assert button.icon().cacheKey() == custom.cacheKey()
+    heading = disclosure_heading("Series colors")
+    qtbot.addWidget(heading)
+    heading.show()
+    qtbot.keyClick(heading, Qt.Key.Key_Space)
+    assert heading.isChecked() and not heading.icon().isNull()
+    calls = []
+    tool = split_action("Run", lambda: calls.append(1), [("From", lambda: calls.append(2))], icon="run")
+    qtbot.addWidget(tool)
+    assert tool.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    tool.click()
+    tool.menu().actions()[0].trigger()
+    assert calls == [1, 2]

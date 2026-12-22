@@ -67,8 +67,16 @@ def test_exclusions_and_background(qtbot):
     qtbot.mousePress(viewport, Qt.MouseButton.LeftButton, pos=center)
     qtbot.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=center + QPoint(60, 0))
     assert not w.draw_button.isChecked() and len(w._excluded_ranges()) == 1
+    original = w.exclusions.text()
+    assert "°" in w.chips.itemAt(0).widget().text()
     w.chips.itemAt(0).widget().click()
-    assert not w._excluded_ranges()
+    assert not w._excluded_ranges() and not w.restore_range.isHidden()
+    w.restore_range.click()
+    assert w.exclusions.text() == original and w.restore_range.isHidden()
+    w.exclusions.setText("invalid")
+    assert w.exclusions.property("inputError") and not w.exclusion_hint.isHidden()
+    w.exclusions.clear()
+    assert w.exclusion_hint.isHidden() and not w.exclusions.accessibleDescription()
     w.background_mode.setCurrentIndex(1)
     w.smooth_slider.setValue(600)
     assert w.arpls_smoothness.value() == 1e6

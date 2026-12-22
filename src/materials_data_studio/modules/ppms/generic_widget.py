@@ -176,7 +176,7 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
         self.fit_min = self._spin(-1e15, 1e15, 0)
         self.fit_max = self._spin(-1e15, 1e15, 300)
         self.run_fit = QPushButton("Run curve fit")
-        button_role(self.run_fit, "primary")
+        button_role(self.run_fit, "primary", action="run")
         self.run_fit.clicked.connect(self._run_fit)
         self.clear_fit = QPushButton("Clear fit result")
         self.clear_fit.clicked.connect(self._clear_fit)

@@ -59,13 +59,17 @@ class _LineIcon(QIconEngine):
         painter.translate(rect.topLeft())
         scale = min(rect.width(), rect.height()) / 16
         painter.scale(scale, scale)
-        color = QColor(getattr(tokens, self.tone))
+        color = QColor("#FF9A96" if self.tone == "danger" and tokens == DARK else getattr(tokens, self.tone))
         if mode == QIcon.Mode.Disabled:
-            color.setAlphaF(.45)
+            color = QColor(tokens.text_muted)
+            color.setAlphaF(.72)
         pen = QPen(color, 1.35)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
+        if self.paths in (_INTERFACE_ICONS["run"], _INTERFACE_ICONS["stop"]):
+            painter.setBrush(color)
+            painter.setPen(Qt.PenStyle.NoPen)
         for points in self.paths:
             outline = QPainterPath()
             outline.moveTo(*points[0])
@@ -90,6 +94,8 @@ class _LineIcon(QIconEngine):
 
 
 _INTERFACE_ICONS = {
+    "run": (((2, 2), (13, 8), (2, 14), (2, 2)),),
+    "stop": (((2, 3), (12, 3), (12, 13), (2, 13), (2, 3)),),
     "chevron_right": (((6, 3), (11, 8), (6, 13)),),
     "chevron_down": (((3, 6), (8, 11), (13, 6)),),
     "search": (((7, 2), (10, 3), (12, 6), (11, 9), (8, 11), (5, 11), (2, 8), (2, 5), (4, 3), (7, 2)), ((10, 10), (14, 14))),

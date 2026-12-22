@@ -649,6 +649,8 @@ class XrdWidget(QWidget, XrdWorkflow):
         from materials_data_studio.ui.panels import compact_forms
 
         compact_forms(plot_card)
+        self.stacking_offset.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.stacking_offset.setMinimumWidth(92)
         plot_card.setProperty("flatSection", True)
         plot_card.setTitle("")
         plot_card.setProperty("stackingControls", True)
@@ -657,7 +659,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         datasets_layout = self.dataset_list.layout()
         assert isinstance(datasets_layout, QVBoxLayout)
         datasets_layout.insertWidget(datasets_layout.indexOf(self.dataset_list.palette_panel),
-                                     sidebar_disclosure("Display and stacking", plot_card, "xrd-stacking", "stacking"))
+                                     sidebar_disclosure("Display and stacking", plot_card, "xrd-stacking"))
         canvas = splitter.widget(1)
         if isinstance(canvas, AnalysisCanvas):
             canvas.set_legend(self.legend_enabled)

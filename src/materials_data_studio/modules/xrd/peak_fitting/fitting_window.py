@@ -425,7 +425,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.status.setPlainText("Choose a CIF or enter a space group and starting cell.")
 
         self.run_button = QPushButton("Run Fit")
-        button_role(self.run_button, "primary")
+        button_role(self.run_button, "primary", action="run")
         self.undo_fit_button = QPushButton("Undo Last Fit")
         compact_action(self.undo_fit_button, "undo")
         self.undo_fit_button.setToolTip(
@@ -559,11 +559,21 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.draw_filter = ui.RangeDraw(self.main_plot, self.draw_button, self._append_exclusion)
         selection_form.addRow(tr("Excluded ranges"), self.draw_button)
         selection_form.addRow(self.exclusions)
+        self.exclusion_hint = QLabel()
+        self.exclusion_hint.setProperty("feedbackLevel", "error")
+        self.exclusion_hint.setWordWrap(True)
+        self.exclusion_hint.hide()
+        selection_form.addRow(self.exclusion_hint)
         self.exclusion_bar = QWidget()
         self.chips = QVBoxLayout(self.exclusion_bar)
         self.chips.setContentsMargins(0, 0, 0, 0)
         self.exclusions.textChanged.connect(self._exclusion_chips)
         selection_form.addRow(self.exclusion_bar)
+        self.restore_range = QPushButton(tr("Undo"))
+        button_role(self.restore_range, "link")
+        self.restore_range.hide()
+        self.restore_range.clicked.connect(lambda: self.exclusions.setText(self._previous_ranges))
+        selection_form.addRow(self.restore_range)
         self.selection_form = selection_form
         selection_form.addRow("Background", self.background_mode)
         self.background_fields = QWidget()
@@ -840,7 +850,14 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         if high > low:
             self.exclusions.setText(", ".join(filter(None, (self.exclusions.text().strip(), f"{low:.10f}-{high:.10f}"))))
 
+    def _remove_range(self, remaining):
+        previous = self.exclusions.text()
+        self.exclusions.setText(", ".join(f"{a}-{b}" for a, b in remaining))
+        self._previous_ranges = previous
+        self.restore_range.show()
+
     def _exclusion_chips(self):
+        self.restore_range.hide()
         while self.chips.count():
             child = self.chips.takeAt(0)
             if child and (widget := child.widget()):
@@ -848,15 +865,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         try:
             ranges = self._excluded_ranges()
         except ValueError as exc:
-            input_error(self.exclusions, str(exc))
+            input_error(self.exclusions, str(exc), hint=self.exclusion_hint, example="2θ (°)  12.5-13, 25-26")
             self.exclusion_bar.hide()
             return
-        input_error(self.exclusions)
+        input_error(self.exclusions, hint=self.exclusion_hint)
         self.exclusion_bar.setVisible(bool(ranges))
         for i, (lo, hi) in enumerate(ranges):
-            chip = range_chip(f"{lo:g} – {hi:g}")
-            chip.clicked.connect(lambda checked=False, index=i: self.exclusions.setText(
-                ", ".join(f"{a}-{b}" for j, (a, b) in enumerate(ranges) if j != index)))
+            chip = range_chip(f"{lo:g}° – {hi:g}°")
+            chip.clicked.connect(lambda checked=False, index=i: self._remove_range(
+                ranges[:index] + ranges[index + 1:]))
             self.chips.addWidget(chip)
 
     def _initialize_selection(self) -> None:
@@ -1375,7 +1392,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
 
     def _set_fitting(self, fitting: bool) -> None:
         self.run_button.setText("Stop Fit" if fitting else "Run Fit")
-        button_role(self.run_button, "stop" if fitting else "primary")
+        button_role(self.run_button, "stop" if fitting else "primary", action="stop" if fitting else "run")
         self.run_button.setEnabled(True)
         self.undo_fit_button.setEnabled(
             not fitting and self._undo_fit_state is not None

@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMenu,
     QPushButton,
@@ -25,8 +26,11 @@ def search_field(field: QLineEdit) -> None:
         icon.setEnabled(False)
 
 
-def input_error(field: QWidget, message: str = "") -> None:
-    field.setAccessibleDescription(message)
+def input_error(field: QWidget, message: str = "", *, hint: QLabel | None = None, example: str = "") -> None:
+    if hint is not None:
+        hint.setText(example or message)
+        hint.setVisible(bool(message))
+    field.setAccessibleDescription(" ".join(filter(None, (message, example))) if message else "")
     if bool(field.property("inputError")) != bool(message):
         field.setProperty("inputError", bool(message))
         field.style().unpolish(field)
@@ -62,11 +66,18 @@ def segments(names: Sequence[str], select: Callable[[int], None]) -> tuple[QWidg
     return host, buttons
 
 
-def split_action(title: str, run: Callable[[], None], choices: Sequence[tuple[str, Callable[[], None]]]) -> QToolButton:
+def split_action(title: str, run: Callable[[], None], choices: Sequence[tuple[str, Callable[[], None]]], *, icon: str = "") -> QToolButton:
+    from PySide6.QtCore import QSize
+
+    from materials_data_studio.ui.icons import interface_icon
+
     button = QToolButton()
     button.setText(title)
     button.setAccessibleName(title)
-    button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+    if icon:
+        button.setIcon(interface_icon(icon, tone="text"))
+        button.setIconSize(QSize(16, 16))
+    button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if icon else Qt.ToolButtonStyle.ToolButtonTextOnly)
     button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
     button.setProperty("splitAction", True)
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)

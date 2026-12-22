@@ -33,9 +33,8 @@ class ExecutionFooter(QWidget):
         for card in cards:
             for button in card.findChildren(QPushButton):
                 source = str(button.property("mdsCaptionSource") or button.text() or button.accessibleName())
-                if source.startswith(("Run ", "Integrate ")):
+                if button.property("actionKind") == "run":
                     self.entries.append((card, button))
-                    button_role(button, "primary")
                     button.hide()
                 elif source == "Clear fit result":
                     self.clear_actions[card] = button
@@ -67,7 +66,7 @@ class ExecutionFooter(QWidget):
         layout.addWidget(self.selector)
         self.execute = QPushButton()
         self.execute.setProperty("mdsLiteralData", True)
-        button_role(self.execute, "primary")
+        button_role(self.execute, "primary", action="run")
         self.execute.clicked.connect(self.run)
         self.details = QPushButton("Result details…")
         compact_action(self.details, "info")

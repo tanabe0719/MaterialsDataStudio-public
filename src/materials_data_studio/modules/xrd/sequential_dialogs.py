@@ -63,10 +63,10 @@ from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
 from materials_data_studio.ui.panels import fit_combo_contents
 
 
-def button(text, callback, role="secondary", *, icon=None):
+def button(text, callback, role="secondary", *, icon=None, action=""):
     control = QPushButton(text)
     if icon is None:
-        button_role(control, role)
+        button_role(control, role, action=action)
     else:
         compact_action(control, icon)
     control.clicked.connect(callback)

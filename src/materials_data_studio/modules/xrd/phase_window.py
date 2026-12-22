@@ -131,10 +131,10 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         peak_page = QWidget()
         peak_layout = QVBoxLayout(peak_page)
         self.detect_button = self._button("Detect peaks", self.detect)
-        self.detect_button.setProperty("primary", True)
+        button_role(self.detect_button, "primary", action="run")
         self.fit_button = self._button("Use fitted peaks", self.use_fitted)
         self.detection_stop_button = self._button("Stop", self.cancel)
-        button_role(self.detection_stop_button, "stop")
+        button_role(self.detection_stop_button, "secondary")
         policy = self.detection_stop_button.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
         self.detection_stop_button.setSizePolicy(policy)
@@ -173,7 +173,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.library_table.setMinimumWidth(124)
         library_layout.addWidget(self.library_table)
         remove = self._button("Remove selected", self.remove_local)
-        button_role(remove, "stop")
+        button_role(remove, "delete")
         library_layout.addWidget(remove)
         self.tabs.addTab(library_page, "Databases")
         left = QWidget()
@@ -194,7 +194,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.manage.clicked.connect(lambda: self.tabs.setCurrentIndex(2))
         left_layout.addWidget(self.manage)
         self.search_button = self._button("Search candidates", self.search)
-        self.search_button.setProperty("primary", True)
+        button_role(self.search_button, "primary", action="search")
         self.cancel_button = self._button("Stop", self.cancel)
         button_role(self.cancel_button, "secondary")
         self.cancel_button.setEnabled(False)
@@ -564,7 +564,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.manage.setEnabled(not self._busy)
         self._summary()
         self.search_button.setEnabled(not self._busy and self._step1_ready and any(p.get("included", True) for p in self.peaks))
-        self.detection_stop_button.setEnabled(self._busy and self._detecting)
+        self.detection_stop_button.setEnabled(self._busy and self._detecting and not self.stop.is_set())
         self.database_button.setEnabled(not self._busy)
 
     def manage_reference_databases(self) -> None:
@@ -631,7 +631,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.fit_button.setEnabled(False)
         self.dataset_combo.setEnabled(False)
         self.cancel_button.setEnabled(True)
-        button_role(self.cancel_button, "stop")
+        button_role(self.detection_stop_button if self._detecting else self.cancel_button, "stop")
         self._buttons()
         task = run_task(self, title, lambda: work(self.stop), accept, state=self.state, dataset=dataset, cancelled=self.stop,
                         on_error=lambda message: self.status.setText(message))
@@ -647,12 +647,15 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.dataset_combo.setEnabled(True)
         self.cancel_button.setEnabled(False)
         button_role(self.cancel_button, "secondary")
+        button_role(self.detection_stop_button, "secondary")
         if self.stop.is_set():
             self.status.setText("Stopped. Previous results were retained; no partial result was applied.")
         self._buttons()
 
     def cancel(self) -> None:
         self.stop.set()
+        self.cancel_button.setEnabled(False)
+        self.detection_stop_button.setEnabled(False)
 
     def closeEvent(self, event) -> None:
         self.cancel()

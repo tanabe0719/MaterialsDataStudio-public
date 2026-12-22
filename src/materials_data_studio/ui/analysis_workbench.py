@@ -244,7 +244,7 @@ class AnalysisWorkbench(QDialog):
         self.button(row, "Save…", self.save_recipe)
         self.button(row, "Preview batch", self.preview_recipe)
         self.button(row, "Preview result (no changes)", self.preview_result)
-        button_role(self.button(row, "Run checked datasets", self.run_batch), "primary")
+        button_role(self.button(row, "Run checked datasets", self.run_batch), "primary", action="run")
         layout.addLayout(row)
         self.batch_status = QLabel()
         self.batch_status.setWordWrap(True)

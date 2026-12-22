@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QGraphicsEffect,
     QLineEdit,
     QMenu,
+    QPushButton,
     QSpinBox,
     QStyle,
     QStyledItemDelegate,
@@ -30,6 +31,25 @@ from PySide6.QtWidgets import (
     QWidget,
     QWidgetAction,
 )
+
+
+def _side_field(control: QWidget) -> bool:
+    if isinstance(control, QPushButton) and (
+        control.property("primary") or control.property("sidebarIcon")
+        or control.property("segment") or control.property("rangeChip")
+        or control.property("buttonRole") not in (None, "secondary")
+    ):
+        return False
+    node = control.parentWidget()
+    while node is not None:
+        if isinstance(node, (QAbstractItemView, QMenu, QComboBox, QSpinBox, QDoubleSpinBox)):
+            return False
+        if node.property("sidebarPanel"):
+            return True
+        if node.isWindow():
+            break
+        node = node.parentWidget()
+    return False
 
 
 class _ChoiceDelegate(QStyledItemDelegate):
@@ -156,6 +176,13 @@ class _PopupStyle(QObject):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if event.type() not in {QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Hide} or not isinstance(watched, QWidget):
             return False
+        if event.type() != QEvent.Type.Hide and isinstance(watched, (QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPushButton)):
+            side = _side_field(watched)
+            if bool(watched.property("sideField")) != side:
+                watched.setProperty("sideField", side)
+                if event.type() == QEvent.Type.Show:
+                    watched.style().unpolish(watched)
+                    watched.style().polish(watched)
         if event.type() == QEvent.Type.Polish and isinstance(watched, QLineEdit):
             if watched.placeholderText().startswith(("Filter ", "Search ", "Find ", "検索", "絞り込", "フィルタ")):
                 from materials_data_studio.ui.controls import search_field

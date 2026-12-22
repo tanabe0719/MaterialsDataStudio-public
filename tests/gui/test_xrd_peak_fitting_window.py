@@ -231,6 +231,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert len(pool.started) == 1
     assert window.run_button.isEnabled()
     assert window.run_button.text() == "Stop Fit"
+    assert not window.run_button.icon().isNull()
     assert window.run_button.property("buttonRole") == "stop"
     assert window.run_button.property("primary") is False
     assert window.parameter_table.isVisible()
@@ -244,6 +245,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert window._result.statistics.success
     assert [dataset.dataset_id for dataset in state.datasets] == dataset_ids
     assert window.run_button.isEnabled()
+    assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
     assert window.run_button.text() == "Run Fit"
     assert window.run_button.property("buttonRole") == "primary"
     assert window.run_button.property("primary") is True
@@ -370,10 +372,12 @@ def test_peak_fitting_stop_requests_cooperative_cancellation(
     window._run_fit()
     window._run_or_stop_fit()
     assert window.run_button.text() == "Stopping…"
+    assert not window.run_button.icon().isNull()
     assert window.run_button.property("buttonRole") == "stop"
     assert not window.run_button.isEnabled()
     pool.started[0].run()
     assert window._result is None
+    assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
     assert window.run_button.text() == "Run Fit"
     assert "cancelled" in window.status.toPlainText()
 

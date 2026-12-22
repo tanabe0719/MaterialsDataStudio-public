@@ -226,7 +226,7 @@ class ResistivityWidget(QWidget, TransportWorkflow):
             self.vrh_dimension.addItem(f"Mott VRH, d = {dimension}", dimension)
         self.vrh_dimension.currentIndexChanged.connect(self.refresh_plot)
         self.run_fit = QPushButton("Run Selected Linearized Fit")
-        button_role(self.run_fit, "primary")
+        button_role(self.run_fit, "primary", action="run")
         self.run_fit.clicked.connect(self._run_fit)
         self.reset_fit = QPushButton("Clear fit result")
         self.reset_fit.clicked.connect(self._reset_fit)

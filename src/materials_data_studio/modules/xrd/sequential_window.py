@@ -155,7 +155,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         host = QWidget()
         self.setCentralWidget(host)
         layout = QVBoxLayout(host)
-        self.run_button = button("Run Sequence", self.run, "primary")
+        self.run_button = button("Run Sequence", self.run, "primary", action="run")
         self.pause_button = button("Pause", self.pause)
         self.continue_button = button("Continue with remaining patterns", self.continue_remaining)
         self.continue_button.setToolTip("Keep results that need review and continue this run without pausing for them.")
@@ -227,7 +227,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.selected_run = split_action(
             tr("Run selected"), lambda: self.run_scope("selected"),
             [(tr("Run selected"), lambda: self.run_scope("selected")),
-             (tr("Run from selected"), lambda: self.run_scope("from"))],
+             (tr("Run from selected"), lambda: self.run_scope("from"))], icon="run",
         )
         self.left_scroll = ui.inspector(pane)
         splitter.addWidget(ui.footer(self.left_scroll, self.counts, self.bar, self.selected_run))
@@ -574,7 +574,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.uncheck_all.setEnabled(not active and any(row.enabled for row in self.sequence.patterns))
         self.pause_button.setEnabled(bool(self.queue))
         self.pause_button.setText(tr("Resume" if self.paused else "Pause"))
-        self.stop_button.setEnabled(active)
+        self.stop_button.setEnabled(active and not self.cancel.is_set())
         review = self.sequence.results.get(self.review_pause, {})
         paused_for_review = bool(self.paused and self.queue and self.review_pause)
         self.continue_button.setVisible(paused_for_review and review.get("status") != "Failed")

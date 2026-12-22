@@ -80,13 +80,13 @@ class Gallery(QWidget):
         grid = QGridLayout(page)
         grid.setContentsMargins(1, 1, 1, 1)
         grid.setSpacing(1)
-        grid.setRowStretch(8, 1)
+        grid.setRowStretch(9, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
         def section(number, name, *widgets):
             box = QWidget()
-            box.setProperty("panelSurface", True)
+            box.setProperty("sidebarPanel" if number == 18 else "panelSurface", True)
             box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
             col = QVBoxLayout(box)
             col.setContentsMargins(16, 10, 16, 12)
@@ -136,11 +136,9 @@ class Gallery(QWidget):
                 timer.stop()
                 set_feedback(status, tr("Completed"), "success")
         timer.timeout.connect(step)
-        def action(text, role, callback):
+        def action(text, role, callback, kind=""):
             btn = QPushButton(t("Reset", "リセット") if text == "Reset" else tr(text))
-            button_role(btn, role)
-            if role == "delete":
-                btn.setIcon(interface_icon("remove", tone="danger"))
+            button_role(btn, role, action=kind)
             btn.clicked.connect(callback)
             return btn
 
@@ -152,7 +150,7 @@ class Gallery(QWidget):
                                     QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
                 chip.hide()
         section(3, t("Actions", "ボタン"), action("Reset", "secondary", chip.show),
-                action("Apply", "primary", chip.show), action("Run Fit", "primary", start),
+                action("Apply", "primary", chip.show, "apply"), action("Run Fit", "primary", start, "run"),
                 action("Stop", "stop", stop), action("Delete", "delete", confirm))
         disabled = combo("Custom")
         disabled.setEnabled(False)
@@ -163,7 +161,7 @@ class Gallery(QWidget):
             choices.addAction(fmt, lambda checked=False, fmt=fmt: set_feedback(status, fmt))
         menu.setMenu(choices)
         section(5, t("Menu", "メニュー"), menu)
-        section(6, t("Split action", "分割ボタン"), split_action(tr("Run selected"), start, [(tr("Stop"), stop)]))
+        section(6, t("Split action", "分割ボタン"), split_action(tr("Run selected"), start, [(tr("Stop"), stop)], icon="run"))
         tabs = QTabWidget()
         tabs.setMaximumHeight(70)
         for label in ("Data", "Style", "Analysis"):
@@ -195,16 +193,26 @@ class Gallery(QWidget):
         field = QLineEdit("-1")
         warning = QLabel()
         def validate(value):
-            message = "" if value.isdecimal() and int(value[:9]) > 0 else t("Positive integer required", "正の整数を入力")
+            message = "" if value.isdecimal() and int(value[:9]) > 0 else t("Positive integer required (e.g. 3)", "正の整数を入力（例 3）")
             input_error(field, message)
             set_feedback(warning, message or "OK", "error" if message else "success")
         field.textChanged.connect(validate)
         validate(field.text())
-        section(14, t("Validation", "入力チェック"), field, warning)
+        validation = QWidget()
+        stack = QVBoxLayout(validation)
+        stack.setContentsMargins(0, 0, 0, 0)
+        stack.setSpacing(1)
+        stack.addWidget(field)
+        stack.addWidget(warning)
+        section(14, t("Validation", "入力チェック"), validation)
         section(15, t("Excluded ranges", "除外範囲"), chip, action("Delete", "delete", confirm))
         note = QLabel()
         set_feedback(note, t("Tab · Space · Enter · Esc   /   Preview only", "Tab · Space · Enter · Esc   /   プレビュー専用"), "warning")
         section(16, t("Keyboard and hover states", "キー操作とホバー"), note)
+        for number, label in ((17, t("Surface", "通常面")), (18, t("Sidebar", "サイドカラム"))):
+            section(number, label, combo("Cu Kα1", "Cu Kα2"), QDoubleSpinBox(),
+                    action("Reset", "secondary", chip.show), action("Run Fit", "primary", start, "run"),
+                    action("Stop", "stop", stop))
         self.scroller.setWidget(page)
 
 
@@ -223,7 +231,7 @@ def main():
             configure_capture_fonts(app)
         gallery = Gallery(app, args.theme, args.density, args.language)
         if args.capture:
-            gallery.resize(1160, 750)
+            gallery.resize(1160, 880)
         gallery.show()
         if args.capture:
             app.processEvents()
