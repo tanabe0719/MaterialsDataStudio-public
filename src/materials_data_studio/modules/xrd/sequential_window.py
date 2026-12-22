@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
-    QScrollArea,
+    QPushButton,
     QSizePolicy,
     QSplitter,
     QStyledItemDelegate,
@@ -88,7 +88,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     interactive_surface,
     render_plot,
 )
-from materials_data_studio.ui.action_layout import ActionBar, action_row, set_feedback
+from materials_data_studio.ui.action_layout import ActionBar, set_feedback
 from materials_data_studio.ui.analysis_ranges import parse_excluded_ranges
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.icons import interface_icon, toolbar_icon
@@ -169,25 +169,28 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.sequence_caption.setMinimumWidth(90)
         self.sequence_caption.setMaximumWidth(260)
         self.bar = QProgressBar()
-        self.bar.setMaximumWidth(155)
+        self.bar.setMaximumHeight(20)
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.new_button)
         toolbar.addWidget(button("Export…", self.export, icon="export"))
         toolbar.addWidget(button("Remove from sequence", self.remove_pattern, icon="remove"))
         toolbar.addWidget(self.sequence_caption, 1)
         toolbar.addStretch()
-        toolbar.addWidget(self.bar)
-        for control in (self.continue_button, self.pause_button, self.stop_button, self.run_button):
-            toolbar.addWidget(control)
+        toolbar.addWidget(self.continue_button)
+        toolbar.addWidget(self.pause_button)
+        toolbar.addWidget(self.stop_button)
         layout.addLayout(toolbar)
         from materials_data_studio.ui.workspace_layout import (
             WorkspaceSplitter,
             install_workspace,
             populate_view_menu,
         )
+
+        from . import inspectors as ui
         splitter = WorkspaceSplitter()
-        left = QVBoxLayout(self.sidebar(splitter))
-        left.addWidget(self.heading("Patterns"))
+        pane = QWidget()
+        left = QVBoxLayout(pane)
+        left.addWidget(ui.heading("Patterns"))
         self.sequences_box = QComboBox()
         fit_combo_contents(self.sequences_box)
         self.sequences_box.currentIndexChanged.connect(self.change_sequence)
@@ -214,10 +217,19 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         selection.addWidget(button("Import XRD files…", self.import_files, icon="import"))
         selection.addStretch()
         left.addLayout(selection)
+        self.patterns.setMinimumHeight(120)
         left.addWidget(self.patterns, 1)
         self.conditions_button = button("Datasets…", self.edit_conditions)
         self.conditions_button.setToolTip("Datasets and conditions…")
-        left.addWidget(self.conditions_button)
+        selection.addWidget(self.conditions_button)
+        self.counts = ui.summary()
+        self.selected_run = QPushButton(tr("Run selected"))
+        menu = QMenu(self.selected_run)
+        menu.addAction(tr("Run selected"), lambda: self.run_scope("selected"))
+        menu.addAction(tr("Run from selected"), lambda: self.run_scope("from"))
+        self.selected_run.setMenu(menu)
+        self.left_scroll = ui.inspector(pane)
+        splitter.addWidget(ui.footer(self.left_scroll, self.counts, self.bar, self.selected_run))
         self.tabs = QTabWidget()
         self.tabs.setProperty("sidebarPanel", True)
         self.tabs.setProperty("flatTabs", True)
@@ -227,6 +239,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.tabs.currentChanged.connect(self.update_view)
         self.build_inspector(splitter)
         install_workspace(layout, splitter, "sequential_le_bail", canvas_controls=False)
+        self.splitter = splitter
+        if splitter.expanded_sizes == [232, 850, 308]:
+            splitter.expanded_sizes = [320, 800, 320]
+            splitter.update_panels()
         splitter.focus_action.toggled.connect(self.pattern_header.focus_action.setChecked)
         from materials_data_studio.ui.workspace_layout import panel_button
 
@@ -293,6 +309,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         summary_layout.setContentsMargins(10, 0, 10, 6)
         summary_layout.setSpacing(2)
         self.pattern_title = self.heading("Pattern")
+        self.pattern_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         summary_layout.addWidget(self.pattern_title)
         layout.addWidget(pattern_summary)
         self.pattern_review_reason = QLabel()
@@ -301,7 +318,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.pattern_review_reason.hide()
         summary_layout.addWidget(self.pattern_review_reason)
         self.residual_plot = create_plot_widget(cursor=False)
-        self.residual_plot.setMinimumHeight(90)
+        self.residual_plot.setMinimumHeight(110)
         self.residual_plot.setMaximumHeight(190)
         pattern_panels = QSplitter(Qt.Orientation.Vertical)
         pattern_panels.setProperty("diffractionResults", True)
@@ -311,7 +328,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         charts_layout = QVBoxLayout(charts)
         charts_layout.setContentsMargins(4, 4, 4, 4)
         charts_layout.addWidget(interactive_surface(self.pattern_plot), 4)
-        charts_layout.addWidget(self.residual_plot, 1)
+        charts_layout.addWidget(self.residual_plot, 2)
         pattern_panels.addWidget(charts)
         details = QTabWidget()
         details.setProperty("sidebarPanel", True)
@@ -352,6 +369,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
 
         self.results = table(("Order", "Dataset", "Condition", "Branch", "Phase / CIF", "Status", "a (Å)", "b (Å)", "c (Å)", "Volume (Å³)", "Rwp (%)"))
         self.results.cellDoubleClicked.connect(self.open_result_row)
+        self.results.currentCellChanged.connect(self._results_selection)
         for view in (self.review_results, self.results):
             copy = view.addAction("Copy selected values", lambda _checked=False, control=view: self.copy_selected_values(control))
             copy.setShortcut(QKeySequence.StandardKey.Copy)
@@ -394,16 +412,17 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         pane = QWidget()
         pane.setProperty("sidebarPanel", True)
         right = QVBoxLayout(pane)
-        heading = self.heading("Refinement strategy")
+        from . import inspectors as ui
+        heading = ui.heading("Refinement strategy")
         heading.setWordWrap(True)
         right.addWidget(heading)
         form = QFormLayout()
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        ui.compact(form)
         from .gsas_controls import EngineSelector
         self.engine = EngineSelector()
         self.engine.changed.connect(self.strategy_changed)
         form.addRow(tr("Le Bail engine"), self.engine)
-        form.addRow(button("Edit Strategy…", self.edit_strategy))
+        edit = button("Edit Strategy…", self.edit_strategy)
         self.mode = choice(MODES)
         self.phase = QComboBox()
         self.phase.currentTextChanged.connect(self.phase.setToolTip)
@@ -427,27 +446,33 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
                               ("Radiation", self.radiation), ("Wavelength (Å)", self.wavelength),
                               ("Fit range (2θ deg)", self.fit_range), ("Excluded ranges", self.exclusions),
                               ("Stages", self.stages), ("On failure", self.failure)):
-            form.addRow(label, widget)
+            if widget is self.phase:
+                form.addRow(ui.heading("Phases"))
+            if widget is self.radiation:
+                form.addRow(ui.heading("Fit settings"))
+                form.addRow(edit)
+            if widget is self.stages:
+                form.addRow(ui.heading("Stages"))
+            if widget in (self.phase, self.stages, self.fit_range):
+                form.addRow(widget)
+            else:
+                form.addRow(label, widget)
         for control in (self.mode, self.phase, self.radiation):
             control.currentIndexChanged.connect(self.strategy_changed)
         self.phase_button=button("Le Bail phases…",self.edit_phases)
-        form.insertRow(4,self.phase_button)
-        form.addRow(button("Restore…",self.restore_revision))
-        form.addRow(button("Use fit as start",self.use_result))
+        form.insertRow(5, self.phase_button)
+        form.insertRow(6, button("Phase Segments…", self.edit_segments))
+        self.selected_summary = ui.heading("Pattern")
+        form.addRow(self.selected_summary)
+        self.restore_button = button("Restore…", self.restore_revision)
+        self.seed_button = button("Use fit as start", self.use_result)
+        form.addRow(self.restore_button)
+        form.addRow(self.seed_button)
         right.addLayout(form)
-        right.addWidget(action_row([
-            button("Phase Segments…", self.edit_segments, icon="table"),
-            button("Preflight check", self.preflight, icon="status_check"),
-        ]))
         right.addStretch(1)
-        self.inspector = QScrollArea()
-        self.inspector.setWidget(pane)
-        self.inspector.setWidgetResizable(True)
-        self.inspector.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.inspector.setMinimumWidth(154)
-        self.inspector.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        self.inspector.setProperty("sidebarPanel", True)
-        splitter.addWidget(self.inspector)
+        self.inspector = ui.inspector(pane)
+        self.preflight_button = button("Preflight check", self.preflight)
+        splitter.addWidget(ui.footer(self.inspector, self.preflight_button, self.run_button))
 
     def selected(self) -> str:
         item = self.patterns.currentItem()
@@ -472,7 +497,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.radiation.setCurrentIndex(max(0, self.radiation.findData(strategy.radiation)))
         self.show_wavelength_hint()
         self.wavelength.setText("" if strategy.wavelength is None else str(strategy.wavelength))
-        self.preset.setText(tr(strategy.preset))
+        self.preset.setText(tr(strategy.preset) if not strategy.gsas else str(strategy.gsas.get("backend","GSAS-II")))
         self.failure.setText(tr(strategy.failure))
         if strategy.gsas:
             cycles = sum(stage.cycles for stage in strategy.stages if stage.enabled)
@@ -493,7 +518,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             title = ds.display_name if ds else tr("Missing dataset")
             status = "Running" if row.dataset_id == self.current and self.task else self.sequence.results.get(row.dataset_id, {}).get("status", "Pending")
             condition = f" · {row.condition:g} {self.sequence.unit}" if row.condition is not None else ""
-            label = f"{i}. {title}{condition}" + (f"\n{row.branch}" if row.branch else "")
+            rwp = self.sequence.results.get(row.dataset_id, {}).get("values", {}).get("Rwp")
+            label = f"{i:02}{condition}  ·  {title}" + (f" · {row.branch}" if row.branch else "")
+            if status != "Pending":
+                label += "\n" + tr(status) + (f"  ·  {rwp:.2%}" if isinstance(rwp, (float, int)) else "")
             icon, tone = _PATTERN_ICONS.get(status, ("status_circle", "text_muted"))
             item = QListWidgetItem(interface_icon(icon, tone=tone), label)
             item.setData(Qt.ItemDataRole.UserRole, row.dataset_id)
@@ -530,7 +558,17 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
 
     def controls(self):
         active = bool(self.task or self.queue)
-        self.run_button.setEnabled(not active and any(row.enabled for row in self.sequence.patterns))
+        count = sum(row.enabled and self.sequence.results.get(row.dataset_id, {}).get("status")
+                    not in ("Accepted", "Skipped") for row in self.sequence.patterns)
+        self.run_button.setText(f"{tr('Run Sequence')}  ·  {count}")
+        self.run_button.setEnabled(not active and bool(count))
+        self.run_button.setVisible(not active)
+        self.pause_button.setVisible(active)
+        self.stop_button.setVisible(active)
+        self.preflight_button.setEnabled(not active)
+        self._selection_summary()
+        counts = Counter(self.sequence.results.get(p.dataset_id, {}).get("status", "Pending") for p in self.sequence.patterns)
+        self.counts.setText(" · ".join(f"{counts[k]} {tr(k)}" for k in counts) or tr("No patterns"))
         self.check_all.setEnabled(not active and any(not row.enabled for row in self.sequence.patterns))
         self.uncheck_all.setEnabled(not active and any(row.enabled for row in self.sequence.patterns))
         self.pause_button.setEnabled(bool(self.queue))
@@ -840,7 +878,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.controls()
 
     def run_scope(self, scope):
-        if not self.strategy_changed():
+        if self.task or self.queue or not self.strategy_changed():
             return
         self.validate_saved()
         try:
@@ -960,6 +998,11 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
                 self.patterns.setCurrentItem(item)
                 return
 
+    def _results_selection(self, row, *_args):
+        item = self.results.item(row, 0)
+        if not self.rendering and item:
+            self.select_key(item.data(Qt.ItemDataRole.UserRole))
+
     def open_result_row(self, row, *_args):
         item = self.results.item(row, 0)
         if item is not None:
@@ -1063,10 +1106,35 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             self.import_paths(paths)
             event.acceptProposedAction()
 
+    def _selection_summary(self):
+        key = self.selected()
+        revisions = self.sequence.history.get(key, [])
+        self.selected_summary.setText(f"{tr('Pattern')} {self.patterns.currentRow()+1 or '—'} · {tr('History')} {len(revisions)}")
+        self.restore_button.setEnabled(bool(revisions))
+        self.seed_button.setEnabled(bool(self.sequence.results.get(key, {}).get("values")))
+        included = any(row.dataset_id == key and row.enabled for row in self.sequence.patterns)
+        self.selected_run.setEnabled(bool(included and not self.task and not self.queue))
+
+    def _mark_pattern(self):
+        marker = getattr(self, "_map_selection", None)
+        if marker is not None:
+            self.map_plot.removeItem(marker)
+        self._map_selection = None
+        coordinate = next((v for row, v in self.map_rows() if row.dataset_id == self.selected()), None)
+        if coordinate is not None and self.map_data is not None:
+            self._map_selection = pg.InfiniteLine(pos=coordinate, angle=0, movable=False,
+                                                  pen=pg.mkPen("#efad46", width=2))
+            cast(Any, self.map_plot).addItem(self._map_selection, ignoreBounds=True)
+
     def _pattern_selection_changed(self):
         if self.rendering:
             return
         self._refresh_fit_range()
+        self._selection_summary()
+        if self.tabs.currentIndex() == 3:
+            self._mark_pattern()
+        if self.tabs.currentIndex() == 2:
+            self.results.selectRow(self.patterns.currentRow())
         if self.tabs.currentIndex() == 0:
             self._sync_review_selection()
             self.update_view()
@@ -1096,6 +1164,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         status = "Running" if key == self.current and self.task else record.get("status", "Pending")
         self.review_drawer.summary.setText(tr(status) if dataset else "")
         self.pattern_title.setText(header)
+        self.pattern_title.setToolTip(header)
         if dataset and status == "Review required":
             reasons = [tr(reason) for reason in record.get("warnings", []) if reason]
             if not reasons:
@@ -1203,6 +1272,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
                 entry.setData(Qt.ItemDataRole.UserRole, self.sequence.patterns[i].dataset_id)
                 entry.setData(Qt.ItemDataRole.UserRole + 1, raw)
                 entry.setToolTip("\n".join(filter(None, (str(value or ""), row["Warnings"], row["Seed revisions"]))))
+        control.selectRow(self.patterns.currentRow())
         control.blockSignals(blocked)
 
     @staticmethod
@@ -1212,6 +1282,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         return np.r_[x[0] - (x[1] - x[0]) / 2, (x[1:] + x[:-1]) / 2, x[-1] + (x[-1] - x[-2]) / 2]
 
     def draw_map(self):
+        self._map_selection = None
         self.map_plot.clear()
         self.map_tracks = []
         self.map_track_items.clear()
@@ -1253,6 +1324,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         coordinate = tr("Acquisition order") if self.map_order.isChecked() else f"{self.sequence.variable} ({self.sequence.unit})"
         self.map_summary = f"{tr(field)} · {branch} · {coordinate} · {len(y)} · {description} · {tr('Intensity')}"
         self.refresh_reflection_tracks()
+        self._mark_pattern()
 
     def map_rows(self):
         branch = str(self.map_branch.currentData() or "")
@@ -1421,6 +1493,8 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.xrd.open_sequence_pattern(dataset.dataset_id, phase.dataset_id, options, self.selected_result(), apply)
 
     def apply_theme(self, theme):
+        from .inspectors import style_panels
+        style_panels(self, theme)
         self.send_graph_action.setIcon(toolbar_icon("edit_graph", theme))
         for plot in (self.pattern_plot, self.residual_plot, self.trend_plot, self.map_plot):
             apply_plot_theme(plot, theme)

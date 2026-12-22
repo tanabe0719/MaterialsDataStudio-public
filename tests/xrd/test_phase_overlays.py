@@ -526,3 +526,27 @@ def test_sorting_preserves_candidate_identity(phase_window):
     assert window.selected_results() == [window.results[1]]
     window.refilter()
     assert window.selected_result() is window.results[1]
+
+
+def test_search_inspector_modes_and_counts(phase_window, qtbot):
+    window, widget, _ = phase_window
+    before = len(widget.state.datasets)
+    window.pages[0].click()
+    assert window.tabs.currentIndex() == 0 and window.detect_row.isVisible()
+    window.pages[1].click()
+    assert window.tabs.currentIndex() == 1 and window.search_row.isVisible()
+    window.candidate_table.setCurrentCell(1, 0)
+    window.preview()
+    assert window.formula.text() == window.selected_candidate().formula
+    assert window.match_bar.maximum() == 4 and window.match_bar.value() == 2
+    assert window.candidate_table.isColumnHidden(3)
+    assert len(widget.state.datasets) == before
+    window.resize(920, 600)
+    qtbot.waitUntil(lambda: window.splitter.narrow)
+    window.splitter.panel_actions[1].trigger()
+    assert window.splitter.widget(2).isVisible() and not window.splitter.widget(0).isVisible()
+    window.splitter.focus_action.trigger()
+    assert window.splitter.widget(2).isHidden()
+    window.splitter.focus_action.trigger()
+    window.manage.click()
+    assert window.tabs.currentIndex() == 2

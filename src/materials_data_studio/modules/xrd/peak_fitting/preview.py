@@ -25,7 +25,7 @@ def apply_fit_theme(main, residual, theme):
     main.getPlotItem().getAxis("bottom").setStyle(showValues=False)
 
 
-def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, exclusions, on_range=None):
+def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, exclusions, on_range=None, *, phase_order=()):
     render_plot(main, main_spec)
     render_plot(residual, residual_spec)
     main_item, residual_item = main.getPlotItem(), residual.getPlotItem()
@@ -76,11 +76,17 @@ def render_fit(main, residual, main_spec, residual_spec, groups, fit_range, excl
             excluded_region.setZValue(-10)
             plot.addItem(excluded_region)
     if groups:
+        from ..inspectors import phase_color
+
         positions, low, high = PeakWorkflow._tick_positions(groups, main_spec.curves[0].y)
-        tick_x = [[pos, pos, np.nan] for pos in positions]
-        tick_y = [[low, high, np.nan] for _ in positions]
-        main.plot(
-            np.asarray(tick_x).ravel(),
-            np.asarray(tick_y).ravel(),
-            pen=pg.mkPen("#7294BC", width=1),
-        )
+        by_phase = {}
+        for group, position in zip(groups, positions, strict=True):
+            by_phase.setdefault(group.phase_id, []).append(position)
+        for lane, (key, ticks) in enumerate(by_phase.items()):
+            index = phase_order.index(key) if key in phase_order else lane
+            shift = lane * (high - low) * 1.2
+            main.plot(
+                np.asarray([[pos, pos, np.nan] for pos in ticks]).ravel(),
+                np.tile([low - shift, high - shift, np.nan], len(ticks)),
+                pen=pg.mkPen(phase_color(index), width=1),
+            )

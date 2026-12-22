@@ -20,11 +20,12 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -328,6 +329,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.phase_combo.currentIndexChanged.connect(self._phase_changed)
         self.phase_enabled = QCheckBox("Use phase")
         self.phase_enabled.setChecked(True)
+        self.phase_enabled.toggled.connect(lambda _: self._range_options_changed())
         self.fit_min = self._spin(-1.0e9, 1.0e9, 1.0)
         self.fit_max = self._spin(-1.0e9, 1.0e9, 90.0)
         self.fit_min.valueChanged.connect(self._range_spin_changed)
@@ -387,7 +389,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         )
         self.parameter_table.setAlternatingRowColors(True)
         set_result_table_density(self.parameter_table)
-        self.parameter_table.setMinimumHeight(150)
+        self.parameter_table.setMinimumHeight(96)
         for column, width in enumerate((60, 180, 105, 110, 95, 95, 70, 120)):
             self.parameter_table.setColumnWidth(column, width)
         parameter_header = self.parameter_table.horizontalHeader()
@@ -464,7 +466,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
 
         self.main_plot = create_plot_widget(analysis_legend=True)
         self.residual_plot = create_plot_widget(cursor=False)
-        self.residual_plot.setMinimumHeight(168)
+        self.residual_plot.setMinimumHeight(146)
         self.residual_plot.setMaximumHeight(280)
         self.reflection_hover = pg.TextItem(anchor=(0.5, 1.15))
         self.reflection_hover.setZValue(1000)
@@ -515,51 +517,94 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         panel = QWidget()
         panel.setProperty("sidebarPanel", True)
         panel_layout = QVBoxLayout(panel)
-        selection = QGroupBox("Fit Workspace")
+        from .. import inspectors as ui
+        selection = QWidget()
         selection.setProperty("flatSection", True)
         selection.setProperty("sidebarPanel", True)
         selection_form = QFormLayout(selection)
-        selection_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        selection_form.setContentsMargins(0, 0, 0, 0)
+        selection_form.addRow(ui.heading("Fitting method"))
+        method, self.methods = ui.segments(("Le Bail", "CIF ratio"), self.intensity_mode.setCurrentIndex)
+        self.methods[0].setChecked(True)
+        self.intensity_mode.currentIndexChanged.connect(self._sync_method)
+        self.intensity_mode.setParent(selection)
+        self.intensity_mode.hide()
+        selection_form.addRow(method)
         from ..gsas_controls import EngineSelector
         self.engine = EngineSelector()
         self.engine.changed.connect(self._engine_changed)
         selection_form.addRow(tr("Le Bail engine"), self.engine)
-        selection_form.addRow(tr("Phase"), self.phase_combo)
+        selection_form.addRow(ui.heading("Crystal phases"))
+        selection_form.addRow(self.phase_combo)
+        self.phase_list = QListWidget()
+        self.phase_list.setMaximumHeight(114)
+        self.phase_list.setAccessibleName(tr("Crystal phases"))
+        self.phase_list.setToolTip(tr("Use the checkboxes to include phases. Select a row to edit."))
+        self.phase_list.itemChanged.connect(self._phase_checked)
+        self.phase_list.itemActivated.connect(lambda *_: self._edit_phases())
+        self.phase_list.hide()
+        self._phase_pool = []
+        selection_form.addRow(self.phase_list)
         self.phase_edit = QPushButton(tr("Le Bail phases…"))
         self.phase_edit.clicked.connect(self._edit_phases)
         selection_form.addRow(self.phase_edit)
         selection_form.addRow(self.phase_enabled)
-        selection_form.addRow("2θ minimum (deg)", self.fit_min)
-        selection_form.addRow("2θ maximum (deg)", self.fit_max)
+        selection_form.addRow(ui.heading("Fit range · 2θ"))
+        self.fit_min.setAccessibleName(tr("2θ minimum (deg)"))
+        self.fit_max.setAccessibleName(tr("2θ maximum (deg)"))
+        selection_form.addRow(ui.row(self.fit_min, self.fit_max))
         selection_form.addRow(self.full_range)
-        selection_form.addRow("Excluded ranges", self.exclusions)
+        self.draw_button = QPushButton(tr("Draw on plot"))
+        self.draw_filter = ui.RangeDraw(self.main_plot, self.draw_button, self._append_exclusion)
+        selection_form.addRow(tr("Excluded ranges"), self.draw_button)
+        selection_form.addRow(self.exclusions)
+        self.exclusion_bar = QWidget()
+        self.chips = QVBoxLayout(self.exclusion_bar)
+        self.chips.setContentsMargins(0, 0, 0, 0)
+        self.exclusions.textChanged.connect(self._exclusion_chips)
+        selection_form.addRow(self.exclusion_bar)
         self.selection_form = selection_form
         selection_form.addRow("Background", self.background_mode)
         self.background_fields = QWidget()
         selection_form.addRow(self.background_fields)
-        selection_form.addRow("Radiation", self.radiation)
+        from materials_data_studio.ui.analysis_canvas import _disclosure_button
+        radiation_toggle = _disclosure_button(tr("Radiation"))
+        selection_form.addRow(radiation_toggle)
+        selection_form.addRow(self.radiation)
         selection_form.addRow("Cu Kα2 / Kα1 intensity", self.alpha2_ratio)
-        selection_form.addRow("Intensity mode", self.intensity_mode)
+        advanced_toggle = _disclosure_button(tr("Advanced"))
+        selection_form.addRow(advanced_toggle)
         selection_form.addRow("Grouping factor", self.grouping_factor)
         selection_form.addRow("Le Bail cycles", self.le_bail_cycles)
         selection_form.addRow("Weighting", self.weighting)
         selection_form.addRow("Robust loss", self.loss)
+        for toggle, fields in (
+            (radiation_toggle, (self.radiation, self.alpha2_ratio)),
+            (advanced_toggle, (self.grouping_factor, self.le_bail_cycles, self.weighting, self.loss)),
+        ):
+            for field in fields:
+                selection_form.setRowVisible(field, False)
+                toggle.toggled.connect(lambda show, control=field: selection_form.setRowVisible(control, show))
+
+        def captions(*_):
+            radiation_toggle.setText(f"{tr('Radiation')}   ·   {self.radiation.currentText()}")
+            advanced_toggle.setText(f"{tr('Advanced')}   ·   {self.le_bail_cycles.value()}")
+
+        self.radiation.currentIndexChanged.connect(captions)
+        self.le_bail_cycles.valueChanged.connect(captions)
+        captions()
         panel_layout.addWidget(selection)
         panel_layout.addStretch()
 
-        panel_scroll = FitSettingsScrollArea()
-        panel_scroll.setWidgetResizable(True)
-        panel_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        panel_scroll.setWidget(panel)
         compact_forms(panel)
-        selection_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        ui.compact(selection_form)
+        panel_scroll = ui.inspector(panel, FitSettingsScrollArea)
         self.phase_combo.setMinimumContentsLength(8)
         self.phase_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        fit_page = QWidget()
-        fit_layout = QVBoxLayout(fit_page)
-        fit_layout.addWidget(panel_scroll, 1)
-        fit_layout.addWidget(self.run_button)
-        fit_layout.setContentsMargins(3, 3, 3, 3)
+        self.fit_summary = ui.summary()
+        fit_page = ui.footer(panel_scroll, self.fit_summary, self.run_button)
+
+        self.settings_scroll = panel_scroll
         plots = QSplitter(Qt.Orientation.Vertical)
         plots.setProperty("diffractionResults", True)
         plot_card = QWidget()
@@ -589,6 +634,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         chart_layout.addWidget(plot_card, 1)
         plots.addWidget(chart)
         self.results_drawer = ResultsDrawer(results, plots)
+        self.results_drawer.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.progress_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.results_drawer.header.addWidget(self.apply_button)
         self._results_drawer_chosen = False
         self.results_drawer.toggle.clicked.connect(self._remember_results_drawer)
@@ -600,16 +647,18 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.steps.setProperty("sidebarPanel", True)
         background_page = QWidget()
         dataset_layout = QFormLayout(background_page)
-        dataset_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-        dataset_layout.addRow("Experimental dataset", self.dataset_combo)
+        dataset_layout.setContentsMargins(0, 0, 0, 0)
+        dataset_layout.addRow(ui.heading("Experimental dataset"))
+        dataset_layout.addRow(self.dataset_combo)
         background_layout = QFormLayout(self.background_fields)
-        background_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.arpls_smoothness = self._spin(1, 1e12, 1e5, 0)
         self.arpls_ratio = self._spin(.000001, .99, .01, 6)
         self.arpls_iterations = QSpinBox()
         self.arpls_iterations.setRange(1, 10000)
         self.arpls_iterations.setValue(50)
         background_layout.addRow("Smoothness λ", self.arpls_smoothness)
+        self.smooth_slider = ui.log_slider(self.arpls_smoothness)
+        background_layout.addRow(self.smooth_slider)
         background_layout.addRow("Convergence ratio", self.arpls_ratio)
         background_layout.addRow("Maximum iterations", self.arpls_iterations)
         self.background_mode.currentIndexChanged.connect(self._background_controls)
@@ -619,9 +668,11 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._background_controls()
         self.background_status = QLabel("")
         self.background_status.setWordWrap(True)
+        self.background_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         dataset_layout.addRow(self.background_status)
         compact_forms(background_page)
-        background_layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        ui.compact(background_layout)
+        ui.compact(dataset_layout)
         background_layout.setContentsMargins(8, 8, 8, 8)
         background_page.setProperty("sidebarPanel", True)
         panel_layout.insertWidget(0, background_page)
@@ -633,6 +684,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                     field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         results.setCurrentWidget(self.parameter_table)
         self.results_drawer.toggle.setChecked(True)
+        self._compact_results = False
         splitter.addWidget(self.steps)
         focus.toggled.connect(self.steps.setHidden)
         splitter.addWidget(plots)
@@ -647,6 +699,16 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         layout.addWidget(toolbar)
         layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "_compact_results"):
+            return
+        compact = self.height() < 620
+        if compact != self._compact_results:
+            self._compact_results = compact
+            if not self._results_drawer_chosen:
+                self.results_drawer.toggle.setChecked(not compact)
 
     def _remember_results_drawer(self) -> None:
         self._results_drawer_chosen = True
@@ -698,11 +760,96 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             self.phase_combo.addItem(" + ".join(m["name"] for m in self.models), self.models[0]["id"])
         for phase in self.phase_datasets(self.state):
             self.phase_combo.addItem(phase.display_name, phase.dataset_id)
+        if self._phase_pool and not self.models:
+            self.phase_combo.setCurrentIndex(-1)
         self.phase_combo.blockSignals(False)
+        self._sync_phases()
+
+    def _sync_method(self, *_):
+        for index, button in enumerate(self.methods):
+            button.setChecked(index == self.intensity_mode.currentIndex())
+            button.setEnabled(self.intensity_mode.isEnabled())
+
+    def _sync_phases(self):
+        from PySide6.QtCore import QSignalBlocker
+        from PySide6.QtGui import QColor
+
+        from ..inspectors import phase_color
+        if self.models and not self._phase_pool:
+            self._phase_pool = self.models.copy()
+        active = {model["id"] for model in self.models}
+        with QSignalBlocker(self.phase_list):
+            self.phase_list.clear()
+            for i, model in enumerate(self._phase_pool):
+                entry = QListWidgetItem(f"{i+1:02}  {model['name']}", self.phase_list)
+                entry.setForeground(QColor(phase_color(i)))
+                entry.setToolTip(model["name"])
+                entry.setCheckState(Qt.CheckState.Checked if model["id"] in active else Qt.CheckState.Unchecked)
+        self.phase_list.setVisible(bool(self._phase_pool))
+        self.phase_enabled.setVisible(not self._phase_pool)
+        self._sync_method()
+        self._update_ready()
+
+    def _update_ready(self):
+        ready = bool(self._dataset() and self._phase() and self.phase_enabled.isChecked())
+        self.fit_summary.setText((tr("Ready") if ready else tr("Select a dataset and phase")) +
+                                 f"  ·  {tr('Phases')} {len(self.models) or int(ready)}")
+        if not self._fit_worker:
+            self.run_button.setEnabled(ready)
+
+    def _phase_checked(self, item):
+        from PySide6.QtCore import QSignalBlocker
+        enabled = [model for i, model in enumerate(self._phase_pool)
+                   if self.phase_list.item(i).checkState() == Qt.CheckState.Checked]
+        if not self._confirm_clear_result():
+            QTimer.singleShot(0, self, self._sync_phases)
+            return
+        self.models = enabled
+        self.engine.options.pop("phase_seeds", None)
+        self._area_refine.clear()
+        with QSignalBlocker(self.phase_enabled):
+            self.phase_enabled.setChecked(bool(enabled))
+        self.phase_combo.blockSignals(True)
+        if self.phase_combo.count() and self.phase_combo.currentData() in {m["id"] for m in self._phase_pool}:
+            self.phase_combo.removeItem(0)
+        if enabled:
+            self.phase_combo.insertItem(0, " + ".join(m["name"] for m in enabled), enabled[0]["id"])
+        self.phase_combo.setCurrentIndex(0 if enabled else -1)
+        self.phase_combo.blockSignals(False)
+        self._update_ready()
+        if enabled:
+            self._rebuild_parameters({})
+        else:
+            self._fill_parameter_table({})
+            self._fill_reflection_table([])
+        self._refresh_plots()
+
+    def _append_exclusion(self, low, high):
+        low, high = max(self.fit_min.value(), low), min(self.fit_max.value(), high)
+        if high > low:
+            self.exclusions.setText(", ".join(filter(None, (self.exclusions.text().strip(), f"{low:.10f}-{high:.10f}"))))
+
+    def _exclusion_chips(self):
+        while self.chips.count():
+            child = self.chips.takeAt(0)
+            if child and (widget := child.widget()):
+                widget.deleteLater()
+        try:
+            ranges = self._excluded_ranges()
+        except ValueError:
+            self.exclusion_bar.hide()
+            return
+        self.exclusion_bar.setVisible(bool(ranges))
+        for i, (lo, hi) in enumerate(ranges):
+            chip = QPushButton(f"{lo:g} – {hi:g}  ×")
+            chip.setAccessibleName(f"{tr('Remove')} {lo:g} – {hi:g}")
+            chip.clicked.connect(lambda checked=False, index=i: self.exclusions.setText(
+                ", ".join(f"{a}-{b}" for j, (a, b) in enumerate(ranges) if j != index)))
+            self.chips.addWidget(chip)
 
     def _initialize_selection(self) -> None:
         enabled = self.dataset_combo.count() > 0 and self.phase_combo.count() > 0
-        self.run_button.setEnabled(enabled)
+        self._update_ready()
         if enabled:
             self._set_full_range(refresh=False)
             self._rebuild_parameters()
@@ -727,23 +874,65 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._refresh_plots()
 
     def _restore_revision(self):
-        entries = [f"{i+1} · {item['dataset_name']} · {item['gsas'].get('backend','GSAS-II') if item['gsas'] else 'MDS'} · Rwp {item['last_result']['statistics']['r_wp']:.4g}" for i,item in enumerate(self._history)]
-        label,ok = QInputDialog.getItem(self,tr("Restore…"),tr("Fit"),entries,len(entries)-1,False)
-        if ok:
-            state = self._history[entries.index(label)]
-            if self.dataset_combo.findData(state["selected_dataset_id"]) >= 0:
-                self.restore_state(state)
-                if self._result:
-                    self.status.setPlainText(self._result.statistics.message)
-                    self.results_drawer.summary.setText(f"Rwp {self._result.statistics.r_wp:.2%}")
+        if not self._history or self._fit_worker:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Restore…"))
+        layout = QVBoxLayout(dialog)
+        table = QTableWidget(len(self._history), 3)
+        table.setAccessibleName(tr("Select fit history"))
+        table.setHorizontalHeaderLabels([tr("Experimental dataset"), tr("Le Bail engine"), "Rwp"])
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setColumnWidth(0, 280)
+        layout.addWidget(table)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        layout.addWidget(buttons)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        valid = set()
+        for i, item in enumerate(self._history):
+            options = item.get("gsas")
+            result = item.get("last_result") or {}
+            stats = result.get("statistics") or {}
+            value = stats.get("r_wp")
+            label = item.get("dataset_name") or tr("Missing dataset")
+            engine = options.get("backend", "GSAS-II") if options else "MDS"
+            available = self.dataset_combo.findData(item.get("selected_dataset_id")) >= 0
+            if (available and stats and isinstance(value, (float, int))
+                    and (item.get("models") or self.phase_combo.findData(item.get("selected_phase_id")) >= 0)):
+                valid.add(i)
+            score = f"{value:.2%}" if isinstance(value, (float, int)) and np.isfinite(value) else "—"
+            for j, text in enumerate((label, engine, score)):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(text)
+                if i not in valid:
+                    cell.setFlags(Qt.ItemFlag.NoItemFlags)
+                    cell.setToolTip(tr("Unavailable"))
+                table.setItem(i, j, cell)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(valid))
+        if valid:
+            table.selectRow(max(valid))
+        table.cellDoubleClicked.connect(lambda i, j: dialog.accept() if i in valid else None)
+        dialog.resize(600, 310)
+        table.setFocus()
+        if dialog.exec() and table.currentRow() in valid:
+            self.restore_state(self._history[table.currentRow()])
+            if self._result:
+                self.status.setPlainText(self._result.statistics.message)
+                self.results_drawer.summary.setText(f"Rwp {self._result.statistics.r_wp:.2%}")
 
     def _edit_phases(self):
         from ..le_bail_phases import edit_phases
-        models=edit_phases(self,self.models,self.phase_datasets(self.state),self._phase())
+        models = edit_phases(self, self._phase_pool, self.phase_datasets(self.state), self._phase())
         if models is None:
             return
         self.engine.options.pop("phase_seeds",None)
-        self.models=models
+        inactive = {m["id"] for m in self._phase_pool} - {m["id"] for m in self.models}
+        self._phase_pool = models.copy()
+        self.models = [model for model in models if model["id"] not in inactive]
+        self.phase_enabled.setChecked(bool(self.models) or not models)
         self._populate_phases()
         self._result=None
         self._set_result_actions(False)
@@ -761,7 +950,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             return
         if not self._confirm_clear_result():
             return
-        if self.models and self.phase_combo.currentData()!=self.models[0]["id"]:
+        if self._phase_pool and (not self.models or self.phase_combo.currentData()!=self.models[0]["id"]):
+            self._phase_pool = []
+            self.phase_enabled.setChecked(True)
             key=self.phase_combo.currentData()
             self.models=[]
             self._populate_phases()
@@ -781,6 +972,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         for control in (self.intensity_mode, self.grouping_factor, self.loss):
             control.setEnabled(not external)
         self.intensity_mode.setEnabled(not self.models and not external)
+        if external and not self._restoring:
+            self.intensity_mode.setCurrentIndex(self.intensity_mode.findData("independent"))
+        self._sync_method()
         self.reflection_table.setHorizontalHeaderItem(9, QTableWidgetItem("Fobs²" if self.engine.engine.currentIndex()==1 else tr("Fit area")))
         for column in (0, 4, 6, 8):
             self.reflection_table.setColumnHidden(column, external)
@@ -1101,7 +1295,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_bar.setRange(0, 0 if percent < 0 else 100)
         if percent >= 0:
             self.progress_bar.setValue(percent)
+        self.fit_summary.setText(tr("Running"))
         self._stage = next(line for line in reversed(detail.splitlines()) if not line.startswith(" "))
+        self.progress_label.setToolTip(self._stage)
         set_feedback(self.progress_label, self._stage)
         self.progress_details.appendPlainText(detail)
         self.results_drawer.summary.setText(tr("Running"))
@@ -1135,15 +1331,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         if statistics.success:
-            caption = f"Completed {statistics.cycles} Le Bail cycles"
+            caption = tr("Completed {count} Le Bail cycles").format(count=statistics.cycles)
             if self.engine.value():
-                caption = f"Converged · {statistics.cycles} cycles" if statistics.cycles else "Converged"
+                caption = tr("Converged · {count} cycles").format(count=statistics.cycles) if statistics.cycles else tr("Converged")
             set_feedback(self.progress_label, caption, "success")
         else:
             set_feedback(self.progress_label, "Fit finished without convergence", "warning")
         state = tr("Converged") if statistics.success else tr("Review required")
         if any("correlation" in warning.lower() for warning in result.warnings):
-            state += " · Check correlations in Fit log"
+            state += " · " + tr("Check correlations in Fit log")
         self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
         self._describe_result(result)
         self.state.modified = True
@@ -1173,6 +1369,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             not fitting and self._undo_fit_state is not None
         )
         self.reset_button.setEnabled(not fitting)
+        self.draw_button.setChecked(False)
+        self.phase_list.setEnabled(not fitting and self.sequence_apply is None)
+        self.settings_scroll.setEnabled(not fitting)
         self.engine.setEnabled(not fitting)
         self.history_button.setEnabled(not fitting and bool(self._history))
         self.phase_edit.setEnabled(not fitting and self.sequence_apply is None)
@@ -1185,6 +1384,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         if not fitting:
             self._fit_worker = None
             self._fit_cancel_event = None
+            self._sync_method()
+            self._update_ready()
 
     def _undo_last_fit(self) -> None:
         if self._fit_worker is not None or self._undo_fit_state is None:
@@ -1253,6 +1454,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
     def _refresh_plots(self, *, prepared=None) -> None:
         if self._restoring:
             return
+        self._sync_method()
+        self._update_ready()
         self._preview_timer.stop()
         dataset = self._dataset()
         if dataset is None:
@@ -1288,7 +1491,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         from materials_data_studio.modules.xrd.peak_fitting.preview import render_fit
 
         render_fit(self.main_plot, self.residual_plot, main_spec, residual_spec, groups,
-                   (self.fit_min.value(), self.fit_max.value()), exclusions, self._range_region_changed)
+                   (self.fit_min.value(), self.fit_max.value()), exclusions, self._range_region_changed, phase_order=[m["id"] for m in self._phase_pool])
         self.residual_plot.setToolTip(tr("Residual = observed − calculated intensity"))
         self.main_plot.addItem(self.reflection_hover)
         self.reflection_hover.hide()
@@ -1532,6 +1735,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             self._result = None
             self._set_result_actions(False)
             self.models = state.get("models", [])
+            self._phase_pool = self.models.copy()
             self._area_refine.clear()
             self._populate_phases()
             self.engine.restore(state.get("gsas"))
@@ -1609,7 +1813,11 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
 
     def apply_theme(self, theme: str) -> None:
         """Update both fit plots to the application light/dark theme."""
+        from ..inspectors import style_panels
         self._theme = theme if theme in {"light", "dark"} else "light"
+        if getattr(self, "_panel_theme", None) != self._theme:
+            self._panel_theme = self._theme
+            style_panels(self, self._theme)
         from materials_data_studio.modules.xrd.peak_fitting.preview import apply_fit_theme
 
         apply_fit_theme(self.main_plot, self.residual_plot, self._theme)

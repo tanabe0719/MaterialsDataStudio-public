@@ -147,6 +147,7 @@ def edit_phases(parent, models, available, current):
     from materials_data_studio.ui.localization import tr
 
     dialog = QDialog(parent)
+    from PySide6.QtCore import Qt
     dialog.setWindowTitle(tr("Le Bail phases"))
     dialog.resize(840, 380)
     layout = QVBoxLayout(dialog)
@@ -170,10 +171,16 @@ def edit_phases(parent, models, available, current):
             else [f"P{row + 1}", "", "", "", "", "90", "90", "90"]
         ):
             table.setItem(row, j, QTableWidgetItem(str(value)))
+        if model and model in models and (name_item := table.item(row, 0)):
+            name_item.setData(Qt.ItemDataRole.UserRole, model["id"])
         table.setCurrentCell(row, 1)
 
     for m in models:
         add(m)
+    phase_list = getattr(parent, "phase_list", None)
+    selected = phase_list.currentRow() if phase_list is not None else -1
+    if 0 <= selected < table.rowCount():
+        table.setCurrentCell(selected, 0)
     if not models and current:
         try:
             add(from_dataset(current))
@@ -214,7 +221,9 @@ def edit_phases(parent, models, available, current):
                 name, group, *values = [
                     (table.item(row, j) or QTableWidgetItem()).text().strip() for j in range(8)
                 ]
-                output.append(geometry(name, group, list(map(float, values))))
+                key = table.item(row, 0)
+                identifier = key.data(Qt.ItemDataRole.UserRole) if key else ""
+                output.append(geometry(name, group, list(map(float, values)), identifier))
             return output
         except (ValueError, RuntimeError) as exc:
             QMessageBox.warning(parent, tr("Le Bail phases"), str(exc))
