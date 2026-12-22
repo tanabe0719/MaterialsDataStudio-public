@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
-    QPushButton,
     QSizePolicy,
     QSplitter,
     QStyledItemDelegate,
@@ -223,11 +222,13 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.conditions_button.setToolTip("Datasets and conditions…")
         selection.addWidget(self.conditions_button)
         self.counts = ui.summary()
-        self.selected_run = QPushButton(tr("Run selected"))
-        menu = QMenu(self.selected_run)
-        menu.addAction(tr("Run selected"), lambda: self.run_scope("selected"))
-        menu.addAction(tr("Run from selected"), lambda: self.run_scope("from"))
-        self.selected_run.setMenu(menu)
+        from materials_data_studio.ui.controls import split_action
+
+        self.selected_run = split_action(
+            tr("Run selected"), lambda: self.run_scope("selected"),
+            [(tr("Run selected"), lambda: self.run_scope("selected")),
+             (tr("Run from selected"), lambda: self.run_scope("from"))],
+        )
         self.left_scroll = ui.inspector(pane)
         splitter.addWidget(ui.footer(self.left_scroll, self.counts, self.bar, self.selected_run))
         self.tabs = QTabWidget()

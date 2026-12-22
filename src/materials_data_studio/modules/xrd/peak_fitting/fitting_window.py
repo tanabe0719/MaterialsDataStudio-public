@@ -83,6 +83,7 @@ from materials_data_studio.ui.action_layout import (
     set_feedback,
     set_result_table_density,
 )
+from materials_data_studio.ui.controls import input_error, range_chip, segments
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import tr
@@ -524,7 +525,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         selection_form = QFormLayout(selection)
         selection_form.setContentsMargins(0, 0, 0, 0)
         selection_form.addRow(ui.heading("Fitting method"))
-        method, self.methods = ui.segments(("Le Bail", "CIF ratio"), self.intensity_mode.setCurrentIndex)
+        method, self.methods = segments(("Le Bail", "CIF ratio"), self.intensity_mode.setCurrentIndex)
         self.methods[0].setChecked(True)
         self.intensity_mode.currentIndexChanged.connect(self._sync_method)
         self.intensity_mode.setParent(selection)
@@ -846,13 +847,14 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 widget.deleteLater()
         try:
             ranges = self._excluded_ranges()
-        except ValueError:
+        except ValueError as exc:
+            input_error(self.exclusions, str(exc))
             self.exclusion_bar.hide()
             return
+        input_error(self.exclusions)
         self.exclusion_bar.setVisible(bool(ranges))
         for i, (lo, hi) in enumerate(ranges):
-            chip = QPushButton(f"{lo:g} – {hi:g}  ×")
-            chip.setAccessibleName(f"{tr('Remove')} {lo:g} – {hi:g}")
+            chip = range_chip(f"{lo:g} – {hi:g}")
             chip.clicked.connect(lambda checked=False, index=i: self.exclusions.setText(
                 ", ".join(f"{a}-{b}" for j, (a, b) in enumerate(ranges) if j != index)))
             self.chips.addWidget(chip)

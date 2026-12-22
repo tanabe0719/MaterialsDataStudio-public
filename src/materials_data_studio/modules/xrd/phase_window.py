@@ -73,6 +73,7 @@ from materials_data_studio.ui.action_layout import (
     compact_action,
     search_button,
 )
+from materials_data_studio.ui.controls import segments
 from materials_data_studio.ui.dialogs import show_error
 from materials_data_studio.ui.file_dialogs import QFileDialog
 from materials_data_studio.ui.localization import StatusLabel, tr
@@ -184,7 +185,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.database_button = self._button("Reference Databases…", self.manage_reference_databases)
         library_layout.insertWidget(0, self.database_button)
         self.tabs.tabBar().hide()
-        self.switch, self.pages = ui.segments(("1 · Peaks", "2 · Search"), self.tabs.setCurrentIndex)
+        self.switch, self.pages = segments(("1 · Peaks", "2 · Search"), self.tabs.setCurrentIndex)
         left_layout.addWidget(self.switch)
         self.search_summary = ui.summary()
         left_layout.addWidget(self.search_summary)

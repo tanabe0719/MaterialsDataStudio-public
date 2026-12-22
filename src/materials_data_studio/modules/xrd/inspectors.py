@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QScrollArea,
     QSizePolicy,
     QVBoxLayout,
@@ -86,37 +85,17 @@ def inspector(pane, scroll_class=QScrollArea):
     return scroll
 
 
-def segments(names, select):
-    buttons = []
-    for index, name in enumerate(names):
-        button = QPushButton(tr(name))
-        button.setProperty("segment", True)
-        button.setCheckable(True)
-        button.setAutoExclusive(True)
-        button.clicked.connect(lambda checked=False, i=index: select(i))
-        buttons.append(button)
-    host = row(*buttons)
-    host.setProperty("xrdSegments", True)
-    return host, buttons
-
-
 def style_panels(container, theme):
     """Keep the inspector and selected segment readable across theme changes."""
     from materials_data_studio.ui.theme import DARK, LIGHT
 
     tokens = DARK if theme == "dark" else LIGHT
-    base, ink, active, accent = tokens.background, tokens.text, tokens.selection, tokens.accent_text
     for panel in container.findChildren(QWidget):
-        if panel.property("xrdSegments"):
-            panel.setStyleSheet(
-                "QPushButton {min-height:30px;font-weight:600;}"
-                f"QPushButton:checked {{background:{active};color:{accent};border:1px solid {accent};}}"
-            )
-        elif panel.property("xrdInspector"):
+        if panel.property("xrdInspector"):
             panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
             panel.setStyleSheet(
-                f"QWidget[xrdInspector=true] {{background:{base};color:{ink};}}"
-                f"QListWidget::item:selected {{background:{active};color:{ink};}}"
+                f"QWidget[xrdInspector=true] {{background:{tokens.background};color:{tokens.text};}}"
+                f"QListWidget::item:selected {{background:{tokens.selection};color:{tokens.text};}}"
             )
 
 

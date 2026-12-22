@@ -37,7 +37,9 @@ class ThemeTokens:
     success: str
     warning: str
     information: str
-    radius: int = 3
+    radius: int = 5
+    combo_arrow_width: int = 32
+    focus_width: int = 2
     spacing: int = 8
     font_pt: int = 10
     control_padding: int = 4
@@ -163,6 +165,16 @@ def light_style_sheet(tokens: ThemeTokens = LIGHT) -> str:
 def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     """Build the application QSS from centralized tokens."""
     control_height, gap, section_gap = DENSITIES[density]
+    height = {"compact": 28, "standard": 34, "comfortable": 38}[density]
+    frame = QColor(tokens.border)
+    muted = QColor(tokens.text_muted)
+    frame.setRgb(
+        round(.58 * frame.red() + .42 * muted.red()),
+        round(.58 * frame.green() + .42 * muted.green()),
+        round(.58 * frame.blue() + .42 * muted.blue()),
+    )
+    edge = frame.name()
+    error = tokens.danger if tokens != DARK else "#FF9A96"
     cursor_icons = resource_root() / "resources/icons/controls"
     mode = "dark" if tokens == DARK else "light"
     chevron = (cursor_icons / f"chevron_{mode}.svg").as_posix()
@@ -209,9 +221,9 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QLabel, QCheckBox, QRadioButton {{
         background: transparent;
     }}
-    QCheckBox {{ spacing: 6px; }}
+    QCheckBox, QRadioButton {{ spacing: 7px; }}
     QCheckBox::indicator, QAbstractItemView::indicator, QGroupBox::indicator, QMenu::indicator:non-exclusive {{
-        width: 13px; height: 13px;
+        width: 15px; height: 15px;
         border: 1px solid {tokens.text_muted};
         background: {tokens.control_fill};
         border-radius: 4px;
@@ -231,10 +243,13 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         border-color: {tokens.border}; background: {tokens.surface_muted};
     }}
     QRadioButton::indicator {{
-        width: 13px; height: 13px;
-        border: 1px solid {tokens.text_muted}; background: {tokens.control_fill}; border-radius: 7px;
+        width: 15px; height: 15px;
+        border: 1px solid {tokens.text_muted}; background: {tokens.surface}; border-radius: 8px;
     }}
-    QRadioButton::indicator:checked {{ background: {tokens.primary}; border: 2px solid {tokens.on_primary}; }}
+    QRadioButton::indicator:checked {{
+        width: 13px; height: 13px; border: 2px solid {tokens.accent_text};
+        background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0.61 {tokens.accent_text}, stop:0.74 {tokens.surface});
+    }}
     QRadioButton::indicator:disabled:unchecked {{ border-color: {tokens.border}; background: {tokens.surface_muted}; }}
     QFrame[card="true"], QGroupBox {{
         background: {tokens.surface};
@@ -254,7 +269,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QToolButton[sectionToggle="true"] {{ border: none; padding: 0; min-height: 16px; background: transparent; }}
     QPushButton[removeDataset="true"]:hover {{ border-color: {tokens.danger}; }}
     QPushButton[panelToggle="true"]:checked {{ background: {tokens.selection}; border-color: {tokens.primary}; }}
-    QPushButton[destructive="true"] {{ color: {tokens.danger}; border-color: {tokens.danger}; background: {tokens.control_fill}; }}
+    QPushButton[destructive="true"] {{ color: {error}; background: transparent; border-color: transparent; }}
     QPushButton[supportAction="true"] {{ margin-top: 8px; }}
     QGroupBox[panelFrame="true"] {{ border: none; background: {tokens.surface}; padding: 4px; }}
     QGroupBox[panelFrame="true"][sidebarPanel="true"] {{
@@ -305,9 +320,9 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     }}
     QPushButton, QToolButton {{
         background: {tokens.control_fill};
-        border: 1px solid {tokens.border};
+        border: 1px solid {edge};
         border-radius: {tokens.radius}px;
-        padding: {tokens.control_padding}px 9px;
+        padding: 3px 9px;
         min-height: 18px;
     }}
     QPushButton:hover, QToolButton:hover {{
@@ -403,7 +418,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         border-color: {tokens.primary};
     }}
     QPushButton[buttonRole="stop"]:enabled {{
-        color: {tokens.danger}; border-color: {tokens.danger};
+        color: white; background: {tokens.danger}; border-color: {tokens.danger};
     }}
     QPushButton[buttonRole="link"] {{
         background: transparent; border-color: transparent; color: {tokens.accent_text};
@@ -416,7 +431,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QTabWidget[flatTabs="true"]::pane {{ background: {tokens.background}; border: none; }}
     QLabel[feedbackLevel="success"] {{ color: {tokens.success}; }}
     QLabel[feedbackLevel="warning"] {{ color: {tokens.warning}; }}
-    QLabel[feedbackLevel="error"] {{ color: {tokens.danger}; }}
+    QLabel[feedbackLevel="error"] {{ color: {error}; }}
     QLabel[feedbackLevel="information"] {{ color: {tokens.information}; }}
     QLabel[feedbackLevel="empty"] {{ color: {tokens.text_muted}; }}
     QAbstractItemView {{ selection-color: {tokens.text}; selection-background-color: {tokens.selection}; }}
@@ -446,14 +461,24 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         background: {tokens.control_fill};
     }}
     QComboBox {{ combobox-popup: 0; }}
-    QComboBox, QSpinBox, QDoubleSpinBox {{ min-height: {control_height - 10}px; padding: 4px 25px 4px 6px; }}
+    QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{
+        min-height: {height - 8}px; border: 1px solid {edge};
+        background: {tokens.surface}; border-radius: {tokens.radius}px; padding: 3px 7px;
+    }}
+    QComboBox {{ padding-right: {tokens.combo_arrow_width + 5}px; }}
+    QSpinBox, QDoubleSpinBox {{ padding: 2px 25px 2px 7px; min-height: {height - 9}px; }}
+    QAbstractSpinBox QLineEdit, QComboBox QLineEdit, QAbstractItemView QLineEdit {{
+        min-height: 0; padding: 0; background: transparent; border: none;
+    }}
     QComboBox::drop-down {{
-        subcontrol-origin: padding; subcontrol-position: center right; width: 22px;
-        border: none; background: transparent;
+        subcontrol-origin: padding; subcontrol-position: center right; width: {tokens.combo_arrow_width - 1}px;
+        border-left: 1px solid {tokens.border}; background: {tokens.surface_muted};
+        border-top-right-radius: 4px; border-bottom-right-radius: 4px;
     }}
     QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 8px; }}
     QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{
-        subcontrol-origin: border; width: 21px; border: none; background: transparent;
+        subcontrol-origin: padding; width: 21px; border: none;
+        border-left: 1px solid {tokens.border}; background: {tokens.surface_muted};
     }}
     QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
     QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; }}
@@ -461,7 +486,10 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QAbstractSpinBox::down-arrow {{ image: url("{down}"); width: 10px; height: 6px; }}
     QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover,
     QComboBox::drop-down:hover {{ background: {tokens.hover}; }}
-    QPushButton, QLineEdit {{ min-height: {control_height - 12}px; }}
+    QPushButton {{ min-height: {height - 8}px; }}
+    QPushButton:default {{ padding: 2px 8px; }}
+    QLineEdit:hover:enabled, QAbstractSpinBox:hover:enabled, QComboBox:hover:enabled,
+    QPushButton:hover:enabled {{ border-color: {tokens.accent_text}; }}
     QTabBar QToolButton {{ padding: 2px 4px; min-height: 16px; }}
     QToolButton[disclosureHeading="true"] {{
         background: transparent; border: 1px solid transparent;
@@ -771,6 +799,69 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
         background: transparent;
     }}
+    QPushButton:pressed:enabled, QToolButton:pressed:enabled {{ background: {tokens.selection}; color: {tokens.text}; }}
+    QPushButton[primary="true"]:pressed:enabled {{ background: {tokens.primary_hover}; color: white; }}
+    QPushButton[primary="true"]:disabled, QToolButton:disabled, QAbstractSpinBox:disabled,
+    QComboBox:disabled, QLineEdit:disabled {{
+        background: {tokens.surface_muted}; color: {tokens.text_muted}; border-color: {tokens.border};
+    }}
+    QCheckBox:disabled, QRadioButton:disabled {{ color: {tokens.text_muted}; }}
+    QCheckBox::indicator:disabled:checked, QCheckBox::indicator:disabled:indeterminate,
+    QAbstractItemView::indicator:disabled:checked {{ background: {tokens.text_muted}; border-color: {tokens.text_muted}; }}
+    QRadioButton::indicator:checked:disabled {{ background: {tokens.text_muted}; border-color: {tokens.text_muted}; }}
+    QCheckBox::indicator:focus, QRadioButton::indicator:focus, QRadioButton::indicator:hover {{
+        border: 2px solid {tokens.accent_text};
+    }}
+    QLineEdit:focus, QComboBox:focus {{
+        border: {tokens.focus_width}px solid {tokens.accent_text}; padding-top: 2px; padding-bottom: 2px; padding-left: 6px;
+    }}
+    QPushButton:focus, QToolButton:focus {{
+        border: {tokens.focus_width}px solid {tokens.accent_text}; padding: 2px 8px;
+    }}
+    QPushButton[primary="true"]:focus, QPushButton[buttonRole="stop"]:focus {{ border-color: {tokens.text}; }}
+    QAbstractSpinBox:focus {{ border: 2px solid {tokens.accent_text}; padding: 1px 24px 1px 6px; }}
+    QLineEdit[inputError="true"], QAbstractSpinBox[inputError="true"], QComboBox[inputError="true"] {{
+        border-color: {error};
+    }}
+    QPushButton[buttonRole="delete"]:enabled, QPushButton[removeDataset="true"]:enabled {{
+        background: transparent; color: {error}; border-color: transparent;
+    }}
+    QPushButton[buttonRole="delete"]:hover, QPushButton[removeDataset="true"]:hover {{
+        border-color: {error}; background: {tokens.hover};
+    }}
+    QPushButton::menu-indicator {{ image: url("{chevron}"); width: 11px; height: 8px;
+        subcontrol-position: center right; right: 6px; }}
+    QToolButton[splitAction="true"] {{ padding: 3px 38px 3px 9px; min-height: {height - 8}px; }}
+    QToolButton[splitAction="true"]::menu-button {{
+        width: 30px; border-left: 1px solid {tokens.border}; subcontrol-position: center right;
+    }}
+    QToolButton[splitAction="true"]::menu-arrow {{ image: url("{chevron}"); width: 11px; height: 8px; }}
+    QToolButton[splitAction="true"]::menu-button:hover {{ background: {tokens.hover}; }}
+    QWidget[segmented="true"] {{ border: 1px solid {tokens.border}; border-radius: 6px; background: {tokens.surface_muted}; }}
+    QPushButton[segment="true"] {{
+        min-height: {height - 12}px; padding: 3px 6px; color: {tokens.text_muted};
+        background: transparent; border: 1px solid transparent;
+    }}
+    QPushButton[segment="true"]:checked {{ border-color: {edge}; background: {tokens.surface}; color: {tokens.accent_text}; font-weight: 600; }}
+    QPushButton[segment="true"]:hover:enabled {{ border-color: {tokens.accent_text}; }}
+    QPushButton[segment="true"]:disabled {{ color: {tokens.text_muted}; background: {tokens.background}; }}
+    QPushButton[segment="true"]:focus {{ border: 2px solid {tokens.accent_text}; padding: 2px 5px; }}
+    QPushButton[rangeChip="true"] {{ min-height: 18px; padding: 2px 6px; background: {tokens.surface_muted}; }}
+    QPushButton[rangeChip="true"]:hover {{ color: {error}; border-color: {error}; }}
+    QProgressBar {{ border-radius: 5px; background: {tokens.surface_muted}; }}
+    QProgressBar::chunk {{ border-radius: 4px; }}
+    QMessageBox {{ background: {tokens.surface}; }}
+    QMessageBox QLabel {{ padding: 4px; }}
+    QToolBar::separator {{ width: 1px; background: {tokens.border}; margin: 5px 3px; }}
+    QToolBar QToolButton:checked {{ background: {tokens.selection}; border-color: {tokens.accent_text}; }}
+    QPushButton[sidebarIcon="true"][buttonRole="stop"]:enabled {{
+        color: {error}; background: transparent; border-color: {error};
+    }}
+    QPushButton[sidebarDisclosure="true"] {{
+        border-radius: 0; font-weight: 600;
+    }}
+    QCheckBox::indicator:focus:unchecked {{ width: 13px; height: 13px; }}
+    QRadioButton::indicator:focus:unchecked {{ width: 13px; height: 13px; }}
     {block_rules}
     QPushButton[elementBlock]:checked {{
         border: 3px solid {tokens.primary};
