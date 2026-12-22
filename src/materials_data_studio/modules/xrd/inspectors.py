@@ -26,7 +26,7 @@ def phase_color(index):
 def heading(title):
     label = summary()
     label.setText(tr(title))
-    label.setStyleSheet("font-size:16px;font-weight:600;padding-top:6px;padding-bottom:3px")
+    label.setStyleSheet("font-weight:600;padding-top:6px;padding-bottom:3px")
     return label
 
 
@@ -102,11 +102,10 @@ def segments(names, select):
 
 def style_panels(container, theme):
     """Keep the inspector and selected segment readable across theme changes."""
-    dark = theme == "dark"
-    base, ink, active, accent = (
-        ("#1b1f24", "#e5e7eb", "#273b57", "#9dc2ff") if dark else
-        ("#f6f8fb", "#192e44", "#e8f1ff", "#205fc6")
-    )
+    from materials_data_studio.ui.theme import DARK, LIGHT
+
+    tokens = DARK if theme == "dark" else LIGHT
+    base, ink, active, accent = tokens.background, tokens.text, tokens.selection, tokens.accent_text
     for panel in container.findChildren(QWidget):
         if panel.property("xrdSegments"):
             panel.setStyleSheet(
@@ -116,7 +115,7 @@ def style_panels(container, theme):
         elif panel.property("xrdInspector"):
             panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
             panel.setStyleSheet(
-                f"QWidget[xrdInspector=true] {{background:{base};color:{ink};font-size:14px;}}"
+                f"QWidget[xrdInspector=true] {{background:{base};color:{ink};}}"
                 f"QListWidget::item:selected {{background:{active};color:{ink};}}"
             )
 

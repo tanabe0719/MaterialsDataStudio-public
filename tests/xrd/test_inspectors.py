@@ -111,3 +111,17 @@ def test_keyboard_and_engine_state(qtbot):
     w.resize(854, 480)
     qtbot.waitUntil(lambda: not w.results_drawer.toggle.isChecked())
     assert w.settings_scroll.horizontalScrollBar().maximum() == 0
+
+
+@pytest.mark.parametrize(("sizes", "width"), [([430, 890], 320), ([900, 360], 360)])
+def test_initial_inspector_width(qtbot, sizes, width):
+    window = XrdPeakFittingWindow(_state(), apply_callback=lambda *_: None, saved_state={"splitter_sizes": sizes})
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    left, plot = window.splitter.sizes()
+    assert left == max(width, window.steps.minimumSizeHint().width()) and plot > left
+    window.splitter.setSizes([390, 900])
+    window.hide()
+    window.show()
+    assert window.splitter.sizes()[0] == 390

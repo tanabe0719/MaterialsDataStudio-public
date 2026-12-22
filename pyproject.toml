@@ -61,6 +61,10 @@ materials-data-studio = "materials_data_studio.bootstrap:main"
 [project.scripts]
 materials-data-studio-mcp = "materials_data_studio.graph_mcp.server:main"
 
+[tool.uv]
+# pymatgen-core imports the stdlib bridge in src/orjson.py in the locked app.
+exclude-dependencies = ["orjson"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/materials_data_studio"]
 

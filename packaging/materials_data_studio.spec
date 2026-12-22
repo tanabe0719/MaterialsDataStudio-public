@@ -5,7 +5,7 @@ import os
 import re
 import runpy
 import sys
-from importlib.metadata import distribution
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
@@ -13,6 +13,12 @@ from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 project_root = os.path.abspath(os.path.join(SPECPATH, ".."))
 source_root = os.path.join(project_root, "src")
 sys.path.insert(0, source_root)
+try:
+    distribution("orjson")
+except PackageNotFoundError:
+    pass
+else:
+    raise RuntimeError("Unsafe orjson distribution present. Use the locked MDS uv environment.")
 runpy.run_path(os.path.join(project_root, "scripts", "render_graph_previews.py"))["ensure_assets"](Path(project_root))
 datas = [
     (os.path.join(project_root, "resources"), "resources"),

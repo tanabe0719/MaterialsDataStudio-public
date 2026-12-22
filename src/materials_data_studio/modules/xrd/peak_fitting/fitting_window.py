@@ -688,7 +688,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         splitter.addWidget(self.steps)
         focus.toggled.connect(self.steps.setHidden)
         splitter.addWidget(plots)
-        splitter.setSizes([320, 920])
+        self._initial_panel_width = 320
+        splitter.setSizes([self._initial_panel_width, 920])
         splitter.setStretchFactor(1, 1)
         splitter.setChildrenCollapsible(False)
         self.splitter = splitter
@@ -699,6 +700,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         layout.addWidget(toolbar)
         layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._initial_panel_width is not None:
+            # Resolve the actual available width after Qt lays out the window.
+            available = self.splitter.width() - self.splitter.handleWidth()
+            width = min(self._initial_panel_width, max(260, available // 3))
+            self.splitter.setSizes([width, max(1, available - width)])
+            self._initial_panel_width = None
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1789,8 +1799,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             self._area_refine.clear()
             self._rebuild_parameters(stored_parameters)
             sizes = state.get("splitter_sizes")
-            if isinstance(sizes, list):
-                self.splitter.setSizes([int(value) for value in reversed(sizes)])
+            if isinstance(sizes, list) and len(sizes) == 2:
+                plot, panel = map(int, sizes)
+                # Older desktops wrote panel first. There is no layout version,
+                # so discard ambiguous, plot-starving sizes on restore only.
+                if panel >= plot or min(panel, plot) <= 0:
+                    panel, plot = 320, 920
+                if self._initial_panel_width is not None:
+                    self._initial_panel_width = panel
+                self.splitter.setSizes([panel, plot])
             stored_result = state.get("last_result")
             if isinstance(stored_result, dict):
                 self._result = result_from_state(stored_result)

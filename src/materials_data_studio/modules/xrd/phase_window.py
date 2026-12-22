@@ -256,7 +256,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.candidate_info.setMinimumWidth(0)
         self.candidate_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.formula = ui.heading("")
-        self.formula.setStyleSheet("font-size:20px;font-weight:600")
+        self.formula.setStyleSheet("font-weight:600")
         self.formula.setProperty("mdsLiteralData", True)
         right_layout.addWidget(self.formula)
         right_layout.addWidget(self.candidate_info)

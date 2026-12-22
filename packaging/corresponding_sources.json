@@ -62,14 +62,6 @@
       "bytes": 5599163
     },
     {
-      "project": "tqdm",
-      "version": "4.69.1",
-      "name": "tqdm-4.69.1.tar.gz",
-      "url": "https://files.pythonhosted.org/packages/dd/84/da0e5038228fa34dfd77c5026b173ed035d2a3ba31f1077590c013de2bff/tqdm-4.69.1.tar.gz",
-      "sha256": "2be21080a0ce17e902c2f1baeb6a74bf551b67bbdfa4bc0109fad471d0b4cb0d",
-      "bytes": 793046
-    },
-    {
       "project": "numpy",
       "version": "2.5.1",
       "name": "numpy-2.5.1.tar.gz",
