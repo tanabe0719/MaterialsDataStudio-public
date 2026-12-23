@@ -12,7 +12,7 @@ import pyqtgraph as pg
 from pyqtgraph.graphicsItems.ViewBox.ViewBox import ViewBox
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QAction, QColor, QFont, QPen
-from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
+from PySide6.QtWidgets import QDialog, QMenu, QMessageBox, QSizePolicy
 
 from materials_data_studio.core.array_revision import ArrayRevisionCache
 from materials_data_studio.plotting.appearance import active_plot_appearance
@@ -220,6 +220,23 @@ def create_plot_widget(*, cursor: bool = True, analysis_legend: bool = False) ->
     # equivalent to enabling Auto Scale on both axes, as users expect from the
     # X axis and Y axis context-menu controls.
     menu = view_box.getMenu(None)
+    # The upstream axis form caps its width at 200 even when Qt reports
+    # a larger minimum. Size the embedded form before QMenu measures it.
+    for ctrl in getattr(menu, "ctrl", ()):
+        form = ctrl.invertCheck.parentWidget()
+        form.setMaximumWidth(16777215)
+        for field in (ctrl.minText, ctrl.maxText):
+            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            field.setMinimumWidth(field.fontMetrics().horizontalAdvance("-0.000e+00") + 20)
+        ctrl.gridLayout.setColumnStretch(2, 1)
+        ctrl.gridLayout.setColumnStretch(3, 1)
+        # Ignored fields can disappear from Qt's grid size hint, but still
+        # enforce their minimum width during layout. Reserve both editors.
+        caption = max(ctrl.manualRadio.sizeHint().width(), ctrl.autoRadio.sizeHint().width(),
+                      ctrl.label.sizeHint().width())
+        editors = ctrl.minText.minimumWidth() + ctrl.maxText.minimumWidth()
+        form.setMinimumWidth(max(form.minimumSizeHint().width(), caption + editors + 48))
+        form.setMinimumHeight(form.minimumSizeHint().height())
     options = plot_item.getMenu()
     # PyQtGraph creates both menus without parents. Tie their nested forms
     # to this plot's window so the popup can sample its proper backdrop.
@@ -514,6 +531,8 @@ def link_residual_plot(main: pg.PlotWidget, residual: pg.PlotWidget) -> None:
             view.sigXRangeChanged.disconnect(previous[1])
 
         def sync(changed, limits):
+            if view.xInverted() != primary.xInverted():
+                view.invertX(primary.xInverted())
             # Commands addressed to the residual can change its y limits independently.
             expected = limits if changed is primary else primary.viewRange()[0]
             if view.viewRange()[0] != list(expected):

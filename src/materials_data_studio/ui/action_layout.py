@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from materials_data_studio.ui.icons import disclosure_icon, interface_icon
+from materials_data_studio.ui.icons import interface_icon, section_icon
 from materials_data_studio.ui.localization import tr
 
 if TYPE_CHECKING:
@@ -84,8 +84,8 @@ def dataset_toolbar(density, set_visible, move, search: QLineEdit) -> QWidget:
     density.hide()
     sync(density.currentIndex())
     return action_row([
-        icon_action("Check all", "check_all", lambda: set_visible(True)),
-        icon_action("Uncheck all", "uncheck_all", lambda: set_visible(False)),
+        icon_action("Show all datasets", "eye", lambda: set_visible(True)),
+        icon_action("Hide all datasets", "eye_off", lambda: set_visible(False)),
         icon_action("Move up", "up", lambda: move(-1)),
         icon_action("Move down", "down", lambda: move(1)), mode,
         search_button(search, "Search datasets"),
@@ -390,12 +390,12 @@ def disclosure_heading(title: str) -> QToolButton:
     button = QToolButton()
     button.setText(title)
     button.setProperty("disclosureHeading", True)
-    button.setIconSize(QSize(14, 14))
+    button.setIconSize(QSize(34, 16))
     button.setCheckable(True)
     button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-    button.setIcon(disclosure_icon(False))
-    button.toggled.connect(lambda opened: button.setIcon(disclosure_icon(opened)))
+    button.setIcon(section_icon(title, False))
+    button.toggled.connect(lambda opened: button.setIcon(section_icon(title, opened)))
     return button
 
 

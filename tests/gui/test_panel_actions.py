@@ -480,7 +480,7 @@ def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
     assert isinstance(row, QHBoxLayout)
     buttons = [row.itemAt(i).widget() for i in range(row.count()) if row.itemAt(i).widget()]
     assert buttons[0].accessibleName() == "Import XRD Data"
-    assert buttons[1].accessibleName() == "Check all"
+    assert buttons[1].accessibleName() == "Show all datasets"
     assert datasets.search.isHidden()
     buttons[-1].click()
     assert not datasets.search.isHidden()

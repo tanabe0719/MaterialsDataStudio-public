@@ -291,7 +291,11 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         return pane
 
     def build_views(self, splitter):
-        from materials_data_studio.ui.analysis_canvas import DiffractionPlotHeader, ResultsDrawer
+        from materials_data_studio.ui.analysis_canvas import (
+            DiffractionPlotHeader,
+            PlotNavigationBar,
+            ResultsDrawer,
+        )
 
         pattern_page = QWidget()
         layout = QVBoxLayout(pattern_page)
@@ -363,8 +367,9 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.trend_metric.currentIndexChanged.connect(self.update_view)
         self.show_review.toggled.connect(self.update_view)
         self.compare.toggled.connect(self.update_view)
-        layout.addWidget(ActionBar([[self.trend_metric, self.show_review, self.compare]]))
         self.trend_plot = create_plot_widget()
+        layout.addWidget(ActionBar([[self.trend_metric, self.show_review, self.compare],
+                                    [PlotNavigationBar(self.trend_plot)]]))
         layout.addWidget(self.trend_plot, 1)
         self.tabs.addTab(trend_page, "Trends")
 
@@ -396,11 +401,12 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.map_field.currentIndexChanged.connect(self.update_view)
         self.map_branch.currentIndexChanged.connect(self.update_view)
         self.map_order.toggled.connect(self.update_view)
-        layout.addWidget(ActionBar([[QLabel("Signal"), self.map_field], [self.map_order, self.map_branch]]))
+        self.map_plot = create_plot_widget(cursor=False)
+        layout.addWidget(ActionBar([[QLabel("Signal"), self.map_field], [self.map_order, self.map_branch],
+                                    [PlotNavigationBar(self.map_plot)]]))
         layout.addWidget(ActionBar([[QLabel("Diffraction axis"), self.map_axis],
                                     [QLabel("Condition step"), self.map_step], [self.map_hkl]]))
         layout.addWidget(self.map_message)
-        self.map_plot = create_plot_widget(cursor=False)
         self.map_legend = self.map_plot.addLegend()
         self.map_tracks: list[CurveSpec] = []
         self.map_track_items: list[Any] = []

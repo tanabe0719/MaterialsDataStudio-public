@@ -232,7 +232,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.wavelength.setDecimals(6)
         self.wavelength.setRange(0.01, 10.0)
         self.wavelength.setValue(1.540598)
-        self.wavelength.valueChanged.connect(self._apply_selected_settings)
+        self.wavelength.valueChanged.connect(self._wavelength_edited)
         self.apply_wavelength_all = QPushButton("Apply Wavelength to All")
         self.apply_wavelength_all.clicked.connect(self._apply_wavelength_to_all)
 
@@ -595,7 +595,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         live_note.setWordWrap(True)
         lattice_form.addRow(live_note)
         self.lattice_card.setVisible(False)
-        self.size_strain_card = QGroupBox("Particle size & strain")
+        self.size_strain_card = QGroupBox("Particle size && strain")
         self.orientation_card = QGroupBox("Preferred orientation")
         self._size_strain_form = QFormLayout(self.size_strain_card)
         self._size_strain_form.setProperty("wrapInspectorRows", True)
@@ -981,11 +981,23 @@ class XrdWidget(QWidget, XrdWorkflow):
         if dataset is not None and dataset.metadata.get("is_simulated_phase"):
             self._edit_selected_cif()
 
+    def _wavelength_edited(self) -> None:
+        preset = self.wavelength_preset
+        blocked = preset.blockSignals(True)
+        try:
+            preset.setCurrentText("Custom")
+        finally:
+            preset.blockSignals(blocked)
+        self._apply_selected_settings()
+
     def _preset_changed(self, name: str) -> None:
         value = WAVELENGTH_PRESETS_A.get(name)
-        self.wavelength.setEnabled(value is None)
         if value is not None:
-            self.wavelength.setValue(value)
+            blocked = self.wavelength.blockSignals(True)
+            try:
+                self.wavelength.setValue(value)
+            finally:
+                self.wavelength.blockSignals(blocked)
         self._apply_selected_settings()
 
     def _build_cif_profile_controls(self) -> None:

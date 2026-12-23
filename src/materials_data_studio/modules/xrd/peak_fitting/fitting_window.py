@@ -598,8 +598,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 toggle.toggled.connect(lambda show, control=field: selection_form.setRowVisible(control, show))
 
         def captions(*_):
-            radiation_toggle.setText(f"{tr('Radiation')}   ·   {self.radiation.currentText()}")
-            advanced_toggle.setText(f"{tr('Advanced')}   ·   {self.le_bail_cycles.value()}")
+            radiation_toggle.setText(f"{tr('Radiation')} · {self.radiation.currentText()}")
+            advanced_toggle.setText(f"{tr('Advanced')} · {self.le_bail_cycles.value()}")
 
         self.radiation.currentIndexChanged.connect(captions)
         self.le_bail_cycles.valueChanged.connect(captions)

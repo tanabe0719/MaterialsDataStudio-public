@@ -47,6 +47,7 @@ def test_ordered_extrema_and_zoom(native):
             assert np.any(np.isclose(data[:, 1], value, atol=.0005))
     n, _ = series.vertices([100., 110., *view[2:]], 0)
     assert n == 12 * 6
+    assert series.vertices([110., 100., *view[2:]], 0)[0] == n
     assert np.count_nonzero(y) == 3
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from materials_data_studio.modules.xrd.constants import WAVELENGTH_PRESETS_A
 from materials_data_studio.modules.xrd.search_options import SearchOptions
 from materials_data_studio.ui.action_layout import set_result_table_density
-from materials_data_studio.ui.icons import disclosure_icon
+from materials_data_studio.ui.icons import section_icon
 from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
 
 
@@ -95,6 +95,10 @@ class SearchForm(QWidget, SearchOptions):
         toggle = QToolButton()
         toggle.setText("Advanced…")
         toggle.setCheckable(True)
+        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        toggle.setIconSize(QSize(34, 16))
+        toggle.setIcon(section_icon("Advanced", False))
+        toggle.toggled.connect(lambda expanded: toggle.setIcon(section_icon("Advanced", expanded)))
         toggle.toggled.connect(advanced.setVisible)
         self.numeric: dict[str, FlexibleDoubleSpinBox] = {}
         for key, label, lower, upper, value, decimals in (
@@ -152,10 +156,11 @@ class SearchForm(QWidget, SearchOptions):
         self.advanced_search.setText("Advanced…")
         self.advanced_search.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced_search.setCheckable(True)
-        self.advanced_search.setIcon(disclosure_icon(False))
+        self.advanced_search.setIconSize(QSize(34, 16))
+        self.advanced_search.setIcon(section_icon("Advanced", False))
         advanced_search.hide()
         self.advanced_search.toggled.connect(advanced_search.setVisible)
-        self.advanced_search.toggled.connect(lambda expanded: self.advanced_search.setIcon(disclosure_icon(expanded)))
+        self.advanced_search.toggled.connect(lambda expanded: self.advanced_search.setIcon(section_icon("Advanced", expanded)))
         form.addRow(self.advanced_search)
         form.addRow(advanced_search)
         self.radiation.currentTextChanged.connect(self._radiation)

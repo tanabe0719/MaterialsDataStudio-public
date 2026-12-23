@@ -280,6 +280,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         left: 26px;
         padding: 0 4px;
     }}
+    QGroupBox[settingsPage]::title {{ left: 44px; }}
     QToolButton[sectionToggle="true"] {{ border: none; padding: 0; min-height: 16px; background: transparent; }}
     QPushButton[removeDataset="true"]:hover {{ border-color: {tokens.danger}; }}
     QPushButton[panelToggle="true"]:checked {{ background: {tokens.selection}; border-color: {edge}; }}
@@ -462,6 +463,11 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QLineEdit, QComboBox, QAbstractSpinBox, QPlainTextEdit, QTextEdit {{
         background: {tokens.control_fill};
     }}
+    /* Text ranges must remain distinct from the focused field's gray fill. */
+    QLineEdit, QAbstractSpinBox, QComboBox:editable, QPlainTextEdit, QTextEdit {{
+        selection-background-color: {tokens.accent_text};
+        selection-color: {tokens.background if mode == "dark" else tokens.on_primary};
+    }}
     QComboBox {{ combobox-popup: 0; }}
     QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{
         min-height: {height - 8}px; border: 1px solid {edge};
@@ -572,6 +578,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         background: transparent; border: none;
     }}
     QGroupBox[popupForm="true"] {{ padding: 0; }}
+    QWidget[popupForm="true"] QLineEdit, QWidget[popupForm="true"] QComboBox,
+    QWidget[popupForm="true"] QAbstractSpinBox {{
+        min-height: 20px; padding: 1px 4px;
+    }}
+    QWidget[popupForm="true"] QAbstractSpinBox QLineEdit,
+    QWidget[popupForm="true"] QComboBox QLineEdit {{ padding: 0; min-height: 0; }}
     QMenu[modeChoices="true"]::indicator:non-exclusive {{
         width: 6px; height: 6px; border: none; border-radius: 3px;
         background: transparent; image: none;
@@ -827,6 +839,15 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QPushButton[sideField="true"]:disabled {{ background: {tokens.surface_muted}; border-color: {tokens.border}; }}
     QComboBox[sideField="true"]::drop-down:hover, QAbstractSpinBox[sideField="true"]::up-button:hover,
     QAbstractSpinBox[sideField="true"]::down-button:hover {{ background: {tokens.selection}; }}
+    QDialogButtonBox QPushButton, QMessageBox QPushButton {{ min-width: 60px; }}
+    QAbstractItemView[datasetVisibility="true"]::indicator:checked,
+    QAbstractItemView[datasetVisibility="true"]::indicator:unchecked {{
+        width: 18px; height: 18px; border: none; background: transparent;
+        image: url("{(cursor_icons / f'eye_off_{mode}.svg').as_posix()}");
+    }}
+    QAbstractItemView[datasetVisibility="true"]::indicator:checked {{
+        image: url("{(cursor_icons / f'eye_{mode}.svg').as_posix()}");
+    }}
     QToolButton[disclosureHeading="true"]:focus {{ border-color: transparent; background: {tokens.selection}; }}
     QLineEdit[inputError="true"]:enabled, QAbstractSpinBox[inputError="true"]:enabled, QComboBox[inputError="true"]:enabled {{
         border-color: {error};

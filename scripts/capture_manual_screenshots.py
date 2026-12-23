@@ -92,6 +92,7 @@ FULL_SCREENSHOTS = {
     "03_xrd_background.png",
     "04_cif_editor.png",
     "05_xrd_cif_simulation.png",
+    "113_particle_size_strain.png",
     "06_peak_fitting.png",
     "06b_peak_fitting_progress.png",
     "07_mpms_mt.png",
@@ -113,6 +114,7 @@ XRD_OVERVIEW_SCREENSHOTS = {
     "02_xrd_multidataset.png",
     "03_xrd_background.png",
     "05_xrd_cif_simulation.png",
+    "113_particle_size_strain.png",
 }
 
 
@@ -394,6 +396,8 @@ def capture_xrd(
     ensure_visible(xrd, xrd.lattice_card)  # type: ignore[attr-defined]
     view_all(xrd.plot_widget)  # type: ignore[attr-defined]
     save_widget(window, "05_xrd_cif_simulation.png", size=WINDOW_SIZE)
+    ensure_visible(xrd, xrd.orientation_card)  # type: ignore[attr-defined]
+    save_widget(window, "113_particle_size_strain.png", size=WINDOW_SIZE)
 
     if overview_only:
         return

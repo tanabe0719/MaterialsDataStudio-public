@@ -84,7 +84,9 @@ class CurveLayer(QRhiWidget):
         self.settle.timeout.connect(self.update)
         self.renderFailed.connect(self.fallback)
         vb = plot.getViewBox()
-        vb.sigRangeChanged.connect(self.moved)
+        # Inversion emits only the individual axis signal in PyQtGraph.
+        vb.sigXRangeChanged.connect(self.moved)
+        vb.sigYRangeChanged.connect(self.moved)
         vb.sigResized.connect(self.moved)
         if plot.getPlotItem().reverse_order_action is not None:
             plot.getPlotItem().reverse_order_action.toggled.connect(self.update_order)
