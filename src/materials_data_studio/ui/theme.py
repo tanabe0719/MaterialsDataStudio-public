@@ -280,6 +280,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         left: 26px;
         padding: 0 4px;
     }}
+    QToolButton[sectionToggle="true"] {{ border: none; padding: 0; min-height: 16px; background: transparent; }}
     QPushButton[removeDataset="true"]:hover {{ border-color: {tokens.danger}; }}
     QPushButton[panelToggle="true"]:checked {{ background: {tokens.selection}; border-color: {edge}; }}
     QPushButton[destructive="true"] {{ color: {error}; background: transparent; border-color: {error}; }}
@@ -537,6 +538,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QToolButton[menuOnly="true"]::menu-indicator, QToolButton[workspaceButton="true"]::menu-indicator {{
         image: none; width: 0;
     }}
+    QToolButton[sectionToggle="true"]::menu-indicator {{ image: none; }}
     QTreeView::item {{ min-height: {control_height - 4}px; padding: 1px 3px; }}
     QTableView::item {{ padding: {gap // 2}px 5px; }}
     QHeaderView::section:vertical {{ min-height: {control_height - 4}px; }}

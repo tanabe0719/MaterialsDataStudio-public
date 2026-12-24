@@ -60,6 +60,9 @@ def _auto_icons(registry, entries):
     if not getattr(sys, "frozen", False):
         return []
     expected = next(value for path, _, value in entries if path.endswith(r"\shell\open\command"))
+    # Explorer quotes the executable even when list2cmdline omits the quotes.
+    # Match only our exact executable and single document argument.
+    commands = {expected.casefold(), f'"{sys.executable}" "%1"'.casefold()}
     icons = {path: value for path, _, value in entries if path.endswith(r"\DefaultIcon")}
     aliases = []
     for extension in (".ras", ".rasx"):
@@ -70,7 +73,7 @@ def _auto_icons(registry, entries):
                 command = registry.QueryValueEx(key, "")[0]
         except FileNotFoundError:
             continue
-        if command.casefold() != expected.casefold():
+        if not isinstance(command, str) or command.casefold() not in commands:
             continue
         icon_path = base + r"\DefaultIcon"
         value = icons[rf"Software\Classes\{DOCUMENT_TYPES[extension][0]}\DefaultIcon"]
