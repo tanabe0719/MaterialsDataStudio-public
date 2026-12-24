@@ -72,8 +72,8 @@ struct Series {
         const double sx=width/(right-left),sy=height/(top-bottom);
         Index first=0,last=n;
         if(sorted && !(flags&1)){
-            first=std::max(0,int(std::lower_bound(x,x+n,left)-x)-1);
-            last=std::min(n,Index(std::upper_bound(x,x+n,right)-x+1));
+            first=std::max(0,int(std::lower_bound(x,x+n,std::min(left,right))-x)-1);
+            last=std::min(n,Index(std::upper_bound(x,x+n,std::max(left,right))-x+1));
         }
         int level=0, stride=1;
         if(sorted && !(flags&7)){

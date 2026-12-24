@@ -2,7 +2,7 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**対象:** v0.18.5
+**対象:** v0.18.6
 
 **更新日:** 2026-12-23
 
@@ -32,6 +32,8 @@
 
 ## 1. はじめに・画面と基本操作
 
+**用紙全体を表示（Fit page）** は四隅の枠に用紙を描いたボタンです。拡大した図の全体を確認するときに使います。右の **Properties** では項目名の前のアイコンが設定の種類を示します。山形を押すと展開・折りたたみができます。
+
 右側のPropertiesでは、矢印と太字の見出しのどちらを押しても設定欄を開閉できます。キーボードではTabで見出しに移動し、スペースで開閉します。Quick Fitで三角の実行ボタンを押すと、計算中は四角の停止ボタンに変わります。
 
 
@@ -50,7 +52,7 @@ Experimentツリーでグラフを展開するか、用紙上の軸やトレー�
 ウェルカム画面、材料解析の右上にある **ワークスペース**、または保存済みの
 `.mdsg` からGraph Editorを開きます。材料解析を閉じてもGraph Editorは開いたままです。
 
-材料解析で **Edit current plot in Graph Editor** を選ぶと、表示中の図を転送できます。
+材料解析で **Send to Graph Editor** を選ぶと、表示中の図を転送できます。
 グラフ文書が開いているときは、新規文書、グラフとWaveを追加、トレースを追加、
 Waveのみ追加から選べます。トレース追加時は転送先のグラフの軸を使います。
 既存文書への追加はUndoで一度に取り消せます。転送済みデータは元のセッションを閉じても残ります。
@@ -60,7 +62,7 @@ Graph Editorは、wave（数値・文字データ）、グラフ、tableをま�
 メイン画面の **Tools > Graph Editor / Igor Import**、またはEditorの **File > Open experiment / graph…** から開きます。
 `.pxp`、`.h5xp`、`.mdsg`をメイン画面やEditorへドロップすることもできます。
 
-メイン画面の **Edit current plot in Graph Editor** では、表示中のXRD反射指数ラベルも引き継ぎます。
+メイン画面の **Send to Graph Editor** では、表示中のXRD反射指数ラベルも引き継ぎます。
 **Text / Legend** で文字と書式を編集できます。MDSGへの保存やH5XPへの出力・送信でも、
 フォント・色・角度を持つ、traceに付いたテキストとして保持します。
 
@@ -273,7 +275,7 @@ Removeはtraceだけを除き、waveは保持します。隠したtraceは空白
 
 ![合成データの系列右クリックメニュー](screenshots/40_graph_trace_menu.png)
 
-メイン画面の現在のplotをGraph Editorで開くと、チェック済みの全Datasetから生データ・処理済み・利用可能な派生データも **Data** フォルダー内のWaveとして引き継ぎます。グラフに描くのは現在のplotに表示中のcurveだけです。追加Waveは後から確認・計算・グラフ化でき、MDSG保存やIgorへの転送でも保持されます。
+メイン画面の現在のplotをGraph Editorで開くと、表示を有効にした全Datasetから生データ・処理済み・利用可能な派生データも **Data** フォルダー内のWaveとして引き継ぎます。グラフに描くのは現在のplotに表示中のcurveだけです。追加Waveは後から確認・計算・グラフ化でき、MDSG保存やIgorへの転送でも保持されます。
 
 同じX Waveを使う場合は、複数のY Waveを選択します。異なるX Waveとの組み合わせは、
 組ごとに選んで **Queue selected X/Y pairs** を押します。**Append Traces** でも同じ操作で複数の組を追加できます。
@@ -608,7 +610,7 @@ JPEG/Bitmap/EPSは透明背景に対応しません。EMFとTo Cmd Lineは利用
 
 ### メイン画面との連携・共有用コピー
 
-メイン画面の **File > Edit current plot in Graph Editor** またはgraphと鉛筆のボタンで、現在のplotを独立Editorへ渡せます。
+メイン画面の **File > Send to Graph Editor** またはgraphと鉛筆のボタンで、現在のplotを独立Editorへ渡せます。
 Igorは不要です。以降の編集はメイン画面の解析結果を変更しません。
 
 通常のMDSGには元の実験や注記・sourceが含まれることがあります。

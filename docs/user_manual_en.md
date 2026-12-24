@@ -4,7 +4,7 @@ File open, save, and folder pickers start in the last folder selected anywhere i
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.5
+**Applies to:** v0.18.6
 
 **Updated:** 2026-12-23
 
@@ -54,7 +54,11 @@ In Custom Plot, right-click a dataset filename and select **Manually configure b
 Choose **Apply** to commit, then select child branches to configure their styles and fits. **Cancel** leaves definitions unchanged.
 Original file data is retained and branch definitions are stored in the session.
 
-## Working with v0.18.5
+## Working with v0.18.6
+
+- Click the eye next to a dataset to hide it. Click the crossed-out eye to show it again. The gray row identifies the editing target. The two eye icons above the list show or hide all datasets.
+- In Materials Analysis and the diffraction windows, choose **Rectangle zoom** and drag across a region. Click the button again to return to panning. **Auto range** resets both axes. **Autoscale Y** fits the vertical range to data within the current horizontal interval.
+- In XRD, editing **Wavelength** switches the preset to **Custom**. Selecting a preset restores its wavelength. The main and residual plots follow the same horizontal direction when you invert the axis.
 
 - Windows and Linux users can run multiphase Le Bail fits in Peak Fitting and Sequential Le Bail. Use the built-in MDS engine or connect a separately installed GSAS-II or FullProf. Start from a CIF or enter a space group and initial cell.
 - Compare previous fits with Restore, review the reason for a flagged pattern and sort Search Match results by column. Export plotted measurements to Igor Text (.itx) or switch the diffraction axis to Q (Å⁻¹).
@@ -167,7 +171,7 @@ The main window contains:
 - **Menu bar:** `File`, `Tools`, `View`, and `Help`.
 - **Work bar:** document name and save status, Save, Undo, Redo, the analysis module,
   **Analyze**, and the two side-panel controls.
-- **Datasets:** visibility check boxes, the active editing selection, and a
+- **Datasets:** eye icons for visibility, the active editing selection, and a
   line/marker sample matching each plotted curve.
 - **Interactive plot:** displayed data and analysis results.
 - **Right panel:** module, dataset, style, and analysis controls.
@@ -218,11 +222,11 @@ to open one side at a time. These controls apply to the current workspace.
 ![The same diffraction series with both side panes temporarily hidden](screenshots/109_xrd_plot_focus.png)
 
 Use the **Inspector** to edit the current file or branch and review its
-conditions and style. The editing selection and visibility checkboxes are
+conditions and style. The editing selection and visibility controls are
 independent. XRD's Apply to All controls show the number of XRD datasets
 affected, including those hidden by the filter.
 
-Use the check and uncheck icons to change all checkboxes and the up and down icons to reorder the selected item. The display icon opens Compact and Detailed, followed by Search. **Series colors** shows color previews in the palette list. Use the palette icon to edit custom colors and the reverse icon to change color order.
+Use the eye icons to show or hide all datasets and the up and down icons to reorder the selected item. The display icon opens Compact and Detailed, followed by Search. **Series colors** shows color previews in the palette list. Use the palette icon to edit custom colors and the reverse icon to change color order.
 
 Click a color control and choose **Standard** for a grid of presets or **Custom color** for the continuous palette, lightness, RGB/HSL values, and hexadecimal entry. Both tabs share **Opacity** and show **Current color** and **New color**. A new color starts at 100% opacity.
 
@@ -441,6 +445,8 @@ Its default is line only, without markers. Choose **Cu Kα1/2** in `Wavelength p
 the doublet in broadened CIF profiles; the wavelength field shows Kα1.
 The CIF Editor also provides **Simulation → Radiation**. Initial simulation, CIF editing and
 Apply Wavelength to All retain the chosen radiation. Unbroadened displays also show both components.
+
+![Particle size and strain controls with the grain dimension icon](screenshots/113_particle_size_strain.png)
 
 For a selected simulated CIF, use **Analysis > Particle size & strain** to add
 Gaussian broadening. Enter coherent crystallite size in nm and isotropic strain
@@ -1037,7 +1043,7 @@ Image export uses the visible x/y range and the active Light/Dark plot settings.
 
 `File > Send to Igor Pro` or **Send to Igor Pro** in the work bar converts the current XRD/MPMS/PPMS Interactive plot into an HDF5 Packed
 Experiment (`.h5xp`) and opens it in Igor Pro 10 without a destination dialog.
-Every checked dataset in the current workspace also contributes its raw and processed columns as waves, even if it is not in the current plot.
+Every dataset marked as visible in the current workspace also contributes its raw and processed columns as waves, even if it is not in the current plot.
 Where sample/geometry settings permit, derived susceptibility/inverse susceptibility, magnetization, resistivity and molar heat-capacity columns are included.
 Dataset folders and Raw / Processed / Derived prefixes distinguish them. Derived columns that require missing sample dimensions are omitted; original data and plotted curves remain transferable. These additional waves do not add graph traces; the graph retains the plotted curves.
 

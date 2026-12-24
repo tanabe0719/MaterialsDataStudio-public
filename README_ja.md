@@ -4,9 +4,9 @@
 
 XRD・MPMS・PPMSの測定データを読み込み、比較・解析し、独立したGraph Editorで発表・論文用の図を作るデスクトップアプリです。
 
-**現行版：0.18.5 · Windows 11/10 x64・Linux x86_64・macOS 15以降のApple Silicon対応。**
+**現行版：0.18.6 · Windows 11/10 x64・Linux x86_64・macOS 15以降のApple Silicon対応。**
 
-v0.18.5では、Windows・Linuxで多相Le Bail解析、外部エンジンの選択、Q軸表示、ITX出力に対応しました。Windowsでは対応グラフにGPU描画を使用できます。Apple Silicon版の機能範囲は[対応状況](docs/cross_platform.md)をご覧ください。
+v0.18.6のWindows・Linux版では、目のアイコンでデータを表示・非表示に切り替えられます。**縦軸のみ自動調整** では、横軸の拡大範囲を保ったまま曲線を見やすくできます。Windows版では軸反転時の描画も修正しました。Apple Silicon版の機能範囲は[対応状況](docs/cross_platform.md)をご覧ください。
 
 この版で新しく保存するセッションは、新形式に対応するv0.15.2以降の版で開いてください。
 旧版でも作業を続ける場合は、元ファイルを別に保管してください。

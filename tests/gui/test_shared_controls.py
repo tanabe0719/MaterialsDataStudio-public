@@ -87,3 +87,60 @@ def test_semantic_actions(qtbot):
     tool.click()
     tool.menu().actions()[0].trigger()
     assert calls == [1, 2]
+
+
+def test_plot_navigation_and_axis_form(qtbot):
+    from pyqtgraph.graphicsItems.ViewBox.ViewBox import ViewBox
+
+    from materials_data_studio.plotting.pyqtgraph_backend import (
+        create_plot_widget,
+        link_residual_plot,
+    )
+    from materials_data_studio.ui.analysis_canvas import PlotNavigation
+
+    plot = create_plot_widget()
+    residual = create_plot_widget()
+    qtbot.addWidget(plot)
+    qtbot.addWidget(residual)
+    plot.plot([0, 1, 2, 3], [1, 2, 4, 1000])
+    view = plot.getViewBox()
+    link_residual_plot(plot, residual)
+    navigation = PlotNavigation(plot)
+    navigation.bind(plot)
+    navigation.zoom.trigger()
+    assert view.state["mouseMode"] == ViewBox.RectMode
+    view.setMouseMode(ViewBox.PanMode)
+    assert not navigation.zoom.isChecked()
+    view.setRange(xRange=(0, 2), yRange=(0, 2000), padding=0)
+    navigation.vertical.trigger()
+    x, y = view.viewRange()
+    assert x == [0, 2] and y[0] <= 1 and 4 <= y[1] < 10
+    view.invertX(True)
+    assert residual.getViewBox().xInverted()
+    for ctrl in view.getMenu(None).ctrl:
+        form = ctrl.invertCheck.parentWidget()
+        form.resize(form.minimumSize())
+        form.layout().activate()
+        assert ctrl.minText.geometry().right() < ctrl.maxText.geometry().left()
+        assert form.rect().contains(ctrl.maxText.geometry())
+
+
+def test_focused_text_selection_is_distinct_from_field(qtbot):
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit
+
+    for tokens in (LIGHT, DARK):
+        style = theme_style_sheet(tokens)
+        combo = QComboBox()
+        combo.setEditable(True)
+        for field in (QLineEdit(), QDoubleSpinBox(), combo, QPlainTextEdit(), QTextEdit()):
+            qtbot.addWidget(field)
+            field.setStyleSheet(style)
+            field.show()
+            field.setFocus()
+            editor = field.findChild(QLineEdit) or field
+            palette = editor.palette()
+            highlight = palette.color(QPalette.ColorRole.Highlight)
+            assert highlight == QColor(tokens.accent_text)
+            assert highlight not in (QColor(tokens.selection), QColor(tokens.hover))
+            assert highlight != palette.color(QPalette.ColorRole.HighlightedText)

@@ -165,6 +165,14 @@ def prepare_menu_tree(menu: QMenu) -> None:
     """Prepare menus already polished by a widget library before MDS applied its theme."""
     _prepare_popup(menu)
     for action in menu.actions():
+        if isinstance(action, QWidgetAction):
+            form = action.defaultWidget()
+            layout = form.layout() if form is not None else None
+            if layout is not None:
+                # The stock plot forms have zero gaps. Reserve their final
+                # geometry before the first popup, including nested submenus.
+                layout.setSpacing(6)
+                layout.setContentsMargins(6, 6, 6, 6)
         submenu = action.menu()
         if isinstance(submenu, QMenu):
             prepare_menu_tree(submenu)

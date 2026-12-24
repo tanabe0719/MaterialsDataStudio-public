@@ -12,10 +12,12 @@
 
 ### Changes in v{{VERSION}}
 
-- Windows and Linux users can run multiphase Le Bail fits in Peak Fitting and Sequential Le Bail. Use the built-in MDS engine or connect a separately installed GSAS-II or FullProf. Start from a CIF or enter a space group and initial cell.
-- Compare previous fits with Restore, review the reason for a flagged pattern and sort Search Match results by column. Export plotted measurements to Igor Text (.itx) or switch the diffraction axis to Q (Å⁻¹).
-- Choose MPMS cooling and warming protocols manually when the recorded field history is incomplete. The first warming scan assumes zero-field cooling.
-- Windows tries Direct3D 11 for supported interactive plots and falls back to compatible rendering when needed. Use Preferences → Appearance → Rendering Engine to choose Compatibility, then restart.
+Windows and Linux
+
+- Click the eye next to a dataset to hide it. Click the crossed-out eye to show it again. The gray row identifies the editing target. The two eye icons above the list show or hide all datasets.
+- In Materials Analysis and the diffraction windows, choose **Rectangle zoom** and drag across a region. Click the button again to return to panning. **Auto range** resets both axes. **Autoscale Y** fits the vertical range to data within the current horizontal interval.
+- In XRD, editing **Wavelength** switches the preset to **Custom**. Selecting a preset restores its wavelength. The main and residual plots follow the same horizontal direction when you invert the axis.
+- Fixed reversed-axis rendering on Windows. Improved menu spacing, text selection contrast and section icons. Updated the optional Graph Editor MCP PDF reader and verified PDF bookmarks.
 
 **Session compatibility.** Sessions saved with v0.15.2 or newer require a version that supports this format. Keep original copies when working with versions before v0.15.2.
 
@@ -55,10 +57,12 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 
 ### v{{VERSION}}の変更点
 
-- Windows・LinuxのPeak FittingとSequential Le Bailで多相解析に対応しました。内蔵MDSのほか、別途導入したGSAS-IIやFullProfを選べます。CIFがない場合は空間群と初期格子定数を入力してください。
-- Restoreから過去のフィットに戻り、逐次解析で要確認となった理由を確認できます。Search Matchの表は列ごとに並べ替えられます。回折軸のQ（Å⁻¹）表示とIgor Text（.itx）へのデータ出力にも対応しました。
-- MPMSで最初の昇温はゼロ磁場冷却後と仮定します。磁場履歴が不完全な場合は、ブランチごとに測定手順を手動指定できます。
-- Windowsでは対応グラフにDirect3D 11を使い、利用できない場合は互換描画に切り替えます。表示に問題があれば環境設定の外観で描画エンジンを「互換」に変更し、再起動してください。
+Windows・Linux版
+
+- データ名の左にある目のアイコンを押すと非表示になり、斜線付きの目を押すと再表示されます。灰色の行は編集対象です。一覧上部の目のアイコンで全表示・全非表示を切り替えます。
+- 材料解析や回折解析のグラフでは、**矩形拡大** を選び、見たい範囲をドラッグします。もう一度押すと移動操作に戻ります。**自動範囲** は両軸を、**縦軸のみ自動調整** は現在の横軸範囲に含まれるデータに合わせて縦軸を調整します。
+- XRDで波長を手入力するとプリセットが **Custom** に切り替わります。プリセットを選び直すとその波長に戻ります。横軸を反転すると残差グラフも同じ向きになります。
+- Windows版で軸反転時の描画を修正しました。メニューの間隔、選択文字の配色、見出しのアイコンを改善しました。任意機能のGraph Editor MCPではPDF読み込みライブラリを更新し、しおりの出力を確認しました。
 
 **セッションの互換性。** v0.15.2以降で保存したセッションは、この形式に対応する版で開いてください。v0.15.2より前の版を併用する場合は、元ファイルを保管してください。
 

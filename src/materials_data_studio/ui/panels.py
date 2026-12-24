@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, QSize, Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from materials_data_studio.ui.icons import disclosure_icon
+from materials_data_studio.ui.icons import section_icon
 
 
 class CardCollapse(QObject):
@@ -43,10 +43,12 @@ class CardCollapse(QObject):
         self.toggle.setProperty("historyObserved", True)
         self.toggle.setCheckable(True)
         self.toggle.setChecked(True)
-        self.toggle.setIcon(disclosure_icon(True))
+        self.title = card.title()
+        self.toggle.setIconSize(QSize(34, 16))
+        self.toggle.setIcon(section_icon(self.title, True))
         self.toggle.setAccessibleName("Expand or collapse section")
         self.toggle.setToolTip("Expand or collapse section")
-        self.toggle.setGeometry(4, 0, 20, 20)
+        self.toggle.setGeometry(4, 0, 38, 20)
         self.toggle.toggled.connect(self.set_expanded)
         self.key = f"ui/sections/{card.property('settingsKey')}/{card.property('sectionSource')}"
         from materials_data_studio.core.settings import create_settings
@@ -57,7 +59,7 @@ class CardCollapse(QObject):
     def set_expanded(self, expanded: bool) -> None:
         self.closed = not expanded
         self.body.setVisible(expanded)
-        self.toggle.setIcon(disclosure_icon(expanded))
+        self.toggle.setIcon(section_icon(self.title, expanded))
         self.card.updateGeometry()
         from materials_data_studio.core.settings import create_settings
         create_settings().setValue(self.key, expanded)
@@ -158,7 +160,7 @@ def settings_tabs(
         card.setProperty("settingsPage", list(layouts).index(category))
         card.setProperty("settingsKey", key)
         card.setProperty("plotWide", category == "Export")
-        card.setProperty("sectionSource", card.title())
+        card.setProperty("sectionSource", card.title().replace("&&", "&"))
         scope = ("Plot-wide" if category == "Export" else sample_scope if card.property("sampleScope")
                  else "Selected dataset / branch")
         card.setToolTip(scope)

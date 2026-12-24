@@ -136,6 +136,8 @@ a = Analysis(
         # GHSA-rr9w-vmjp-9cg9: MDS uses Pillow codecs but not ImageMath.
         "PIL.ImageMath",
         "PIL._imagingmath",
+        # PDF review belongs to the optional source-only MCP server.
+        "pypdf",
         "tkinter",
         "pytest",
         "_pytest",
@@ -163,10 +165,10 @@ if native_mac:
                     continue
                 if set(roots).intersection(mac_exclusions):
                     raise ValueError("Unexpected UI dependency in " + name)
-if any(name == "PIL.ImageMath" for name, _, _ in a.pure) or any(
+if any(name == "PIL.ImageMath" or name.split(".")[0] == "pypdf" for name, _, _ in a.pure) or any(
     Path(name).name.lower().startswith(("_imagingmath.", "orjson.")) for name, _, _ in a.binaries
 ):
-    raise RuntimeError("Unexpected native JSON or Pillow ImageMath code in the desktop build")
+    raise RuntimeError("Unexpected native JSON, pypdf or Pillow ImageMath code in the desktop build")
 pyz = PYZ(a.pure)
 platform_options = {}
 if sys.platform == "win32":
