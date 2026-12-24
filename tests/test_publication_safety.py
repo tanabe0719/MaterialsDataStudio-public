@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import tarfile
+import warnings
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -627,3 +628,39 @@ def test_release_notes_link_only_the_selected_platforms(desktop):
     for platform, suffix in (("linux", "linux-x86_64.tar.gz"), ("macos", "macos-arm64.dmg")):
         link = f"https://github.com/owner/project/releases/download/v0.17.1/MaterialsDataStudio-v0.17.1-{suffix}"
         assert notes.count(link) == (2 if platform in desktop else 0)
+
+
+@pytest.mark.parametrize(("fixture", "plugin", "message"), [
+    ("apng/chunk_multi_actl.png", "PIL.PngImagePlugin", "Invalid APNG, will use default PNG image if possible"),
+    ("hopper_unexpected.ico", "PIL.IcoImagePlugin", "Image was not the expected size"),
+])
+def test_pillow_warning_scope_preserves_image_audit(monkeypatch, fixture, plugin, message):
+    from scripts.publication_privacy import _PILLOW_FIXTURES
+
+    data = io.BytesIO()
+    info = PngInfo()
+    info.add_text("Description", "synthetic-id-720")
+    Image.new("RGB", (2, 2)).save(data, "PNG", pnginfo=info)
+    original = Image.open
+
+    def decoder(stream):
+        warnings.warn_explicit(message, UserWarning, "decoder.py", 1, module=plugin)
+        warnings.warn_explicit("unexpected warning", UserWarning, "decoder.py", 2, module=plugin)
+        return original(stream)
+
+    monkeypatch.setattr(Image, "open", decoder)
+    monkeypatch.setitem(_PILLOW_FIXTURES, fixture, hashlib.sha256(data.getvalue()).hexdigest())
+    name = "Test-CorrespondingSources.zip/sources/pillow-13.0.0.tar.gz/pillow-13.0.0/Tests/images/" + fixture
+    audit = PrivacyAudit({"literals": ["synthetic-id-720"]})
+    for path, pinned, extra, suppressed in (
+        (name, True, b"", True),
+        (name, False, b"", False),
+        (name.replace("Tests/images", "Tests/other"), True, b"", False),
+        (name, True, b"changed", False),
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            with pytest.raises(ValueError, match="matched text"):
+                audit.scan(path, io.BytesIO(data.getvalue() + extra), upstream_test_fixture=pinned)
+        expected = [] if suppressed else [message]
+        assert [str(w.message) for w in caught] == [*expected, "unexpected warning"]
