@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -55,6 +56,29 @@ class CardCollapse(QObject):
         expanded = str(create_settings().value(self.key, "true")).lower() != "false"
         self.toggle.setChecked(expanded)
         card.setProperty("sectionController", self)
+        self._heading_pressed = False
+        card.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # The native group title is also used by the analysis menu and footer.
+        # Route clicks on its row through the existing keyboard-accessible toggle.
+        if watched is self.card and isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.LeftButton:
+            point = event.position().toPoint()
+            on_heading = self.card.rect().contains(point) and point.y() < self.toggle.height()
+            if event.type() == QEvent.Type.MouseButtonPress and on_heading:
+                self._heading_pressed = True
+                self.toggle.setDown(True)
+                return True
+            if event.type() == QEvent.Type.MouseButtonRelease and self._heading_pressed:
+                self._heading_pressed = False
+                self.toggle.setDown(False)
+                if on_heading:
+                    self.toggle.click()
+                return True
+        elif event.type() in (QEvent.Type.Hide, QEvent.Type.UngrabMouse) and self._heading_pressed:
+            self._heading_pressed = False
+            self.toggle.setDown(False)
+        return False
 
     def set_expanded(self, expanded: bool) -> None:
         self.closed = not expanded
