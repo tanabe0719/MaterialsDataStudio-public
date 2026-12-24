@@ -44,17 +44,21 @@ def test_fold_preserves_conditionally_hidden_rows_and_keyboard_state(qtbot: Any)
     card.show()
     qtbot.wait(10)
     assert kept.isVisible() and conditional.isHidden()
-    caption = QPoint(54, control.toggle.height() // 2)
-    qtbot.mouseClick(card, Qt.MouseButton.LeftButton, pos=caption)
+    caption = control.toggle.mapTo(card, QPoint(54, control.toggle.height() // 2))
+    assert card.childAt(caption) is control.toggle
+    from PySide6.QtTest import QTest
+    handle = card.windowHandle()
+    assert handle is not None
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
     assert control.closed and not kept.isVisible()
     qtbot.mouseClick(control.toggle, Qt.MouseButton.LeftButton)
     assert not control.closed and kept.isVisible()
     translate_tree(card, "ja")
-    qtbot.mouseClick(card, Qt.MouseButton.RightButton, pos=caption)
+    QTest.mouseClick(handle, Qt.MouseButton.RightButton, pos=caption)
     assert not control.closed
-    qtbot.mouseClick(card, Qt.MouseButton.LeftButton, pos=caption)
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
     assert control.closed
-    qtbot.mouseClick(card, Qt.MouseButton.LeftButton, pos=caption)
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
     assert kept.isVisible() and conditional.isHidden()
     translate_tree(card, "en")
     control.toggle.setFocus()

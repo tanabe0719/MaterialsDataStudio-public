@@ -560,7 +560,8 @@ class MainWindow(QMainWindow):
                             splitter.panel_actions[1].setChecked(True)
                         reveal_settings(target)
                         footer.show_analysis(i)
-                    action = self.analyze_menu.addAction(card.title(), show_settings)
+                    from materials_data_studio.ui.panels import section_title
+                    action = self.analyze_menu.addAction(section_title(card), show_settings)
                     action.setEnabled(original.isEnabled() and card.isEnabled())
         if self.analyze_menu.actions():
             self.analyze_menu.addSeparator()
