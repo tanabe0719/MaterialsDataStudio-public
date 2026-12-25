@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -17,12 +17,14 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QTabWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from materials_data_studio.ui.icons import section_icon
+
+def section_title(card: QGroupBox) -> str:
+    controller = card.property("sectionController")
+    return controller.toggle.text() if controller else card.title()
 
 
 class CardCollapse(QObject):
@@ -37,18 +39,19 @@ class CardCollapse(QObject):
             old.setContentsMargins(4, 4, 4, 4)
         outer = QVBoxLayout(card)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(self.body)
-        self.toggle = QToolButton(card)
-        self.toggle.setProperty("sectionToggle", True)
-        self.toggle.setProperty("historyObserved", True)
-        self.toggle.setCheckable(True)
-        self.toggle.setChecked(True)
+        from materials_data_studio.ui.action_layout import disclosure_heading
+
         self.title = card.title()
-        self.toggle.setIconSize(QSize(34, 16))
-        self.toggle.setIcon(section_icon(self.title, True))
+        card.setTitle("")
+        self.toggle = disclosure_heading(self.title)
+        self.toggle.setProperty("historyObserved", True)
+        self.toggle.setChecked(True)
+        outer.setSpacing(0)
+        outer.setAlignment(Qt.AlignmentFlag.AlignTop)
+        outer.addWidget(self.toggle, alignment=Qt.AlignmentFlag.AlignLeft)
+        outer.addWidget(self.body)
         self.toggle.setAccessibleName("Expand or collapse section")
         self.toggle.setToolTip("Expand or collapse section")
-        self.toggle.setGeometry(4, 0, 38, 20)
         self.toggle.toggled.connect(self.set_expanded)
         self.key = f"ui/sections/{card.property('settingsKey')}/{card.property('sectionSource')}"
         from materials_data_studio.core.settings import create_settings
@@ -59,7 +62,6 @@ class CardCollapse(QObject):
     def set_expanded(self, expanded: bool) -> None:
         self.closed = not expanded
         self.body.setVisible(expanded)
-        self.toggle.setIcon(section_icon(self.title, expanded))
         self.card.updateGeometry()
         from materials_data_studio.core.settings import create_settings
         create_settings().setValue(self.key, expanded)
@@ -198,7 +200,7 @@ def settings_tabs(
         CardCollapse(card)
         searches[category].textChanged.connect(lambda text, target=card: target.setVisible(
             target.property("settingsAvailable") is not False
-            and matches_ui_text(text, str(target.property("sectionSource")), target.title(),
+            and matches_ui_text(text, str(target.property("sectionSource")), section_title(target),
                                 *(str(label.property("mdsCaptionSource") or label.text()) for label in target.findChildren(QLabel)))
         ))
     for layout in layouts.values():

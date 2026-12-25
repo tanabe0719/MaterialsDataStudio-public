@@ -393,15 +393,18 @@ class CommandWorkspace:
         if dock is self.console_dock:
             self.console_expand = QToolButton(title)
             self.console_expand.setProperty("sectionToggle", True)
+            self.console_expand.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.console_expand.setText(dock.windowTitle())
             self.console_expand.setToolTip("Expand or collapse Command Window")
             self.console_expand.setAccessibleName("Expand or collapse Command Window")
             self.console_expand.setIconSize(QSize(34, 16))
             self.console_expand.setIcon(section_icon("Calculation", self.console_expanded))
             self.console_expand.clicked.connect(self.toggle_console)
             row.addWidget(self.console_expand)
-        label = QLabel(dock.windowTitle())
-        label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        row.addWidget(label)
+        else:
+            label = QLabel(dock.windowTitle())
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            row.addWidget(label)
         row.addStretch(1)
         row.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         from materials_data_studio.ui.icons import interface_icon

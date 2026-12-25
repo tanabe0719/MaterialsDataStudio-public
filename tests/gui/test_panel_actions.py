@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
@@ -44,6 +44,23 @@ def test_fold_preserves_conditionally_hidden_rows_and_keyboard_state(qtbot: Any)
     card.show()
     qtbot.wait(10)
     assert kept.isVisible() and conditional.isHidden()
+    caption = control.toggle.mapTo(card, QPoint(54, control.toggle.height() // 2))
+    assert card.childAt(caption) is control.toggle
+    from PySide6.QtTest import QTest
+    handle = card.windowHandle()
+    assert handle is not None
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
+    assert control.closed and not kept.isVisible()
+    qtbot.mouseClick(control.toggle, Qt.MouseButton.LeftButton)
+    assert not control.closed and kept.isVisible()
+    translate_tree(card, "ja")
+    QTest.mouseClick(handle, Qt.MouseButton.RightButton, pos=caption)
+    assert not control.closed
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
+    assert control.closed
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=caption)
+    assert kept.isVisible() and conditional.isHidden()
+    translate_tree(card, "en")
     control.toggle.setFocus()
     qtbot.keyClick(control.toggle, Qt.Key.Key_Space)
     assert not kept.isVisible() and control.closed
@@ -429,7 +446,10 @@ def test_command_collapse_keeps_draft_and_reopens(qtbot: Any, monkeypatch: Any, 
     console = graph.command_workspace
     assert not console.console_expanded
     assert console.input.isHidden() or not console.input.isVisible()
-    console.console_expand.click()
+    heading = console.console_expand
+    assert heading.text() and heading.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    qtbot.mouseClick(heading, Qt.MouseButton.LeftButton, pos=QPoint(heading.width() - 10, heading.height() // 2))
+    assert console.console_expanded
     console.input.setText("Display draft")
     console.console_expand.click()
     assert console.input.text() == "Display draft"

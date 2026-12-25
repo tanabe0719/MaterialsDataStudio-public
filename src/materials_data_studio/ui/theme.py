@@ -280,7 +280,6 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         left: 26px;
         padding: 0 4px;
     }}
-    QGroupBox[settingsPage]::title {{ left: 44px; }}
     QToolButton[sectionToggle="true"] {{ border: none; padding: 0; min-height: 16px; background: transparent; }}
     QPushButton[removeDataset="true"]:hover {{ border-color: {tokens.danger}; }}
     QPushButton[panelToggle="true"]:checked {{ background: {tokens.selection}; border-color: {edge}; }}
@@ -310,6 +309,7 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
         margin-top: 14px;
         padding: {gap}px 4px {section_gap // 2}px 4px;
     }}
+    QGroupBox[settingsPage] {{ margin-top: 0; padding-top: 0; }}
     QGroupBox[stackingControls="true"] {{ margin-top: 0; padding: 0 2px 2px; }}
     QGroupBox[flatSection="true"]::title {{ left: 4px; padding: 0; }}
     QWidget[analysisCanvas="true"] {{ background: {tokens.surface}; }}

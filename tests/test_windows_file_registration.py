@@ -40,6 +40,7 @@ def test_registration_handles_spaces_and_separate_document_icons(monkeypatch):
 def test_per_user_registration_is_idempotent_and_preserves_existing_defaults(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", r"C:\MDS\MaterialsDataStudio.exe")
     command = next(v for k, _, v in registration_entries() if k.endswith(r"\shell\open\command"))
     values = {(r"Software\Classes\.mdss", ""): "Existing.Session.Handler",
               (r"Software\Classes\ras_auto_file\shell\open\command", ""): command,
@@ -98,9 +99,23 @@ def test_per_user_registration_is_idempotent_and_preserves_existing_defaults(mon
     assert notifications == [(0x08000000, 0, None, None)]
     assert "ras.ico" in values[r"Software\Classes\ras_auto_file\DefaultIcon", ""]
     assert (r"Software\Classes\rasx_auto_file\DefaultIcon", "") not in values
+    quoted = f'"{sys.executable}" "%1"'
+    assert quoted != command
+    rasx_command = (r"Software\Classes\rasx_auto_file\shell\open\command", "")
+    rasx_icon = (r"Software\Classes\rasx_auto_file\DefaultIcon", "")
+    values[rasx_command] = quoted + " --other"
+    register_document_types()
+    assert rasx_icon not in values
+    values[rasx_command] = quoted
+    values[rasx_icon] = "custom.ico"
+    register_document_types()
+    assert values.pop(rasx_icon) == "custom.ico"
+    register_document_types()
+    assert "rasx.ico" in values[rasx_icon]
+    assert len(notifications) == 2
     write_count = len(writes)
     register_document_types()
-    assert len(writes) == write_count and len(notifications) == 1
+    assert len(writes) == write_count and len(notifications) == 2
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Native Windows registry access masks")

@@ -2,7 +2,9 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.6
+**Applies to:** v0.18.7
+
+On Windows and Linux, click the Command Window caption or its arrow to show or hide the command area.
 
 **Updated:** 2026-12-23
 
