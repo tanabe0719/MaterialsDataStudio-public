@@ -141,3 +141,59 @@ def test_rotated_label_is_culled_by_text_bounds_and_can_reappear(qtbot):
     qtbot.wait(10)
     _cull_point_labels(widget)
     assert label.textItem.isVisible()
+
+
+def test_immutable_overlays_reuse_scatter_and_refresh_changes(qtbot, monkeypatch):
+    widget = create_plot_widget()
+    qtbot.addWidget(widget)
+
+    def draw(height, size):
+        x = np.arange(20.)
+        y = np.full_like(x, height)
+        x.flags.writeable = y.flags.writeable = False
+        ticks = CurveSpec(x, y, "ticks", PlotStyle(marker="|", line_style="none"),
+                          marker_sizes=np.resize([size, size / 2], len(x)))
+        render_plot(widget, PlotSpec("x", "y", [ticks]))
+
+    draw(1., 12.)
+    item = widget._materials_curve_items[0]
+    calls = []
+    original = item.setData
+
+    def record(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(item, "setData", record)
+    draw(1., 12.)
+    assert not calls
+    draw(2., 12.)
+    draw(2., 14.)
+    assert len(calls) == 2
+    np.testing.assert_equal(item.yData, np.full(20, 2.))
+    np.testing.assert_equal(item.opts["symbolSize"][:2], [14., 7.])
+
+
+def test_gpu_lines_under_marker_overlays_respect_reverse_order(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    from materials_data_studio.plotting import rhi_plot
+
+    widget = create_plot_widget()
+    qtbot.addWidget(widget)
+    data = np.arange(10.)
+    spec = PlotSpec("x", "y", [
+        CurveSpec(data, data, "measurement", PlotStyle(marker="none", line_style="-")),
+        CurveSpec(data, data, "matched", PlotStyle(marker="o", line_style="none")),
+        CurveSpec(data, data, "ticks", PlotStyle(marker="|", line_style="none"), marker_sizes=data + 1),
+    ])
+    render_plot(widget, spec)
+    monkeypatch.setattr(rhi_plot, "Series", lambda _, c: SimpleNamespace(source=(c.x, c.y)))
+    layer = SimpleNamespace(plot=widget, failed=False, automatic=False, curves=[], lib=None,
+                            show_original=lambda: None, update=lambda: None, update_order=lambda: None)
+    rhi_plot.CurveLayer.sync(layer)
+    assert len(layer.curves) == 1
+    assert layer.curves[0][3] is widget._materials_curve_items[0]
+    widget.getPlotItem().reverse_order_action.setChecked(True)
+    rhi_plot.CurveLayer.sync(layer)
+    assert not layer.curves

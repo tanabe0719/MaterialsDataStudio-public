@@ -1595,6 +1595,7 @@ class XrdWidget(QWidget, XrdWorkflow):
     def _refresh_live_plot_data(self) -> None:
         """Keep existing graphics items and replace only arrays during live editing."""
         spec = self.build_plot_spec()
+        self._peak_hover_index = None
         self.current_spec = spec
         if not update_rendered_plot_data(self.plot_widget, spec):
             self.refresh_plot()
@@ -1765,6 +1766,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         for control in (self.difa, self.difc, self.tzero):
             self.axis_form.setRowVisible(control, needed)
         """Update the interactive plot from current state."""
+        self._peak_hover_index = None
         self.current_spec = self.build_plot_spec()
         render_plot(self.plot_widget, self.current_spec)
         plot_item = self.plot_widget.getPlotItem()
