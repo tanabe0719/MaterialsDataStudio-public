@@ -12,14 +12,9 @@
 
 ### Changes in v{{VERSION}}
 
-Windows and Linux
+On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app.
 
-- Click the eye next to a dataset to hide it. Click the crossed-out eye to show it again. The gray row identifies the editing target. The two eye icons above the list show or hide all datasets.
-- In Materials Analysis and the diffraction windows, choose **Rectangle zoom** and drag across a region. Click the button again to return to panning. **Auto range** resets both axes. **Autoscale Y** fits the vertical range to data within the current horizontal interval.
-- In XRD, editing **Wavelength** switches the preset to **Custom**. Selecting a preset restores its wavelength. The main and residual plots follow the same horizontal direction when you invert the axis.
-- Fixed reversed-axis rendering on Windows. Improved menu spacing, text selection contrast and section icons. Updated the optional Graph Editor MCP PDF reader and verified PDF bookmarks.
-
-**Session compatibility.** Sessions saved with v0.15.2 or newer require a version that supports this format. Keep original copies when working with versions before v0.15.2.
+The dataset display button now matches the adjacent icons. In Graph Editor, click the Command Window caption to toggle the panel.
 
 ### In-app updates and installation
 
@@ -57,14 +52,9 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 
 ### v{{VERSION}}の変更点
 
-Windows・Linux版
+Windows・Linux版では、見出しの文字をクリックして設定欄を開閉できます。Windows版では、MDSを既定のアプリにしたRAS・RASXファイルの専用アイコンが表示されない問題を修正しました。
 
-- データ名の左にある目のアイコンを押すと非表示になり、斜線付きの目を押すと再表示されます。灰色の行は編集対象です。一覧上部の目のアイコンで全表示・全非表示を切り替えます。
-- 材料解析や回折解析のグラフでは、**矩形拡大** を選び、見たい範囲をドラッグします。もう一度押すと移動操作に戻ります。**自動範囲** は両軸を、**縦軸のみ自動調整** は現在の横軸範囲に含まれるデータに合わせて縦軸を調整します。
-- XRDで波長を手入力するとプリセットが **Custom** に切り替わります。プリセットを選び直すとその波長に戻ります。横軸を反転すると残差グラフも同じ向きになります。
-- Windows版で軸反転時の描画を修正しました。メニューの間隔、選択文字の配色、見出しのアイコンを改善しました。任意機能のGraph Editor MCPではPDF読み込みライブラリを更新し、しおりの出力を確認しました。
-
-**セッションの互換性。** v0.15.2以降で保存したセッションは、この形式に対応する版で開いてください。v0.15.2より前の版を併用する場合は、元ファイルを保管してください。
+データセット表示ボタンを他のアイコンと揃えました。Graph EditorではCommand Windowの文字からも開閉できます。
 
 ### ソフト内更新と導入
 

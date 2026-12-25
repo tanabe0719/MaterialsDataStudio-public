@@ -5,9 +5,11 @@
 A desktop application for importing, comparing and analyzing XRD, MPMS
 and PPMS measurements, and preparing publication figures in an independent Graph Editor.
 
-**Current version: 0.18.6 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
+**[▶ Watch Materials Data Studio in 30 seconds (English MP4)](media/MDS_v2_30s_EN.mp4)**
 
-In v0.18.6 on Windows and Linux, use the eye icons to compare datasets and **Autoscale Y** to fit the visible data without losing your horizontal zoom. The Windows renderer now handles reversed axes correctly. See [platform support](docs/cross_platform_en.md) for the Apple Silicon workspace.
+**Current version: 0.18.7 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
+
+On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app. See [platform support](docs/cross_platform_en.md) for the Apple Silicon workspace.
 
 Newly saved sessions require v0.15.2 or another version supporting the newer
 session format; keep an original copy when continuing to use an older version.

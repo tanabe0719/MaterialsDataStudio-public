@@ -2,7 +2,9 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**対象:** v0.18.6
+**対象:** v0.18.7
+
+Windows・Linux版では、Command Windowの文字または矢印をクリックすると、コマンド入力欄を開閉できます。
 
 **更新日:** 2026-12-23
 
