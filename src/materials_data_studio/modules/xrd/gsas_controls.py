@@ -182,7 +182,9 @@ class EngineDialog(QDialog):
             )
         form.addRow(note)
         form = self.page("Background")
-        self.row(form, "Background", options["Background"], "Chebyshev")
+        from .background_controls import BackgroundEditor
+        self.background_editor = BackgroundEditor(options, self.fp)
+        form.addRow(self.background_editor)
         self.row(form, "Peaks", [], tr("Background peaks"))
         self.entries["Peaks"].setText(
             "; ".join(", ".join(map(str, row)) for row in options["peaks"])
@@ -192,6 +194,9 @@ class EngineDialog(QDialog):
         )
         note.setWordWrap(True)
         form.addRow(note)
+        if not self.fp:
+            self.row(form,"Debye",[],tr("Debye terms (A, R, U)"))
+            self.entries["Debye"].setText("; ".join(", ".join(map(str,r)) for r in options.get("debye",[])))
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -237,12 +242,15 @@ class EngineDialog(QDialog):
         opt = self.presets.get(self.preset.currentText())
         if not opt:
             return
+        self.background_editor.load(opt)
         for key, choice in self.choices.items():
             choice.setCurrentText(opt[key])
         for key, check in self.checks.items():
             check.setChecked(key in expanded_flags(opt["refine"]))
         for key, field in self.entries.items():
-            if key == "Peaks":
+            if key == "Debye":
+                field.setText("; ".join(", ".join(map(str,r)) for r in opt.get("debye",[])))
+            elif key == "Peaks":
                 field.setText("; ".join(", ".join(map(str, row)) for row in opt["peaks"]))
             elif key in DEFAULTS:
                 field.setText(str(opt["values"][key]))
@@ -339,11 +347,18 @@ class EngineDialog(QDialog):
             options["refine"] = [
                 key for key, check in self.checks.items() if check.isEnabled() and check.isChecked()
             ]
+            self.background_editor.collect(options)
             if set(CELL).issubset(options["refine"]):
                 options["refine"] = [k for k in options["refine"] if k not in CELL] + ["Cell"]
             for key, combo in self.choices.items():
                 options[key] = combo.currentText()
             for key, entry in self.entries.items():
+                if key == "Debye":
+                    terms = [numbers(row) for row in entry.text().split(";") if row.strip()]
+                    if any(len(row)!=3 or row[1]<=0 or row[2]<0 for row in terms) or (not terms and key in options["refine"]):
+                        raise ValueError(tr("Debye terms (A, R, U)"))
+                    options["debye"]=terms
+                    continue
                 if key == "Peaks":
                     peaks = [numbers(row) for row in entry.text().split(";") if row.strip()]
                     if any(len(row) != 4 for row in peaks):

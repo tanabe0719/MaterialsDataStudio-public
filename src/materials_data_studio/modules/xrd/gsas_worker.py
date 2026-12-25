@@ -52,6 +52,11 @@ def with_progress(fn, stage, counts):
 options = cfg["options"]
 values = options["values"]
 refine = set(options["refine"])
+free_background = {i for i in range(len(options["Background"])) if f"Background[{i}]" in refine}
+if free_background:
+    # GSAS-II analytic derivatives assume one contiguous block beginning
+    # at Back;0. Fit selected terms in the same outer solve as partial cells.
+    refine = {key for key in refine if not key.startswith("Background[")}
 def calculate():
     global trial_number
     trial_number += 1
@@ -87,7 +92,10 @@ def calculate():
         hist.InstrumentParameters[key][2] = key in refine
     background = hist.data["Background"]
     coeff = options["Background"]
-    background[0] = ["chebyschev-1", "Background" in refine, len(coeff), *coeff]
+    background[0] = [options.get("background_type","chebyschev-1"), "Background" in refine, len(coeff), *coeff]
+    terms = options.get("debye",[])
+    background[1]["nDebye"] = len(terms)
+    background[1]["debyeTerms"] = [[item for value in row for item in (value,"Debye" in refine)] for row in terms]
     for peak in options["peaks"]:
         background[1]["peaksList"].append([item for value in peak for item in (value, "Peaks" in refine)])
     background[1]["nPeaks"] = len(options["peaks"])
@@ -168,6 +176,8 @@ def calculate():
     params.update({f"Background[{i}]":float(c) for i,c in enumerate(hist.data["Background"][0][3:])})
     for i,peak in enumerate(hist.data["Background"][1]["peaksList"]):
         params.update({f"Peak {i+1} {k}":float(v) for k,v in zip(("position","intensity","sigma²","gamma"),peak[::2])})
+    for i,row in enumerate(hist.data["Background"][1]["debyeTerms"]):
+        params.update({f"Debye {i+1} {k}":float(v) for k,v in zip(("A","R","U"),row[::2])})
     errors = {}
     phase = phases[0]
     if "Cell" in refine and cov.get("covMatrix") is not None:
@@ -197,7 +207,8 @@ def calculate():
     return summary, hist, refs, phase_indices
 
 free = cfg.get("free_axes", [])
-if free:
+terms = sorted(free_background)
+if free or terms:
     import os, tempfile, shutil
     from scipy.optimize import least_squares
     root = Path.cwd()
@@ -207,9 +218,11 @@ if free:
         use &= (xy[:,0] < lo) | (xy[:,0] > hi)
     last = {}
     def trial(vector):
-        for (i,indices),value in zip(free,vector):
+        for (i,indices),value in zip(free,vector[:len(free)]):
             for j in indices:
                 cfg["models"][i]["cell"][j] = float(value)
+        for idx,value in zip(terms,vector[len(free):]):
+            options["Background"][idx] = float(value)
         key = vector.tobytes()
         if key in last:
             return last[key]
@@ -229,14 +242,14 @@ if free:
     def residual(vector):
         _, result, _, _ = trial(vector)
         return (result.getdata("Ycalc").data[use]-xy[use,1])/xy[use,2]
-    initial = np.array([cfg["models"][i]["cell"][indices[0]] for i,indices in free])
+    initial = np.array([cfg["models"][i]["cell"][indices[0]] for i,indices in free] + [options["Background"][idx] for idx in terms], dtype=float)
     solution = least_squares(residual,initial,diff_step=1e-5,x_scale="jac",
-        bounds=(1e-8,[179.999999 if ids[0]>=3 else np.inf for _,ids in free]),
+        bounds=([1e-8]*len(free)+[-np.inf]*len(terms),[179.999999 if ids[0]>=3 else np.inf for _,ids in free]+[np.inf]*len(terms)),
         max_nfev=max(4,cfg["cycles"]))
     summary,hist,refs,phase_indices = trial(solution.x)
-    summary["count"] += len(free)
+    summary["count"] += len(initial)
     summary["converged"] = summary["converged"] and bool(solution.success)
-    summary["message"] = "Selected cell axes (outer least squares): " + solution.message + " " + summary["message"]
+    summary["message"] = ("Selected background terms (outer least squares): " if terms else "Selected cell axes (outer least squares): ") + solution.message + " " + summary["message"]
 else:
     summary,hist,refs,phase_indices = calculate()
 Path("result.json").write_text(json.dumps(summary,allow_nan=False,default=float),encoding="utf-8")

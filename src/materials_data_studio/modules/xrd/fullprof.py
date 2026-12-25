@@ -183,10 +183,10 @@ def width(key, p, options, cell, hkl):
     return np.sqrt(max(0.0, np.dot(v, terms)))
 
 
-def background(p, x, limits):
+def background(p, x, limits, options=None, wavelength=1.540598):
     coeff = [v for k, v in p.items() if k.startswith("Background[")]
-    lo, hi = limits
-    bg = np.polynomial.chebyshev.chebval(2 * (x - lo) / (hi - lo) - 1, coeff)
+    from .external_background import basis
+    bg = basis(x,limits,wavelength,options or {"Background":coeff}) @ coeff
     for key in p:
         if key.endswith(" position"):
             from scipy.special import voigt_profile
@@ -220,9 +220,12 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     grid = x - shift(x)
     if np.any(np.diff(grid) <= 0):
         raise ValueError("Invalid FullProf angular grid")
-    bg = background(p, x, cfg["range"])
+    bg = background(p, x, cfg["range"], opt, lam)
+    # The PRF text format rounds small intensities. Use one fixed scale
+    # throughout the Jacobian and restore the original units on every output.
+    scale = cfg.get("_intensity_scale", 1.)
     write_measurement(
-        folder / "fit.dat", grid, y - bg, weights, fmt="%.18e",
+        folder / "fit.dat", grid, (y - bg) * scale, weights / scale**2, fmt="%.18e",
         header="XYDATA\nINTER 1 1 0 0\n!\n!\n!\n!",
     )
     lo, hi = np.interp(cfg["range"], x, grid)
@@ -281,9 +284,15 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
             "FullProf requires 1–99 profile blocks. Narrow the range for directional widths or Z."
         )
     exclusions = [" ".join(map(str, np.interp(interval, x, grid))) for interval in cfg["excluded"]]
+    filtering = opt.get("background_type") == "filter"
+    if filtering:
+        # The starting baseline is already subtracted from the observations.
+        # FullProf updates the additive correction in this private BAC file.
+        np.savetxt(folder / "fit.bac",np.column_stack((grid,np.zeros_like(grid))),
+                   header="MDS background correction",comments="")
     header = [
         "COMM MDS",
-        f"0 7 {len(parts)} 0 {len(exclusions)} 0 0 1 0 0 1 0 0 0 0 0 0 0 0",
+        f"0 7 {len(parts)} {-2 if filtering else 0} {len(exclusions)} 0 0 1 0 0 1 0 0 0 0 0 0 0 0",
         "0 0 1 0 2 0 4 0 0 1 10 1 1 2 0 0 0",
         f"{lam} {lam2} {ratio} 35 15 0.9 0 90 0",
         f"{cfg['cycles']} 0.01 1 1 1 1 {lo} {np.median(np.diff(grid))} {hi} 0 0",
@@ -293,6 +302,8 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
         "0 0 0 0 0 0",
         "0 0 0 0 0 0",
     ]
+    if filtering:
+        header[-2:] = [str(int(opt["filter_window"]))]
     (folder / "fit.pcr").write_text("\n".join(header + lines) + "\n", encoding="ascii")
     monitor = cfg.get("_monitor")
     if monitor:
@@ -335,7 +346,7 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     start = next(j for j, line in enumerate(profile) if "Yobs" in line) + 1
     points = np.array(
         [
-            line.split()[:3]
+            line.split()[:5 if filtering else 3]
             for line in profile[start:]
             if len(line.split()) >= 3 and "(" not in line[:20]
         ],
@@ -349,7 +360,11 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     ):
         raise ValueError("FullProf changed the 2θ grid")
     calculated = np.full_like(x, np.nan, dtype=float)
-    calculated[idx] = points[:, 2] + bg[idx]
+    calculated[idx] = points[:, 2] / scale + bg[idx]
+    if filtering:
+        if "Backg" not in profile[start-1].split():
+            raise ValueError("FullProf did not report the filtered background")
+        bg[idx] += points[:,4] / scale
     refs = []
     widths = []
     ids = []
@@ -360,7 +375,7 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
                 continue
             h, k, ell, mult, area, err, pos, w = map(float, line.split()[:8])
             d = lam / (2 * np.sin(np.radians(pos / 2)))
-            refs.append([h, k, ell, mult, d, pos + shift(pos), 0, 0, area, err])
+            refs.append([h, k, ell, mult, d, pos + shift(pos), 0, 0, area / scale, err / scale])
             widths.append(w)
             ids.append(i)
     if set(ids) != set(range(len(cells))):
@@ -380,16 +395,20 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     from .engine_monitor import EngineMonitor, correlations
 
     exe = installation(*paths)
+    from .external_background import prepare
+    cfg = prepare(cfg,x,y,weights)
     p = coefficients(cfg)
     flags = cfg["options"]["refine"]
-    names = [key for key in p if refinement_key(key) in expanded_flags(flags)]
+    names = [key for key in p if refinement_key(key) in expanded_flags(flags) or (key.startswith("Background[") and "Background" in flags)]
     mask = (x >= cfg["range"][0]) & (x <= cfg["range"][1])
     for lo, hi in cfg["excluded"]:
         mask &= (x < lo) | (x > hi)
     deadline = time.monotonic() + 3600
     count = 0
     monitor = EngineMonitor("FullProf", cfg["cycles"], progress, outer=bool(names))
-    cfg = {**cfg, "_monitor": monitor}
+    maximum = float(np.max(np.abs(y[mask])))
+    scale = 10000. / maximum if 0 < maximum < 1000 or maximum > 100000 else 1.
+    cfg = {**cfg, "_monitor": monitor, "_intensity_scale": scale}
     cache = {}
 
     def evaluate(vector):
@@ -449,6 +468,13 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
 
     solution = None
     if names:
+        # A user-selected robust outer loss limits leverage from unmodelled
+        # reflections. Keep the measured weights and reported Rwp unchanged.
+        robust = cfg["options"].get("robust_profile", False)
+        adjacent = np.diff(y)[mask[1:] & mask[:-1]]
+        noise = float(np.median(np.abs(adjacent - np.median(adjacent)))) if len(adjacent) else 0.
+        threshold = max(2.5*noise, maximum*1.e-4, np.finfo(float).eps) * np.median(root_weights)
+
         lower = [
             1e-10
             if key in ("Lam", "W", "SH/L", "I(L2)/I(L1)")
@@ -463,6 +489,8 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             jac=cast(Any, jac),
             bounds=(lower, np.inf),
             x_scale="jac",
+            loss="soft_l1" if robust else "linear",
+            f_scale=threshold if robust else 1.,
             max_nfev=max(4, cfg["cycles"]),
             ftol=1e-5,
             xtol=1e-6,

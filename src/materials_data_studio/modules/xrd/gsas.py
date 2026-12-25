@@ -120,6 +120,8 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
 
     if cancel.is_set():
         raise FitCancelledError("Fit cancelled by user.")
+    from .external_background import prepare
+    payload = prepare(payload, x, y, weights)
     python, base, package = installation(*paths)
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
@@ -214,7 +216,26 @@ def expanded_flags(flags):
 
 
 def refinement_key(name):
+    if name.startswith("Background["):
+        return name
     return name.split(".")[-1] if flag_for(name) == "Cell" else flag_for(name)
+
+
+def parameter_flags(options):
+    flags = expanded_flags(options["refine"])
+    if "Background" in flags:
+        flags.remove("Background")
+        flags.update(f"Background[{i}]" for i in range(len(options["Background"])))
+    return flags
+
+
+def changed_flags(options, key, active):
+    flags = parameter_flags(options)
+    (flags.add if active else flags.discard)(refinement_key(key))
+    terms = {f"Background[{i}]" for i in range(len(options["Background"]))}
+    if terms and terms <= flags:
+        flags = (flags - terms) | {"Background"}
+    return sorted(flags)
 
 
 def flag_for(name: str) -> str:
@@ -224,6 +245,8 @@ def flag_for(name: str) -> str:
         return "Cell"
     if name.startswith("D") and name[1:].isdigit():
         return "HStrain"
+    if name.startswith("Debye "):
+        return "Debye"
     if name.startswith("Peak "):
         return "Peaks"
     return {"zero_shift": "Zero", "wavelength": "Lam"}.get(name, name.split("[")[0])
@@ -233,6 +256,7 @@ def seed(options, parameters):
     from copy import deepcopy
 
     options = deepcopy(options)
+    options["Background"] = list(options["Background"])
     seen = set()
     options["phase_seeds"] = {}
     for key, item in parameters.items():
@@ -248,11 +272,19 @@ def seed(options, parameters):
         group = flag_for(key)
         if key in options["values"]:
             options["values"][key] = value
-        elif group in ("Size", "Mustrain", "Background", "HStrain") and not key.startswith("P"):
+        elif key.startswith("Background["):
+            index = int(key[11:-1])
+            if index < len(options["Background"]):
+                options["Background"][index] = value
+        elif group in ("Size", "Mustrain", "HStrain") and not key.startswith("P"):
             if group not in seen:
                 options[group] = []
                 seen.add(group)
             options[group].append(value)
+        elif key.startswith("Debye "):
+            _, i, k = key.split()
+            if int(i)<=len(options.get("debye",[])):
+                options["debye"][int(i)-1][("A","R","U").index(k)] = value
         elif key.startswith("Peak "):
             _, i, k = key.split()
             if int(i) <= len(options["peaks"]):
@@ -262,6 +294,65 @@ def seed(options, parameters):
     if options.get("backend") != "FullProf" and "eA" in parameters and options["HStrain"]:
         options["HStrain"].append(parameters["eA"].value)
     return options
+
+
+def _initial_scale(payload, parameters, x, signal, mask):
+    """Only move a free cell if multiple strong lines agree on a common scale."""
+    flags = expanded_flags(payload["options"]["refine"])
+    lengths = set(parameters) & {"a", "b", "c"}
+    if (len(payload["models"]) != 1 or not lengths or not lengths <= flags
+            or flags.intersection({"Lam", "HStrain"}) or mask.sum() < 20):
+        return 1.
+    import gemmi
+    from scipy.signal import find_peaks
+
+    model = payload["models"][0]
+    group = gemmi.find_spacegroup_by_name(model["group"])
+    if group is None:
+        return 1.
+    cell = gemmi.UnitCell(*model["cell"])
+    angle = x - payload["zero"]
+    if angle[mask].min() <= 0 or angle[mask].max() >= 180:
+        return 1.
+    noise = np.median(np.abs(np.diff(signal[mask])))
+    peaks, props = find_peaks(signal, prominence=6 * noise)
+    valid = mask[peaks] & mask[peaks-1] & mask[peaks+1]
+    strength = props["prominences"][valid]
+    if len(strength) < 5:
+        return 1.
+    strong = np.argsort(strength)[-24:]
+    observed = angle[peaks[valid][strong[strength[strong] >= .25 * strength.max()]]]
+    if len(observed) < 5:
+        return 1.
+    lam = payload["lam"]
+    dmin = lam / (2.07 * np.sin(np.deg2rad(angle[mask].max()/2)))
+    if cell.volume / dmin**3 > 20000 or max(model["cell"][:3])/dmin > 250:
+        return 1.
+    hkl = gemmi.make_miller_array(cell, group, dmin)
+    lines = np.unique(np.round(lam / (2 * cell.calculate_d_array(hkl)), 9))
+    if not len(lines) or len(lines) > 500:
+        return 1.
+    q = np.sin(np.deg2rad(observed/2))
+    scales = (lines[:, None] / q).ravel()
+    valid = np.abs(scales-1) <= .03
+    for name in lengths:
+        param = parameters[name]
+        valid &= (param.lower <= param.value*scales) & (param.value*scales <= param.upper)
+    scales = np.r_[1., scales[valid]]
+    targets = scales[:, None] * q
+    right = np.searchsorted(lines, targets)
+    delta = np.minimum(abs(lines[right.clip(max=len(lines)-1)] - targets),
+                       abs(lines[(right-1).clip(min=0)] - targets))
+    tolerance = np.deg2rad(.05) * np.cos(np.deg2rad(observed/2))
+    score = np.exp(-.5 * (delta / tolerance)**2).sum(axis=1)
+    best = int(score.argmax())
+    if score[best] < max(4.5, .8*len(q), score[0]+3):
+        return 1.
+    matches = delta[best] < tolerance * 2
+    nearest = np.abs(targets[best, matches, None] - lines).argmin(axis=1)
+    if len(np.unique(nearest)) < 5:
+        return 1.
+    return float(scales[best])
 
 
 def fit(config, cancel, progress=None):
@@ -295,6 +386,9 @@ def fit(config, cancel, progress=None):
     baseline = (
         np.zeros_like(config.y) if config.current_background is None else config.current_background
     )
+    if options.get("background_table"):
+        from .external_background import table_baseline
+        baseline = baseline + table_baseline(options, config.x, mask)
     payload: dict = dict(
         options=options,
         group=config.space_group,
@@ -312,6 +406,11 @@ def fit(config, cancel, progress=None):
 
     models = current_models(config, {key: item.value for key, item in p.items()})
     payload["models"] = [{k: m[k] for k in ("group", "system", "cell")} for m in models]
+    scale = _initial_scale(payload, p, config.x, config.y - baseline, mask)
+    if scale != 1.:
+        start = payload["models"][0]["cell"]
+        payload["cell"] = [v*scale if i < 3 else v for i, v in enumerate(start)]
+        payload["models"][0]["cell"] = payload["cell"]
     fullprof = options.get("backend") == "FullProf"
     axes = set(CELL).intersection(flags)
     independent = {k.split(".")[-1] for k in p if k.split(".")[-1] in CELL}
@@ -373,6 +472,7 @@ def fit(config, cancel, progress=None):
             item.unit = "µm"
         item.refine = (
             refinement_key(name) in expanded_flags(flags)
+            or (name.startswith("Background[") and "Background" in flags)
             or (name.startswith("D") and name[1:].isdigit() and "HStrain" in flags)
             or (name.startswith("Peak ") and "Peaks" in flags)
         )
@@ -417,6 +517,8 @@ def fit(config, cancel, progress=None):
     if not fullprof and summary.get("refined"):
         accounting += f" · Refinement {summary['cycles'] or 'unavailable'}"
     message = f"{summary['version']} · {accounting} · {summary['message']}\n{info}"
+    if scale != 1.:
+        message += f"\nInitial lattice scale from strong peaks: {scale:.8g}"
     trace = summary.get("trace", "")
     if trace:
         message += "\n" + trace

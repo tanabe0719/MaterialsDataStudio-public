@@ -809,6 +809,20 @@ JA.update({
 })
 
 
+JA.update({
+    "Limit outlier influence (FullProf)": "外れ値の影響を抑える（FullProf）",
+    "FullProf Fourier filter": "FullProf フーリエフィルター", "Debye terms (A, R, U)": "デバイ項 (A, R, U)",
+    "Window (points)": "窓幅（点数）", "Import background…": "背景を読み込む…",
+    "Refine all": "全て精密化", "Fix all": "全て固定", "Degree": "次数", "Points": "点数",
+    "Estimate zero starting values": "初期値が全て0の可変係数を自動推定",
+    "Debye distances (Å)": "デバイ距離 (Å)", "2θ positions (°)": "2θ 位置 (°)",
+    "Polynomial + Debye": "多項式 + デバイ", "Fourier series": "フーリエ級数",
+    "Linear interpolation": "線形補間", "Log interpolation": "対数間隔補間",
+    "Inverse interpolation": "逆数間隔補間", "Background table": "背景点の表",
+    "Cubic spline": "3次スプライン", "Cosine": "余弦級数",
+})
+
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text
