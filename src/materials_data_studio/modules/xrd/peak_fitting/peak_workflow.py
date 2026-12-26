@@ -181,6 +181,15 @@ class PeakWorkflow:
             intensities=list(phase.metadata.get("stick_intensity", [])),
         )
 
+    def _arpls_fit_background(self: Any, observed):
+        from ..background import arpls_background
+        key = (self.arpls_smoothness.value(), self.arpls_ratio.value(), self.arpls_iterations.value())
+        cached = getattr(self, "_arpls_cache", None)
+        if cached is None or cached[0] != key or not np.array_equal(cached[1], observed):
+            baseline = arpls_background(observed, smoothness=key[0], convergence_ratio=key[1], max_iterations=key[2])
+            self._arpls_cache = (key, observed.copy(), baseline)
+        return self._arpls_cache[2]
+
     def _configuration(self: Any, *, defer=False) -> FitConfiguration:
         dataset, phase = self._dataset(), self._phase()
         if dataset is None or phase is None or not self.phase_enabled.isChecked():

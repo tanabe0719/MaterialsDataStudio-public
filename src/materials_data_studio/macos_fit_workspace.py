@@ -56,6 +56,7 @@ class PeakAnalysis(PeakWorkflow):
         self._preview_groups = []
         self._parameter_rows: dict[str, FitParameter] = {}
         self.alpha2_ratio = Scalar(0.5, 0.0, 1.0, 3)
+        self.background_mode = Choice([("arPLS background", "arpls")])
         self.arpls_iterations = Integer(50, 1, 10000)
         self.arpls_ratio = Scalar(0.01, 1e-06, 0.99, 6)
         self.arpls_smoothness = Scalar(100000.0, 1.0, 1000000000000.0, 0)
@@ -132,6 +133,9 @@ class PeakAnalysis(PeakWorkflow):
         if dataset is not None:
             x, observed = self._experimental_arrays(dataset)
             self.main_plot, self.residual_plot, _ = self._fit_preview(x, observed)
+
+    def _fit_background(self, observed):
+        return self._arpls_fit_background(observed)
 
     def _apply_arpls(self):
         from materials_data_studio.modules.xrd.background import arpls_background
