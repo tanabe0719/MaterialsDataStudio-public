@@ -211,6 +211,13 @@ class EngineDialog(QDialog):
         if not self.fp:
             self.row(form,"Debye",[],tr("Debye terms (A, R, U)"))
             self.entries["Debye"].setText("; ".join(", ".join(map(str,r)) for r in options.get("debye",[])))
+        from .profile_controls import ProfileControls
+
+        self.profile_controls = ProfileControls(self, options)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.profile_controls)
+        self.tabs.addTab(scroll, tr("Profiles & constraints"))
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -262,6 +269,7 @@ class EngineDialog(QDialog):
         if not opt:
             return
         self.load_solver(opt)
+        self.profile_controls.load(opt)
         self.background_editor.load(opt)
         for key, choice in self.choices.items():
             choice.setCurrentText(opt[key])
@@ -410,10 +418,11 @@ class EngineDialog(QDialog):
                     options[key] = vector
                 else:
                     raise ValueError(key)
+            self.profile_controls.collect(options)
         except ValueError as exc:
             QMessageBox.warning(self, self.backend, str(exc))
             return False
-        if self.options.get("phase_seeds") and all(
+        if self.options.get("phase_seeds") and options.get("phase_profiles")==self.options.get("phase_profiles") and all(
             options[key] == self.options[key]
             for key in ("Size", "Mustrain", "HStrain", "Size model", "Mustrain model")
         ):

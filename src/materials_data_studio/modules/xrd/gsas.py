@@ -121,7 +121,8 @@ def outer_step_limit(options, cycles):
     if not 0 <= explicit <= 1000:
         raise ValueError("Invalid outer refinement limit")
     factor = 2 if options.get("speed_mode") == "High precision" else 1
-    return explicit or max(4, cycles) * factor
+    minimum = 18 if options.get("rules", {}).get("BF mult", {}).get("refine") else 4
+    return explicit or max(minimum, cycles) * factor
 
 
 def _scale_profile(options, factor):
@@ -150,15 +151,17 @@ def _invalid_widths(params, options):
     invalid = set()
     for name, value in params.items():
         label = name.split(".")[-1]
+        phase = name.split(".")[0] if "." in name else "P1"
+        profile = options.get("phase_profiles", {}).get(phase, {})
         if label == "SH/L" and value < 0.002 and "SH/L" in options["refine"]:
             invalid.add("SH/L")
         if (
             label.startswith("Mustrain[")
-            and options["Mustrain model"] != "generalized"
+            and profile.get("Mustrain model", options["Mustrain model"]) != "generalized"
             and value < 0
         ):
             invalid.add("Mustrain")
-        if label.startswith("Size[") and options["Size model"] != "ellipsoidal" and value <= 0:
+        if label.startswith("Size[") and profile.get("Size model", options["Size model"]) != "ellipsoidal" and value <= 0:
             invalid.add("Size")
     return invalid
 
@@ -169,8 +172,17 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     if cancel.is_set():
         raise FitCancelledError("Fit cancelled by user.")
     from .external_background import prepare
-
-    payload = prepare(payload, x, y, weights)
+    from .profile_options import compile_gsas
+    payload = compile_gsas(payload)
+    tab = 0.
+    if payload["options"].get("advanced") and payload["options"].get("background_table"):
+        from .external_background import table_baseline
+        mask=(x>=payload["range"][0]) & (x<=payload["range"][1])
+        for a,b in payload["excluded"]:
+            mask &= (x<a)|(x>b)
+        tab=table_baseline(payload["options"],x,mask)
+        payload={**payload,"measured_bg":tab.tolist()}
+    payload = prepare(payload, x, y-tab*payload.get("terms",{}).get("BF mult",{}).get("value",1.), weights)
     payload = {**payload, "outer_limit": outer_step_limit(payload["options"], payload["cycles"])}
     options = payload["options"]
     lo, hi = payload["range"]
@@ -182,6 +194,8 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     maximum = float(np.max(np.abs(y[use])))
     factor = 100.0 if 0 < maximum < 10 else 1.0
     if factor != 1.0:
+        if "measured_bg" in payload:
+            payload["measured_bg"]=(np.asarray(tab)*factor).tolist()
         options = _scale_profile(options, factor)
         y, weights = y * factor, weights / factor**2
     remaining = set(options["refine"])
@@ -272,7 +286,7 @@ def _run_worker(paths,payload,x,y,weights,cancel,timeout,progress):
             from .engine_monitor import EngineMonitor
 
             monitor = EngineMonitor("GSAS-II", payload["cycles"], progress,
-                                    outer=bool(payload.get("free_axes")) or any(k.startswith("Background[") for k in payload["options"]["refine"]), refine=bool(payload["options"]["refine"]))
+                                    outer=bool(payload.get("terms")) or bool(payload.get("free_axes")) or any(k.startswith("Background[") for k in payload["options"]["refine"]), refine=bool(payload["options"]["refine"]))
             monitor.attach(folder / "cycles.jsonl")
             while process.poll() is None:
                 monitor.poll(process)
@@ -355,6 +369,35 @@ def changed_flags(options, key, active):
     return sorted(flags)
 
 
+def parameter_label(key: str) -> str:
+    from .profile_options import key_of
+
+    return key_of("Zero" if key == "zero_shift" else "Lam" if key == "wavelength" else key)
+
+
+def selected_flag(options, key):
+    rule = options.get("rules", {}).get(parameter_label(key))
+    if rule is not None:
+        return bool(rule.get("refine") and not rule.get("link"))
+    return refinement_key(key) in parameter_flags(options)
+
+
+def changed_options(options, key, active):
+    label = parameter_label(key)
+    rules = options.get("rules", {})
+    from .profile_options import FP_KEYS, MIX
+
+    leaf = label.split(".")[-1]
+    if (
+        label in rules
+        or leaf in (*FP_KEYS, *MIX, "BF mult")
+        or (leaf.startswith("S") and leaf[1:].isdigit())
+    ):
+        row = {**rules.get(label, {}), "refine": active, "link": ""}
+        return {**options, "advanced": True, "rules": {**rules, label: row}}
+    return {**options, "refine": changed_flags(options, key, active)}
+
+
 def flag_for(name: str) -> str:
     if name.startswith("P") and "." in name:
         name = name.split(".", 1)[1]
@@ -377,6 +420,12 @@ def seed(options, parameters):
     seen = set()
     invalid = _invalid_widths({k:v.value for k,v in parameters.items() if "[" in k},options)
     options["phase_seeds"] = {}
+    if options.get("rules"):
+        for k,item in parameters.items():
+            label=parameter_label(k)
+            rule=options["rules"].get(label)
+            if rule and rule.get("refine") and not rule.get("link"):
+                rule["value"]=item.value
     for key, item in parameters.items():
         if key.startswith("P") and "." in key:
             prefix, label = key.split(".", 1)
@@ -399,10 +448,12 @@ def seed(options, parameters):
             if index < len(options["Background"]):
                 options["Background"][index] = value
         elif group in ("Size", "Mustrain", "HStrain") and not key.startswith("P"):
+            local = options.get("phase_profiles", {}).get("P1", {})
+            target = local if group in local else options
             if group not in seen:
-                options[group] = []
+                target[group] = []
                 seen.add(group)
-            options[group].append(value)
+            target[group].append(value)
         elif key.startswith("Debye "):
             _, i, k = key.split()
             if int(i)<=len(options.get("debye",[])):
@@ -488,6 +539,7 @@ def _size_start(payload, x, signal, mask):
         or "Size" not in opt["refine"]
         or opt["Size model"] != "isotropic"
         or opt.get("phase_seeds")
+        or opt.get("phase_profiles") or "P1.Size[0]" in opt.get("rules", {})
         or list(opt["Size"]) != [10.0]
         or opt["Mustrain model"] != "isotropic"
     ):
@@ -541,13 +593,18 @@ def fit(config, cancel, progress=None):
     )
     flags.difference_update(incompatible)
     options = {**options, "refine": sorted(flags)}
-    if expanded_flags(flags).intersection(CELL) and "HStrain" in flags:
+    free_rules = {key.split(".")[-1] for key, rule in options.get("rules", {}).items()
+                  if rule.get("refine") or rule.get("link")}
+    if (expanded_flags(flags) | free_rules).intersection(CELL) and (
+        "HStrain" in flags or any(k.startswith("HStrain[") for k in free_rules)
+    ):
         raise ValueError("Refine Cell and HStrain separately for a single histogram.")
     baseline = (
         np.zeros_like(config.y) if config.current_background is None else config.current_background
     )
-    if options.get("background_table"):
+    if options.get("background_table") and not options.get("advanced"):
         from .external_background import table_baseline
+
         baseline = baseline + table_baseline(options, config.x, mask)
     payload: dict = dict(
         options=options,
@@ -566,39 +623,64 @@ def fit(config, cancel, progress=None):
 
     models = current_models(config, {key: item.value for key, item in p.items()})
     payload["models"] = [{k: m[k] for k in ("group", "system", "cell")} for m in models]
-    scale = _initial_scale(payload, p, config.x, config.y - baseline, mask)
-    if scale != 1.:
+    fixed_start = any(k.split(".")[-1] in CELL or k == "Lam" for k in options.get("rules", {}))
+    scale = 1.0 if fixed_start else _initial_scale(payload, p, config.x, config.y - baseline, mask)
+    if scale != 1.0:
         start = payload["models"][0]["cell"]
-        payload["cell"] = [v*scale if i < 3 else v for i, v in enumerate(start)]
+        payload["cell"] = [v * scale if i < 3 else v for i, v in enumerate(start)]
         payload["models"][0]["cell"] = payload["cell"]
     fullprof = options.get("backend") == "FullProf"
     axes = set(CELL).intersection(flags)
     independent = {k.split(".")[-1] for k in p if k.split(".")[-1] in CELL}
-    if axes and independent and independent <= axes:
+    cell_rules = {k for k in options.get("rules", {}) if k.split(".")[-1] in CELL}
+    if cell_rules and not fullprof:
+        axes = expanded_flags(flags).intersection(CELL)
+    if not cell_rules and axes and independent and independent <= axes:
         payload["options"] = {**options, "refine": sorted((flags - axes) | {"Cell"})}
         axes = set()
-    if axes and not fullprof:
+    if (axes or cell_rules) and not fullprof:
         # GSAS-II's native Cell switch refines every independent component.
         # Vary only selected direct-cell parameters outside its profile fit.
         free = []
+        links = {}
         for i, model in enumerate(models):
-            prefix = f"P{i+1}." if i else ""
+            prefix = f"P{i + 1}." if i else ""
             for j, axis in enumerate(CELL):
-                if axis in axes and prefix + axis in p:
+                label = f"P{i + 1}.{axis}"
+                if (axis in axes or label in cell_rules) and prefix + axis in p:
                     linked = [j]
-                    if axis == "a" and model["system"] in ("hexagonal", "tetragonal", "trigonal", "cubic", "rhombohedral"):
-                        linked = [0, 1, 2] if model["system"] in ("cubic", "rhombohedral") or prefix+"alpha" in p else [0, 1]
-                    if axis == "alpha" and prefix+"beta" not in p and model["system"] in ("trigonal", "rhombohedral"):
+                    if axis == "a" and model["system"] in (
+                        "hexagonal",
+                        "tetragonal",
+                        "trigonal",
+                        "cubic",
+                        "rhombohedral",
+                    ):
+                        linked = (
+                            [0, 1, 2]
+                            if model["system"] in ("cubic", "rhombohedral") or prefix + "alpha" in p
+                            else [0, 1]
+                        )
+                    if (
+                        axis == "alpha"
+                        and prefix + "beta" not in p
+                        and model["system"] in ("trigonal", "rhombohedral")
+                    ):
                         linked = [3, 4, 5]
-                    free.append((i, linked))
+                    if label in cell_rules:
+                        links[label] = (i, linked)
+                    else:
+                        free.append((i, linked))
+        payload["cell_links"] = links
         payload["free_axes"] = free
-        payload["options"] = {**options, "refine": sorted(flags - axes)}
+        payload["options"] = {**options, "refine": sorted(flags - axes - {"Cell"})}
 
-    if fullprof:
+    if fullprof or cell_rules:
         payload["cell_bounds"] = {
             ("P1." + name if name in CELL else name): (item.lower, item.upper)
             for name, item in p.items() if name.split(".")[-1] in CELL
         }
+    if fullprof:
         from .fullprof import execute as run
         from .fullprof import local_paths as paths
     else:
@@ -644,7 +726,16 @@ def fit(config, cancel, progress=None):
             or (name.startswith("D") and name[1:].isdigit() and "HStrain" in flags)
             or (name.startswith("Peak ") and "Peaks" in flags)
         )
-    for item in params.values():
+    for name,item in params.items():
+        label=parameter_label(name)
+        rule=options.get("rules",{}).get(label)
+        if rule:
+            if rule.get("min") is not None:
+                item.lower = max(item.lower, rule["min"])
+            if rule.get("max") is not None:
+                item.upper = min(item.upper, rule["max"])
+            item.refine=bool(rule.get("refine")) and not rule.get("link")
+            item.status="Linked" if rule.get("link") else "Fixed"
         if item.refine:
             item.status = "Refined"
     groups = []

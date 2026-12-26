@@ -799,9 +799,8 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
             return
         strategy=self.sequence.strategy
         if strategy.gsas:
-            from .gsas import changed_flags
-            flags = changed_flags(strategy.gsas, key, active)
-            strategy.gsas = {**strategy.gsas, "refine": flags}
+            from .gsas import changed_options
+            strategy.gsas = changed_options(strategy.gsas, key, active)
         else:
             name=key.split(".")[-1]
             enabled=[stage for stage in strategy.stages if stage.enabled]
@@ -1198,10 +1197,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         parameters = [item for item in fit.parameters.values() if not item.name.startswith("area_") and item.name!="phase_scale"] if fit else []
         self.parameters.setRowCount(len(parameters))
         for i, item in enumerate(parameters):
-            from .gsas import parameter_flags, refinement_key
+            from .gsas import selected_flag
             strategy=self.sequence.strategy
             check=QCheckBox()
-            check.setChecked(refinement_key(item.name) in parameter_flags(strategy.gsas) if strategy.gsas else any(item.name.split(".")[-1] in stage.refine for stage in strategy.stages if stage.enabled))
+            check.setChecked(selected_flag(strategy.gsas, item.name) if strategy.gsas else any(item.name.split(".")[-1] in stage.refine for stage in strategy.stages if stage.enabled))
             check.setEnabled(not self.task and not self.queue and item.name.split(".")[-1] not in ("eA","Lam2") and not (item.name=="wavelength" and strategy.radiation=="Cu Kα1/2"))
             check.toggled.connect(lambda active,key=item.name:self.refine_parameter(key,active))
             self.parameters.setCellWidget(i,3,check)

@@ -1168,14 +1168,14 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._parameters_modified()
 
     def _refine_external(self, key, active):
-        from ..gsas import changed_flags, refinement_key
+        from ..gsas import changed_options, refinement_key, selected_flag
         flag = refinement_key(key)
-        self.engine.options["refine"] = changed_flags(self.engine.options, key, active)
+        self.engine.options = changed_options(self.engine.options, key, active)
         for name,row in self._parameter_rows.items():
             check=self.parameter_table.cellWidget(row,0)
             if isinstance(check,QCheckBox) and refinement_key(name)==flag:
                 check.blockSignals(True)
-                check.setChecked(active)
+                check.setChecked(selected_flag(self.engine.options, name))
                 check.blockSignals(False)
 
     def _parameter_checkbox_changed(self) -> None:

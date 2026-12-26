@@ -118,7 +118,8 @@ def coefficients(cfg):
         )
     if any(not isinstance(v, (float, int, np.number)) or not np.isfinite(v) for v in p.values()):
         raise ValueError("FullProf requires finite numeric parameters")
-    return p
+    from .fullprof_profile import additions
+    return additions(cfg,p) if opt.get("advanced") else p
 
 
 def corrected_cell(model, p, i):
@@ -228,6 +229,8 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     if np.any(np.diff(grid) <= 0):
         raise ValueError("Invalid FullProf angular grid")
     bg = background(p, x, cfg["range"], opt, lam)
+    if "BF mult" in p:
+        bg += p["BF mult"]*cfg["_measured_bg"]
     # The PRF text format rounds small intensities. Use one fixed scale
     # throughout the Jacobian and restore the original units on every output.
     scale = cfg.get("_intensity_scale", 1.)
@@ -236,17 +239,17 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
         header="XYDATA\nINTER 1 1 0 0\n!\n!\n!\n!",
     )
     lo, hi = np.interp(cfg["range"], x, grid)
-    split = bool(
-        p["Z"]
-        or "Z" in opt["refine"]
-        or opt["Size model"] != "isotropic"
-        or opt["Mustrain model"] != "isotropic"
-    )
+    from .fullprof_profile import block, phase_values
+    from .profile_options import phase_options
     parts = []
     cells = []
     lines = []
     for i, m in enumerate(cfg["models"]):
-        cell, base = corrected_cell(m, p, i)
+        phase = phase_options(opt,i)
+        local = phase_values(p,i)
+        split = bool(p["Z"] or "Z" in opt["refine"] or phase["Size model"]!="isotropic"
+                     or phase["Mustrain model"]!="isotropic")
+        cell, base = corrected_cell(m, local, i)
         cells.append(base)
         sg = gemmi.SpaceGroup(m["group"])
         limit = lam / (2 * np.sin(np.radians(hi / 2)))
@@ -263,29 +266,14 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
                 (folder / f"fit{n}.hkl").write_text(
                     "MDS\n 1 0 0\n" + " ".join(map(str, hkl)) + " 1 1.0\n", encoding="ascii"
                 )
-            size = width("Size", p, opt, cell, hkl)
-            strain = width("Mustrain", p, opt, cell, hkl)
+            size = width("Size", local, phase, cell, hkl)
+            strain = width("Mustrain", local, phase, cell, hkl)
             if size <= 0 or strain < 0:
                 raise ValueError("Check size and strain")
             u, v, w = [p[k] * 8 * np.log(2) / 10000 for k in "UVW"]
-            lx = p["Y"] / 100 + np.degrees(4 * strain * 1e-6)
-            ly = (p["X"] + p["Z"] * np.cos(theta)) / 100 + np.degrees(0.9 * lam / (size * 10000))
-            sh = p["SH/L"] / 2
-            lines.extend(
-                [
-                    f"Phase{n}",
-                    f"0 0 0 0 0 1 2 {2 if split else 0} 0 0 0 0 0 7 0",
-                    sg.hm,
-                    "1 0 0 0 0 0 0",
-                    "0 0 0 0 0 0",
-                    f"{u} {v} {w} {lx} {ly} 0 0 0",
-                    "0 0 0 0 0 0 0",
-                    " ".join(map(str, cell.parameters)),
-                    "0 0 0 0 0 0",
-                    f"0 0 0 0 0 0 {sh} {sh}",
-                    "0 0 0 0 0 0 0 0",
-                ]
-            )
+            components = (p["Y"]/100,(p["X"]+p["Z"]*np.cos(theta))/100,
+                          np.degrees(4*strain*1e-6),np.degrees(.9*lam/(size*10000)))
+            lines.extend(block(cfg,i,p,sg,n,split,cell,(u,v,w),components))
     if not parts or len(parts) > 99:
         raise ValueError(
             "FullProf requires 1–99 profile blocks. Narrow the range for directional widths or Z."
@@ -299,9 +287,9 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
                    header="MDS background correction",comments="")
     header = [
         "COMM MDS",
-        f"0 7 {len(parts)} {-2 if filtering else 0} {len(exclusions)} 0 0 1 0 0 1 0 0 0 0 0 0 0 0",
+        f"0 {opt.get('npr',7)} {len(parts)} {-2 if filtering else 0} {len(exclusions)} 0 0 1 0 0 1 0 0 0 0 0 0 0 0",
         "0 0 1 0 2 0 4 0 0 1 10 1 1 2 0 0 0",
-        f"{lam} {lam2} {ratio} 35 15 0.9 0 90 0",
+        f"{lam} {lam2} {ratio} 35 15 0.9 0 {opt.get('asym_limit',90)} 0",
         f"{cfg['cycles']} 0.01 1 1 1 1 {lo} {np.median(np.diff(grid))} {hi} 0 0",
         *exclusions,
         "0",
@@ -315,6 +303,15 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
         # Conventional cubic cell: one shared parameter for a, b and c.
         header[5] = "1"
         lines[8] = "11 11 11 0 0 0"
+    if irf:=opt.get("irf"):
+        flags=header[1].split()
+        flags[11]=str(int(irf["mode"]))
+        header[1]=" ".join(flags)
+        header.insert(2,"instrument.irf")
+        rows = [" ".join(str(float(v)) for v in row) for row in irf["rows"]]
+        if irf["mode"] == 4:
+            rows[0] = str(len(rows)-1)
+        (folder/"instrument.irf").write_text("! MDS\n"+"\n".join(rows)+"\n",encoding="ascii")
     (folder / "fit.pcr").write_text("\n".join(header + lines) + "\n", encoding="ascii")
     monitor = cfg.get("_monitor")
     if monitor:
@@ -415,7 +412,10 @@ def _bounds(key, cfg):
             return cfg.get("cell_bounds", {}).get(
                 key, (1e-8, np.inf if axis in ("a", "b", "c") else 179.999999)
             )
-    if key.startswith("Mustrain[") and cfg["options"]["Mustrain model"] != "generalized":
+    from .profile_options import phase_options
+    prefix, _, key = key.rpartition(".")
+    opt = phase_options(cfg["options"], int(prefix[1:])-1 if prefix else 0)
+    if key.startswith("Mustrain[") and opt["Mustrain model"] != "generalized":
         return 0.0, np.inf
     if key == "SH/L":
         return 0.0, np.inf
@@ -425,7 +425,8 @@ def _bounds(key, cfg):
         or key in ("Size[0]", "Size[1]", "Size[2]")
     ):
         return 1e-10, np.inf
-    return -np.inf, np.inf
+    from .profile_options import bounds
+    return bounds(key)
 
 
 def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dict]:
@@ -435,13 +436,58 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
 
     exe = installation(*paths)
     from .external_background import prepare
-    cfg = prepare(cfg,x,y,weights)
+
+    opt = cfg["options"]
+    base = 0.0
+    if opt.get("advanced") and opt.get("background_table"):
+        from .external_background import table_baseline
+
+        m = (x >= cfg["range"][0]) & (x <= cfg["range"][1])
+        for a, b in cfg["excluded"]:
+            m &= (x < a) | (x > b)
+        base = table_baseline(opt, x, m) * (
+            opt.get("rules", {}).get("BF mult", {}).get("value", 1.0) or 0.0
+        )
+    cfg = prepare(cfg, x, y - base, weights)
     p = coefficients(cfg)
     flags = cfg["options"]["refine"]
-    names = [key for key in p if refinement_key(key) in expanded_flags(flags) or (key.startswith("Background[") and "Background" in flags)]
+    from .profile_options import key_of, plan
+
+    aliases = {key_of(k): k for k in p}
+    rules = cfg["options"].get("rules", {})
+    compiled = plan(
+        rules, {key_of(k): v for k, v in p.items()}, {key_of(k): _bounds(k, cfg) for k in p}
+    )
+    for key, row in compiled.items():
+        p[aliases[key]] = row["value"]
+
+    def active(key):
+        if key_of(key) in compiled:
+            return compiled[key_of(key)]["free"]
+        return refinement_key(key) in expanded_flags(flags) or (
+            key.startswith("Background[") and "Background" in flags
+        )
+
+    names = [k for k in p if active(k)]
+
+    def unpack(vector):
+        trial = {**p, **dict(zip(names, vector, strict=True))}
+        for key, row in compiled.items():
+            if row["ref"]:
+                trial[aliases[key]] = trial[aliases[row["ref"]]] * row["factor"] + row["offset"]
+        return trial
+
+    def limits(key):
+        row = compiled.get(key_of(key))
+        return (row["lo"], row["hi"]) if row else _bounds(key, cfg)
+
     mask = (x >= cfg["range"][0]) & (x <= cfg["range"][1])
     for lo, hi in cfg["excluded"]:
         mask &= (x < lo) | (x > hi)
+    if "BF mult" in p:
+        from .external_background import table_baseline
+
+        cfg = {**cfg, "_measured_bg": table_baseline(cfg["options"], x, mask)}
     deadline = cfg.get("_deadline", time.monotonic() + 3600)
     from concurrent.futures import ThreadPoolExecutor
     from os import cpu_count
@@ -461,13 +507,13 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         if cancel.is_set():
             from .peak_fitting.optimizer import FitCancelledError
             raise FitCancelledError("Fit cancelled by user.")
-        trial_params = {**p, **dict(zip(names, vector, strict=True))}
+        trial_params = unpack(vector)
         with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
             return batch(Path(tmp), exe, context, trial_params, x, y, weights, cancel, deadline)
 
     def evaluate(vector):
         nonlocal count
-        p.update(zip(names, vector, strict=True))
+        p.update(unpack(vector))
         key = vector.tobytes()
         if key in cache:
             return cache[key]
@@ -496,7 +542,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     linear = bool(bg_columns) and cfg["options"].get("background_type") != "filter"
     # A native Jbt=2 proposal is never used directly for reporting. Verify
     # it on the same objective with the cell locked before accepting it.
-    if (mode == "Fast" and "P1.a" in names and len(cfg["models"]) == 1
+    if (mode == "Fast" and not cfg["options"].get("advanced") and "P1.a" in names and len(cfg["models"]) == 1
             and cfg["models"][0]["system"] == "cubic" and not cfg["excluded"]
             and not any(p[f"HStrain[{j}]"] for j in range(6))
             and not (p["Z"] or "Z" in flags or "HStrain" in flags)
@@ -610,7 +656,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         noise = float(np.median(np.abs(adjacent - np.median(adjacent)))) if len(adjacent) else 0.
         threshold = max(2.5*noise, maximum*1.e-4, np.finfo(float).eps) * np.median(root_weights)
 
-        lower, upper = zip(*(_bounds(key, cfg) for key in names), strict=True)
+        lower, upper = zip(*(limits(key) for key in names), strict=True)
         try:
             solution = least_squares(
                 residual,
@@ -637,7 +683,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         retry["evaluations"] += count
         retry["trace"] = monitor.log()+"\n"+retry["trace"]
         return retry,data
-    output = {k: v for k, v in p.items() if not k.startswith("P1.")}
+    output = {k.removeprefix("P1."):v for k,v in p.items() if not (k.startswith("P1.") and k[3:] in AXES)}
     warnings = []
     if solution is not None and solution.jac is not None and len(names) > 1:
         try:
@@ -662,6 +708,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         evaluations=count,
         trace=monitor.log(),
         warnings=warnings,
-        message="Jbt=2 · " + (solution.message if solution is not None else "intensity extraction"),
+        message="Jbt=2 · " + ("" if ok else "FullProf intensity extraction did not converge. ")
+                + (solution.message if solution is not None else "intensity extraction"),
         converged=converged,
     ), data
