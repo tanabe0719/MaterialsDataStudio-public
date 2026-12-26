@@ -124,14 +124,121 @@ def outer_step_limit(options, cycles):
     return explicit or max(4, cycles) * factor
 
 
+def _scale_profile(options, factor):
+    """Rescale only terms expressed in observed intensity units."""
+    out = dict(options)
+    out["Background"] = [v * factor for v in options["Background"]]
+    out["peaks"] = [[pos, area * factor, sig, gam] for pos, area, sig, gam in options["peaks"]]
+    out["debye"] = [[a * factor, r, u] for a, r, u in options.get("debye", [])]
+    return out
+
+
+def _restore_profile(summary, data, factor):
+    for key in ("bg", "y"):
+        data[key] /= factor
+    data["refs"][:, 8:10] /= factor
+    for key in summary["params"]:
+        if (
+            key.startswith("Background[")
+            or (key.startswith("Peak ") and key.endswith(" intensity"))
+            or (key.startswith("Debye ") and key.endswith(" A"))
+        ):
+            summary["params"][key] /= factor
+
+
+def _invalid_widths(params, options):
+    invalid = set()
+    for name, value in params.items():
+        label = name.split(".")[-1]
+        if label == "SH/L" and value < 0.002 and "SH/L" in options["refine"]:
+            invalid.add("SH/L")
+        if (
+            label.startswith("Mustrain[")
+            and options["Mustrain model"] != "generalized"
+            and value < 0
+        ):
+            invalid.add("Mustrain")
+        if label.startswith("Size[") and options["Size model"] != "ellipsoidal" and value <= 0:
+            invalid.add("Size")
+    return invalid
+
+
 def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     from .peak_fitting.optimizer import FitCancelledError
 
     if cancel.is_set():
         raise FitCancelledError("Fit cancelled by user.")
     from .external_background import prepare
+
     payload = prepare(payload, x, y, weights)
-    payload = {**payload, "outer_limit": outer_step_limit(payload["options"],payload["cycles"])}
+    payload = {**payload, "outer_limit": outer_step_limit(payload["options"], payload["cycles"])}
+    options = payload["options"]
+    lo, hi = payload["range"]
+    use = (x >= lo) & (x <= hi)
+    for a, b in payload["excluded"]:
+        use &= (x < a) | (x > b)
+    if not np.any(use):
+        raise ValueError("No observations in the selected fit range")
+    maximum = float(np.max(np.abs(y[use])))
+    factor = 100.0 if 0 < maximum < 10 else 1.0
+    if factor != 1.0:
+        options = _scale_profile(options, factor)
+        y, weights = y * factor, weights / factor**2
+    remaining = set(options["refine"])
+    held = set()
+    trace = []
+    total = 0
+    deadline = monotonic() + timeout
+    while True:
+        summary, data = _run_worker(
+            paths,
+            {**payload, "options": options},
+            x,
+            y,
+            weights,
+            cancel,
+            deadline - monotonic(),
+            progress,
+        )
+        total += summary.get("evaluations", 1)
+        trace.append(summary.get("trace", ""))
+        invalid = _invalid_widths(summary["params"], options)
+        if not invalid:
+            break
+        if not invalid <= remaining:
+            raise ValueError("Invalid fixed profile parameters: " + ", ".join(sorted(invalid)))
+        # Never clip parameters on a finished fit: curves and reported values
+        # must come from the same physical configuration.
+        remaining -= invalid
+        held.update(invalid)
+        options = {**options, "refine": sorted(remaining)}
+        if "SH/L" in invalid:
+            options["values"] = {**options["values"], "SH/L": 0.002}
+        if "Mustrain" in invalid and options["Mustrain model"] == "isotropic":
+            options["Mustrain"] = [0.0] * len(options["Mustrain"])
+            options["phase_seeds"] = {
+                k: {**v, "Mustrain": options["Mustrain"]}
+                for k, v in options.get("phase_seeds", {}).items()
+            }
+        trace.append("Retry with fixed profile terms: " + ", ".join(sorted(invalid)))
+    if factor != 1.0:
+        _restore_profile(summary, data, factor)
+        trace.append(f"GSAS-II intensity scale {factor:g}; restored original units.")
+    summary.update(evaluations=total, trace="\n".join(trace), held=sorted(held))
+    if held:
+        message = "Profile parameter outside usable range. Refit with fixed terms: " + ", ".join(
+            sorted(held)
+        )
+        summary["warnings"].append(message)
+        summary["message"] = message + ". " + summary.get("message", "")
+    return summary, data
+
+
+def _run_worker(paths,payload,x,y,weights,cancel,timeout,progress):
+    from .peak_fitting.optimizer import FitCancelledError
+
+    if cancel.is_set():
+        raise FitCancelledError("Fit cancelled by user.")
     python, base, package = installation(*paths)
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
@@ -268,17 +375,22 @@ def seed(options, parameters):
     options = deepcopy(options)
     options["Background"] = list(options["Background"])
     seen = set()
+    invalid = _invalid_widths({k:v.value for k,v in parameters.items() if "[" in k},options)
     options["phase_seeds"] = {}
     for key, item in parameters.items():
         if key.startswith("P") and "." in key:
             prefix, label = key.split(".", 1)
             group = flag_for(label)
+            if group in invalid:
+                continue
             if group in ("Size", "Mustrain", "HStrain") or label == "eA":
                 options["phase_seeds"].setdefault(prefix, {}).setdefault(
                     "HStrain" if label == "eA" else group, []
                 ).append(item.value)
     for key, item in parameters.items():
         value = item.value
+        if flag_for(key) in invalid or (key == "SH/L" and value < 0):
+            continue
         group = flag_for(key)
         if key in options["values"]:
             options["values"][key] = value
@@ -365,6 +477,44 @@ def _initial_scale(payload, parameters, x, signal, mask):
     return float(scales[best])
 
 
+def _size_start(payload, x, signal, mask):
+    """Estimate only the default free isotropic size for one monochromatic phase."""
+    from .peak_fitting.optimizer import resolved_widths
+
+    opt = payload["options"]
+    if (
+        payload["doublet"]
+        or len(payload["models"]) != 1
+        or "Size" not in opt["refine"]
+        or opt["Size model"] != "isotropic"
+        or opt.get("phase_seeds")
+        or list(opt["Size"]) != [10.0]
+        or opt["Mustrain model"] != "isotropic"
+    ):
+        return None
+    pos, widths = resolved_widths(x, signal, mask)
+    if len(pos) < 5:
+        return None
+    theta = np.deg2rad((pos - payload["zero"]) / 2)
+    t, c = np.tan(theta), np.cos(theta)
+    v = opt["values"]
+    variance = v["U"] * t * t + v["V"] * t + v["W"]
+    if np.any(variance <= 0) or np.any(c <= 0):
+        return None
+    gaussian = np.sqrt(8 * np.log(2) * variance) / 100
+    # Invert the approximate Voigt FWHM only to seed the native solver.
+    ratio = gaussian / widths
+    lorentz = widths * (1 - ratio**2) / (0.5346 + np.sqrt(0.2166 + (0.5346**2 - 0.2166) * ratio**2))
+    instrument = (v["X"] / c + v["Y"] * t + v["Z"]) / 100
+    strain = np.rad2deg(opt["Mustrain"][0] * 1e-6 * t)
+    excess = (lorentz - instrument - strain) * c
+    median = float(np.median(excess))
+    if median < 0.015 or np.median(abs(excess - median)) > 0.25 * median:
+        return None
+    size = float(np.rad2deg(payload["lam"] * 1e-4) / median)
+    return size if 0.002 < size < 1.0 else None
+
+
 def fit(config, cancel, progress=None):
     from .peak_fitting.optimizer import _fit_masks, _weights, constrained_fit_cell
 
@@ -445,10 +595,17 @@ def fit(config, cancel, progress=None):
         payload["options"] = {**options, "refine": sorted(flags - axes)}
 
     if fullprof:
+        payload["cell_bounds"] = {
+            ("P1." + name if name in CELL else name): (item.lower, item.upper)
+            for name, item in p.items() if name.split(".")[-1] in CELL
+        }
         from .fullprof import execute as run
         from .fullprof import local_paths as paths
     else:
         run, paths = execute, local_paths
+    size_start = None if fullprof else _size_start(payload,config.x,config.y-baseline,mask)
+    if size_start is not None:
+        payload["options"] = {**payload["options"],"Size":[size_start]}
     kwargs = {"progress": progress} if progress else {}
     summary, data = run(
         paths(), payload, config.x, config.y - baseline, weights, cancel or Event(), **kwargs
@@ -458,6 +615,7 @@ def fit(config, cancel, progress=None):
         for k, v in p.items()
         if k in (*CELL, "wavelength", "zero_shift") or (k.startswith("P") and "." in k)
     }
+    flags.difference_update(summary.get("held", ()))
     values = summary["params"]
     for key, value in zip(CELL, summary["cell"], strict=True):
         if key in params:
@@ -516,6 +674,9 @@ def fit(config, cancel, progress=None):
         raise ValueError("Incomplete calculated intensities inside fit range")
     outside = ~(mask | excluded)
     calculated[outside] = np.nan
+    from .peak_fitting.optimizer import profile_mismatch
+    if mismatch := profile_mismatch(config.x,config.y-baseline-data["bg"],data["y"]-data["bg"],mask):
+        summary.setdefault("warnings",[]).append(mismatch)
     residual = config.y - calculated
     weighted = residual * np.sqrt(weights)
     denom = np.linalg.norm(config.y[mask] * np.sqrt(weights[mask]))
@@ -533,6 +694,8 @@ def fit(config, cancel, progress=None):
     message = f"{summary['version']} · {accounting} · {summary['message']}\n{info}"
     if scale != 1.:
         message += f"\nInitial lattice scale from strong peaks: {scale:.8g}"
+    if size_start is not None:
+        message += f"\nInitial crystallite size from peak widths: {size_start:.6g} µm"
     trace = summary.get("trace", "")
     if trace:
         message += "\n" + trace

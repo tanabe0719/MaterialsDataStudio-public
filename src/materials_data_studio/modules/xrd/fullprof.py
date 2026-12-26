@@ -407,6 +407,27 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     )
 
 
+def _bounds(key, cfg):
+    """Bounds on direct lengths and magnitudes, not signed tensor terms."""
+    if key.startswith("P") and "." in key:
+        axis = key.split(".")[-1]
+        if axis in AXES:
+            return cfg.get("cell_bounds", {}).get(
+                key, (1e-8, np.inf if axis in ("a", "b", "c") else 179.999999)
+            )
+    if key.startswith("Mustrain[") and cfg["options"]["Mustrain model"] != "generalized":
+        return 0.0, np.inf
+    if key == "SH/L":
+        return 0.0, np.inf
+    if (
+        key in ("Lam", "W", "I(L2)/I(L1)")
+        or key.endswith(("sigma²", "gamma"))
+        or key in ("Size[0]", "Size[1]", "Size[2]")
+    ):
+        return 1e-10, np.inf
+    return -np.inf, np.inf
+
+
 def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dict]:
     from scipy.optimize import least_squares
 
@@ -491,7 +512,9 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             candidate = initial.copy()
             j = names.index("P1.a")
             candidate[j] = proposal["a"]
-            if (1e-5 < abs(candidate[j]/initial[j]-1) < .01
+            lower_cell,upper_cell = _bounds(names[j],cfg)
+            if (lower_cell <= candidate[j] <= upper_cell
+                    and 1e-5 < abs(candidate[j]/initial[j]-1) < .01
                     and np.linalg.norm(residual(candidate)) < np.linalg.norm(residual(initial))):
                 initial = candidate
                 monitor.report("Accepted native cell proposal")
@@ -546,6 +569,9 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             )
             if flag_for(key) in ("Cell", "Lam"):
                 step = max(abs(trial[i]) * 1e-5, 1e-5)
+            if trial[i] + step > upper[i]:
+                left, right = trial[i]-lower[i], upper[i]-trial[i]
+                step = -min(step, left) if left > right else right
             trial[i] += step
             probes.append((i,step,trial))
 
@@ -584,20 +610,13 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         noise = float(np.median(np.abs(adjacent - np.median(adjacent)))) if len(adjacent) else 0.
         threshold = max(2.5*noise, maximum*1.e-4, np.finfo(float).eps) * np.median(root_weights)
 
-        lower = [
-            1e-10
-            if key in ("Lam", "W", "SH/L", "I(L2)/I(L1)")
-            or key.endswith(("sigma²", "gamma"))
-            or (key.startswith("Size[") and key[5] in "012")
-            else -np.inf
-            for key in names
-        ]
+        lower, upper = zip(*(_bounds(key, cfg) for key in names), strict=True)
         try:
             solution = least_squares(
                 residual,
                 initial,
                 jac=cast(Any, jac),
-                bounds=(lower, np.inf),
+                bounds=(lower, upper),
                 x_scale="jac",
                 loss="soft_l1" if robust else "linear",
                 f_scale=threshold if robust else 1.,
