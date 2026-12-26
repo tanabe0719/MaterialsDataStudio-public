@@ -26,6 +26,7 @@ class EngineMonitor:
         self.cpu = None
         self.offset = 0
         self.previous = None
+        self.measured_rwp = False
         self.cycle = 0
         self.pending = 0
         self.path: Path | None = None
@@ -52,7 +53,12 @@ class EngineMonitor:
     def iteration(self, stage, number, rwp):
         self.cycle = number
         label = f"{stage} {number}/{self.limit}"
-        if rwp is not None and math.isfinite(rwp):
+        if self.measured_rwp and self.name == "FullProf":
+            # The native cycle uses background-subtracted data, possibly
+            # also a different weighting. Never present it as the MDS score.
+            if rwp is not None and math.isfinite(rwp):
+                self.history.append(f"FullProf · internal Rwp {rwp:.5g}% · cycle {number}")
+        elif rwp is not None and math.isfinite(rwp):
             # GSAS-II clips histogram wR to 100% in its plotting callback.
             capped = self.name == "GSAS-II" and rwp >= 100
             label += f" · Rwp {'≥' if capped else ''}{rwp:.5g}%"

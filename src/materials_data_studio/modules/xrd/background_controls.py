@@ -31,6 +31,10 @@ class BackgroundEditor(QWidget):
         for key, label in (MODELS | (FP_MODELS if fp else {})).items():
             self.model.addItem(tr(label), key)
         layout.addWidget(self.model)
+        self.bkpos = QLineEdit("35")
+        self.bkpos.setToolTip("Bkpos (°)")
+        self.bkpos.setAccessibleName("Bkpos (°)")
+        layout.addWidget(self.bkpos)
         row = QHBoxLayout()
         self.title = QLabel()
         row.addWidget(self.title)
@@ -99,6 +103,7 @@ class BackgroundEditor(QWidget):
         mode = self.model.currentData()
         points = mode.endswith("interpolate") or mode in ("spline", "points")
         self.title.setText(tr("Points" if points else "Degree"))
+        self.bkpos.setVisible(mode == "pcr")
         self.filter_window.setVisible(mode == "filter")
         self.extra.setVisible(mode in ("debye", "spline", "points"))
         self.extra.clear()
@@ -134,6 +139,7 @@ class BackgroundEditor(QWidget):
 
     def load(self, options):
         mode = options.get("background_type", DEFAULT)
+        self.bkpos.setText(str(options.get("bkpos",35)))
         self.set_table(options.get("background_table"))
         self.model.setCurrentIndex(self.model.findData(mode))
         self.reset_model()
@@ -168,6 +174,10 @@ class BackgroundEditor(QWidget):
             if len(extra) != len(values) or any(a >= b for a, b in itertools.pairwise(extra)):
                 raise ValueError(tr("2θ positions (°)"))
             options["background_nodes"] = extra
+        if mode=="pcr":
+            options["bkpos"]=float(self.bkpos.text())
+            if not 0 < options["bkpos"] <= 180:
+                raise ValueError("Check Bkpos")
         if mode == "filter":
             options["filter_window"] = self.filter_window.value()
         if self.robust.isChecked():

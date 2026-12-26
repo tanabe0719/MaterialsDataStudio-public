@@ -14,6 +14,7 @@ MODELS = {
     "log interpolate": "Log interpolation",
 }
 FP_MODELS = {
+    "pcr": "FullProf polynomial (Bkpos)",
     "filter": "FullProf Fourier filter",
     "spline": "Cubic spline",
     "debye": "Polynomial + Debye",
@@ -41,6 +42,8 @@ def basis(x, limits, wavelength, options):
     u = 2 * (x - lo) / (hi - lo) - 1
     if mode in (DEFAULT, "filter"):
         return np.polynomial.chebyshev.chebvander(u, n - 1)
+    if mode == "pcr":
+        return np.polynomial.polynomial.polyvander(x / options.get("bkpos",35.) - 1, n-1)
     if mode == "chebyschev":
         return np.polynomial.polynomial.polyvander(u, n - 1)
     if mode == "cosine":

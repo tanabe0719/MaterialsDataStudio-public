@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from math import isfinite
+from typing import Any
 
 from PySide6.QtCore import QSettings, QThreadPool, Signal
 from PySide6.QtWidgets import (
@@ -35,6 +36,8 @@ from .gsas import CELL, DEFAULTS, defaults, expanded_flags, local_paths, probe
 
 class EngineSelector(QWidget):
     changed = Signal()
+    file_context: Any = None
+    file_result: Any = None
 
     def __init__(self):
         super().__init__()
@@ -217,13 +220,22 @@ class EngineDialog(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.profile_controls)
-        self.tabs.addTab(scroll, tr("Profiles & constraints"))
+        self.tabs.addTab(scroll, tr("Profiles & constraints").replace("&","&&"))
+        from .engine_file_controls import EngineFiles
+        self.files = EngineFiles(self,parent)
+        self.tabs.addTab(self.files,tr("Engine files"))
+        self.tabs.currentChanged.connect(self._files_changed)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _files_changed(self, *_):
+        if (self.tabs.currentWidget() is self.files and not self.files.dirty
+                and not self.files.listing.currentIndex() and getattr(self.files.selector,"file_context",None)):
+            self.files.run(self.files.refresh)
 
     def store_presets(self):
         self.storage.setValue("presets", json.dumps(self.presets))
@@ -268,6 +280,10 @@ class EngineDialog(QDialog):
         opt = self.presets.get(self.preset.currentText())
         if not opt:
             return
+        self.load_options(opt)
+
+    def load_options(self,opt):
+        self.files.load_scan(opt)
         self.load_solver(opt)
         self.profile_controls.load(opt)
         self.background_editor.load(opt)
@@ -419,6 +435,8 @@ class EngineDialog(QDialog):
                 else:
                     raise ValueError(key)
             self.profile_controls.collect(options)
+            if self.files.file_scan:
+                options["file_scan"] = deepcopy(self.files.file_scan)
         except ValueError as exc:
             QMessageBox.warning(self, self.backend, str(exc))
             return False
@@ -431,6 +449,11 @@ class EngineDialog(QDialog):
         return True
 
     def accept(self):
+        if self.files.dirty:
+            self.tabs.setCurrentWidget(self.files)
+            self.files.run(self.files.apply)
+            if self.files.dirty:
+                return
         if not self.collect():
             return
         if self.fp:

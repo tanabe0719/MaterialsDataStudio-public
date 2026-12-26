@@ -283,6 +283,8 @@ if free or terms or custom:
             os.chdir(temp)
             try:
                 result = calculate()
+                result[0]["_files"] = {name:Path(name).read_bytes()
+                    for name in ("fit.gpx","fit.lst","fit.instprm","data.xye") if Path(name).is_file()}
                 if len(last) >= 2:
                     last.pop(next(k for k in last if k != best[0]))
                 last[key] = result
@@ -331,6 +333,8 @@ if free or terms or custom:
         bounds=([1e-8]*len(free)+[-np.inf]*len(terms)+[rules[k]["lo"] if rules[k]["lo"] is not None else -np.inf for k in custom],[179.999999 if ids[0]>=3 else np.inf for _,ids in free]+[np.inf]*len(terms)+[rules[k]["hi"] if rules[k]["hi"] is not None else np.inf for k in custom]),
         max_nfev=cfg["outer_limit"])
     summary,hist,refs,phase_indices = trial(solution.x)
+    for filename, blob in summary.pop("_files",{}).items():
+        Path(filename).write_bytes(blob)
     summary["count"] += len(initial)
     summary["converged"] = summary["converged"] and bool(solution.success)
     summary["message"] = ("Profile constraints: " if custom else "Selected background terms (outer least squares): " if terms else "Selected cell axes (outer least squares): ") + solution.message + " " + summary["message"]

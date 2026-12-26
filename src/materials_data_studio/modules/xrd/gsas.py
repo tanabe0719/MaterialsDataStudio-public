@@ -310,6 +310,8 @@ def _run_worker(paths,payload,x,y,weights,cancel,timeout,progress):
             np.isfinite(a).all() for a in arrays.values()
         ):
             raise ValueError("GSAS-II returned invalid data or a different angular grid.")
+        from .engine_files import capture
+        summary["files"] = capture(folder, "GSAS-II")
         return summary, arrays
 
 
@@ -568,8 +570,9 @@ def _size_start(payload, x, signal, mask):
 
 
 def fit(config, cancel, progress=None):
+    from .engine_files import apply_scan, remember
     from .peak_fitting.optimizer import _fit_masks, _weights, constrained_fit_cell
-
+    config = apply_scan(config)
     mask, excluded = _fit_masks(config)
     if mask.sum() < 4 or not np.all(np.diff(config.x) > 0) or not np.isfinite(config.y).all():
         raise ValueError("GSAS-II requires finite data and increasing 2θ.")
@@ -681,6 +684,7 @@ def fit(config, cancel, progress=None):
             for name, item in p.items() if name.split(".")[-1] in CELL
         }
     if fullprof:
+        payload["_baseline"] = baseline
         from .fullprof import execute as run
         from .fullprof import local_paths as paths
     else:
@@ -806,7 +810,7 @@ def fit(config, cancel, progress=None):
         summary.get("evaluations", summary["cycles"]),
         summary["cycles"],
     )
-    return PeakFitResult(
+    result = PeakFitResult(
         params,
         groups,
         config.x,
@@ -820,3 +824,5 @@ def fit(config, cancel, progress=None):
         stats,
         warnings=summary.get("warnings", []),
     )
+    remember(result, summary.get("files") or data.get("files", {}))
+    return result

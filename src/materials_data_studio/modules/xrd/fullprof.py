@@ -395,10 +395,12 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
             ids.append(i)
     if set(ids) != set(range(len(cells))):
         raise ValueError("No FullProf reflections for one or more phases")
+    from .engine_files import capture
+    files = capture(folder, "FullProf") if monitor and not cfg.get("_native_cell") else {}
     return (
         version,
         cells,
-        dict(y=calculated, bg=bg, refs=np.array(refs), widths=widths, phase_indices=ids,
+        dict(files=files, y=calculated, bg=bg, refs=np.array(refs), widths=widths, phase_indices=ids,
              batch_cycles=monitor.cycle if monitor else 0, evaluation=monitor.trial if monitor else 0),
         "Convergence reached" in log,
     )
@@ -498,6 +500,8 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     outer_limit = outer_step_limit(cfg["options"], cfg["cycles"])
     count = 0
     monitor = EngineMonitor("FullProf", cfg["cycles"], progress, outer=bool(names))
+    monitor.measured_rwp = True
+    denominator = np.linalg.norm((y + cfg.get("_baseline", 0.))[mask]*np.sqrt(weights[mask]))
     maximum = float(np.max(np.abs(y[mask])))
     scale = 10000. / maximum if 0 < maximum < 1000 or maximum > 100000 else 1.
     cfg = {**cfg, "_monitor": monitor, "_intensity_scale": scale}
@@ -529,6 +533,11 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         return result
 
     observed, root_weights = y[mask], np.sqrt(weights[mask])
+
+    def report_score(calc, stage):
+        if denominator > 0:
+            score = np.linalg.norm((calc[mask]-observed)*root_weights)/denominator
+            monitor.report(f"{stage} · Rwp {100*score:.5g}%")
 
     def residual(vector):
         diff = evaluate(vector)[2]["y"][mask] - observed
@@ -574,6 +583,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         nonlocal count, previous, stable
         base = residual(vector)
         accepted = cache[vector.tobytes()]
+        report_score(accepted[2]["y"], "Accepted step")
         cache.clear()
         cache[vector.tobytes()] = accepted
         # Check only accepted iterates, never derivative probes or rejected steps.
@@ -698,7 +708,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             warnings = ["Parameter correlations unavailable: Jacobian decomposition failed."]
     converged = ok and (solution is None or solution.success)
     monitor.trial = data.get("evaluation", count)
-    monitor.report("Converged" if converged else "Not converged")
+    report_score(data["y"], "Converged" if converged else "Not converged")
     return dict(
         version="FullProf · " + version,
         cell=cells[0],

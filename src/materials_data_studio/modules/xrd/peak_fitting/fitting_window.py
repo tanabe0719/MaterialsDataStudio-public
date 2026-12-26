@@ -343,6 +343,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.background_mode = QComboBox()
         self.background_mode.addItem("No background", "current")
         self.background_mode.addItem("arPLS background", "arpls")
+        self.background_mode.setCurrentIndex(1)
         self.background_mode.setToolTip(
             "Optional arPLS background. Raw data are retained."
         )
@@ -533,6 +534,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         selection_form.addRow(method)
         from ..gsas_controls import EngineSelector
         self.engine = EngineSelector()
+        self.engine.file_context = lambda: self._configuration(defer=True)
+        self.engine.file_result = lambda: self._result
         self.engine.changed.connect(self._engine_changed)
         selection_form.addRow(tr("Le Bail engine"), self.engine)
         selection_form.addRow(ui.heading("Crystal phases"))
@@ -1604,7 +1607,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self._pending_fit_state = None
         self.undo_fit_button.setEnabled(False)
         self._set_result_actions(False)
-        self.background_mode.setCurrentIndex(self.background_mode.findData("current"))
+        self.background_mode.setCurrentIndex(self.background_mode.findData("arpls"))
         if self.engine.value():
             self.engine.switch(self.engine.engine.currentIndex())
         self._reset_fit_inputs()

@@ -427,6 +427,8 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         ui.compact(form)
         from .gsas_controls import EngineSelector
         self.engine = EngineSelector()
+        self.engine.file_context = self._file_configuration
+        self.engine.file_result = self.selected_result
         self.engine.changed.connect(self.strategy_changed)
         form.addRow(tr("Le Bail engine"), self.engine)
         edit = button("Edit Strategy…", self.edit_strategy)
@@ -1147,6 +1149,18 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
     def update_view(self, *_args):
         if not self.rendering:
             (self.draw_pattern, self.draw_trends, self.draw_results, self.draw_map)[self.tabs.currentIndex()]()
+
+    def _file_configuration(self):
+        from threading import Event
+
+        from .sequential import configuration
+
+        row = next((r for r in self.sequence.patterns if r.dataset_id == self.selected()), None)
+        if row is None:
+            raise ValueError(tr("Select a pattern first."))
+        dataset, phase, options = self.inputs(row)
+        config, _ = configuration(dataset, phase, options, row, [], Event())
+        return replace(config, le_bail_cycles=sum(s.cycles for s in options.stages if s.enabled))
 
     def selected_result(self):
         key = self.selected()

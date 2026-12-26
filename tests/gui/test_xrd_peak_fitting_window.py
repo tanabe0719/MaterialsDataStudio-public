@@ -189,7 +189,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert window.phase_combo.count() == 1
     assert "zero_shift" in window._parameter_rows
     assert window.background_mode.count() == 2
-    assert window.background_mode.currentData() == "current"
+    assert window.background_mode.currentData() == "arpls"
     assert window.reflection_table.rowCount() == 3
     area_row = window._parameter_rows["area_1"]
     assert window.parameter_table.cellWidget(area_row, 0) is None
@@ -435,7 +435,12 @@ def test_peak_fit_uses_raw_counts_before_main_background(qtbot):
     qtbot.addWidget(window)
     config = window._configuration()
     np.testing.assert_array_equal(config.y, raw)
-    assert not np.any(config.current_background)
+    from materials_data_studio.modules.xrd.background import arpls_background
+    np.testing.assert_allclose(config.current_background,arpls_background(raw,
+        smoothness=window.arpls_smoothness.value(), convergence_ratio=window.arpls_ratio.value(),
+        max_iterations=window.arpls_iterations.value()))
+    window.background_mode.setCurrentIndex(0)
+    assert not np.any(window._configuration().current_background)
     assert observed.metadata["background_enabled"]
 
 

@@ -559,6 +559,10 @@ class StrategyDialog(QDialog):
 
             # Reuse the engine's live widgets and validation. Installation paths
             # remain local to Settings and are never written into a strategy.
+            context = getattr(parent, "_file_configuration", None)
+            if context:
+                self.file_context = lambda: replace(context(), le_bail_cycles=self.external_cycles.value())
+                self.file_result = getattr(parent, "selected_result", None)
             self.external = EngineDialog(strategy.gsas, self)
             self.external.tabs.removeTab(0)
             self.external.tabs.setCurrentIndex(0)
@@ -704,6 +708,10 @@ class StrategyDialog(QDialog):
             numbers[key] = value
         engine = self.strategy.gsas
         if self.external is not None:
+            if self.external.files.dirty:
+                self.external.files.run(self.external.files.apply)
+                if self.external.files.dirty:
+                    raise ValueError(tr("Check the engine parameters."))
             if not self.external.collect():
                 raise ValueError(tr("Check the engine parameters."))
             engine = self.external.options
