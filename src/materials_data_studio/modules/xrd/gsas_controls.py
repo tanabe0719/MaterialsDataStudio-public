@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -141,6 +142,19 @@ class EngineDialog(QDialog):
         self.entries = {}
         self.choices = {}
         form = self.page("Instrument")
+        self.speed_mode = QComboBox()
+        for label in (("Fast", "Standard", "High precision") if self.fp else ("Standard", "High precision")):
+            self.speed_mode.addItem(tr(label), label)
+        self.outer_limit = QSpinBox()
+        self.outer_limit.setRange(0, 1000)
+        self.outer_limit.setSpecialValueText(tr("Automatic"))
+        self.outer_limit.setToolTip(tr("Automatic uses at least four steps and doubles the budget for High precision. Each step may need several engine calls."))
+        self.load_solver(options)
+        form.addRow(tr("Outer refinement"), self.speed_mode)
+        form.addRow(tr("Outer step limit"), self.outer_limit)
+        note = QLabel(tr("Fast reuses local background derivatives. Standard recalculates them. High precision uses tighter tolerances." if self.fp else "Outer settings apply only to partially refined cells or background coefficients."))
+        note.setWordWrap(True)
+        form.addRow(note)
         note = QLabel(
             tr(
                 "Le Bail extracts Fobs². Use Cell or HStrain independently. Lam applies to single wavelengths and the ratio to doublets."
@@ -238,10 +252,16 @@ class EngineDialog(QDialog):
             self.preset.removeItem(self.preset.currentIndex())
             self.store_presets()
 
+    def load_solver(self, options):
+        i = self.speed_mode.findData(options.get("speed_mode", "Standard"))
+        self.speed_mode.setCurrentIndex(i if i >= 0 else self.speed_mode.findData("Standard"))
+        self.outer_limit.setValue(options.get("outer_limit", 0))
+
     def load_preset(self):
         opt = self.presets.get(self.preset.currentText())
         if not opt:
             return
+        self.load_solver(opt)
         self.background_editor.load(opt)
         for key, choice in self.choices.items():
             choice.setCurrentText(opt[key])
@@ -342,6 +362,8 @@ class EngineDialog(QDialog):
 
         try:
             options = defaults()
+            options["speed_mode"] = self.speed_mode.currentData()
+            options["outer_limit"] = self.outer_limit.value()
             if self.fp:
                 options["backend"] = "FullProf"
             options["refine"] = [

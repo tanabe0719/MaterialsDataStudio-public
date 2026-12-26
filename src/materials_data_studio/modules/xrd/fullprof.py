@@ -14,7 +14,14 @@ from typing import Any, cast
 
 import numpy as np
 
-from .gsas import defaults, expanded_flags, flag_for, refinement_key, write_measurement
+from .gsas import (
+    defaults,
+    expanded_flags,
+    flag_for,
+    outer_step_limit,
+    refinement_key,
+    write_measurement,
+)
 from .le_bail_phases import AXES
 
 
@@ -304,6 +311,10 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     ]
     if filtering:
         header[-2:] = [str(int(opt["filter_window"]))]
+    if cfg.get("_native_cell"):
+        # Conventional cubic cell: one shared parameter for a, b and c.
+        header[5] = "1"
+        lines[8] = "11 11 11 0 0 0"
     (folder / "fit.pcr").write_text("\n".join(header + lines) + "\n", encoding="ascii")
     monitor = cfg.get("_monitor")
     if monitor:
@@ -339,6 +350,13 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
     )
     if proc.returncode or "Normal end" not in log:
         raise ValueError("FullProf: " + log[-650:])
+    if cfg.get("_native_cell"):
+        import re
+        report = (folder / "fit.out").read_text(errors="replace")
+        match = re.findall(r"Cell_A_ph1_pat1\s+([-+.0-9Ee]+)\s*\(",report)
+        if not match:
+            raise ValueError("FullProf did not return a refined cubic cell")
+        cfg["_native_cell"]["a"] = float(match[-1])
     version = next(
         (line.strip(" *=>") for line in console.splitlines() if "Version" in line), "FullProf"
     )
@@ -403,13 +421,28 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     mask = (x >= cfg["range"][0]) & (x <= cfg["range"][1])
     for lo, hi in cfg["excluded"]:
         mask &= (x < lo) | (x > hi)
-    deadline = time.monotonic() + 3600
+    deadline = cfg.get("_deadline", time.monotonic() + 3600)
+    from concurrent.futures import ThreadPoolExecutor
+    from os import cpu_count
+
+    from .external_background import basis
+
+    mode = cfg["options"].get("speed_mode", "Standard")
+    outer_limit = outer_step_limit(cfg["options"], cfg["cycles"])
     count = 0
     monitor = EngineMonitor("FullProf", cfg["cycles"], progress, outer=bool(names))
     maximum = float(np.max(np.abs(y[mask])))
     scale = 10000. / maximum if 0 < maximum < 1000 or maximum > 100000 else 1.
     cfg = {**cfg, "_monitor": monitor, "_intensity_scale": scale}
     cache = {}
+
+    def launch(vector, context):
+        if cancel.is_set():
+            from .peak_fitting.optimizer import FitCancelledError
+            raise FitCancelledError("Fit cancelled by user.")
+        trial_params = {**p, **dict(zip(names, vector, strict=True))}
+        with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
+            return batch(Path(tmp), exe, context, trial_params, x, y, weights, cancel, deadline)
 
     def evaluate(vector):
         nonlocal count
@@ -420,8 +453,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         count += 1
         monitor.trial = count
         monitor.report("Starting batch")
-        with tempfile.TemporaryDirectory(prefix="mds-fp-") as tmp:
-            result = batch(Path(tmp), exe, cfg, p, x, y, weights, cancel, deadline)
+        result = launch(vector, cfg)
         # Keep the base evaluation throughout finite differencing. The final
         # accepted vector often matches it, saving one entire process launch.
         if len(cache) >= 2:
@@ -439,13 +471,65 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
 
     initial = np.array([p[key] for key in names], float)
 
+    bg_columns = [i for i,key in enumerate(names) if key.startswith("Background[")]
+    linear = bool(bg_columns) and cfg["options"].get("background_type") != "filter"
+    # A native Jbt=2 proposal is never used directly for reporting. Verify
+    # it on the same objective with the cell locked before accepting it.
+    if (mode == "Fast" and "P1.a" in names and len(cfg["models"]) == 1
+            and cfg["models"][0]["system"] == "cubic" and not cfg["excluded"]
+            and not any(p[f"HStrain[{j}]"] for j in range(6))
+            and not (p["Z"] or "Z" in flags or "HStrain" in flags)
+            and all(cfg["options"][k+" model"]=="isotropic" for k in ("Size","Mustrain"))
+            and cfg["options"].get("background_type") != "filter"
+            and not cfg["options"].get("robust_profile")):
+        proposal = {"a": p["P1.a"]}
+        try:
+            count += 1
+            monitor.trial = count
+            monitor.report("Native cell refinement")
+            launch(initial, {**cfg, "_native_cell":proposal})
+            candidate = initial.copy()
+            j = names.index("P1.a")
+            candidate[j] = proposal["a"]
+            if (1e-5 < abs(candidate[j]/initial[j]-1) < .01
+                    and np.linalg.norm(residual(candidate)) < np.linalg.norm(residual(initial))):
+                initial = candidate
+                monitor.report("Accepted native cell proposal")
+        except (OSError,ValueError):
+            monitor.report("Using initial cell")
+    reuse = {}
+    previous: tuple[np.ndarray, float] | None = None
+    stable = 0
+
     def jac(vector):
+        nonlocal count, previous, stable
         base = residual(vector)
         accepted = cache[vector.tobytes()]
         cache.clear()
         cache[vector.tobytes()] = accepted
-        changes = []
+        # Check only accepted iterates, never derivative probes or rejected steps.
+        if previous is not None and mode == "Fast" and not cfg["options"].get("robust_profile"):
+            last, norm = previous
+            change = abs(np.linalg.norm(base) - norm) / max(norm, 1e-30)
+            step_norm = np.max(abs(vector-last) / np.maximum(1.,abs(last)))
+            stable = stable + 1 if change < 1e-6 and step_norm < 1e-5 else 0
+            if stable >= 2 and accepted[3]:
+                raise _Plateau(vector.copy())
+        previous = vector.copy(), float(np.linalg.norm(base))
+        changes = np.empty((len(base),len(names)))
+        probes = []
+        if linear and mode == "Fast":
+            matrix = basis(x[mask],cfg["range"],p.get("Lam",cfg["lam"]),cfg["options"])
+            for i in bg_columns:
+                changes[:,i] = matrix[:,int(names[i][11:-1])] * root_weights
         for i, key in enumerate(names):
+            if linear and i in bg_columns and mode == "Fast" and i in reuse:
+                origin, correction, age = reuse[i]
+                drift = abs(vector-origin) / np.maximum(1.,abs(origin))
+                if age < 2 and np.max(drift) < .02:
+                    changes[:,i] += correction
+                    reuse[i] = origin, correction, age + 1
+                    continue
             trial = vector.copy()
             step = max(
                 abs(trial[i]) * 1e-4,
@@ -463,8 +547,33 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             if flag_for(key) in ("Cell", "Lam"):
                 step = max(abs(trial[i]) * 1e-5, 1e-5)
             trial[i] += step
-            changes.append((residual(trial) - base) / step)
-        return np.column_stack(changes)
+            probes.append((i,step,trial))
+
+        def differentiate(probe):
+            i, step, trial = probe
+            # Separate files, parameters and monitors. Only the parent reports UI events.
+            result = launch(trial, {**cfg, "_monitor": None})
+            diff = (result[2]["y"][mask]-observed)*root_weights
+            if not np.isfinite(diff).all():
+                raise ValueError("FullProf returned non-finite derivatives")
+            return i, (diff-base) / step
+
+        if probes:
+            workers = min(4, len(probes), max(1,(cpu_count() or 2)//2))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for i, column in pool.map(differentiate, probes):
+                    count += 1
+                    monitor.trial = count
+                    monitor.report("Profile derivatives")
+                    if linear and mode == "Fast" and i in bg_columns:
+                        # Exact linear background plus the local response of
+                        # extracted reflection intensities to that coefficient.
+                        reuse[i] = vector.copy(), column-changes[:,i], 0
+                    changes[:,i] = column
+        return changes
+
+    class _Plateau(Exception):
+        pass
 
     solution = None
     if names:
@@ -483,28 +592,41 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
             else -np.inf
             for key in names
         ]
-        solution = least_squares(
-            residual,
-            initial,
-            jac=cast(Any, jac),
-            bounds=(lower, np.inf),
-            x_scale="jac",
-            loss="soft_l1" if robust else "linear",
-            f_scale=threshold if robust else 1.,
-            max_nfev=max(4, cfg["cycles"]),
-            ftol=1e-5,
-            xtol=1e-6,
-        )
+        try:
+            solution = least_squares(
+                residual,
+                initial,
+                jac=cast(Any, jac),
+                bounds=(lower, np.inf),
+                x_scale="jac",
+                loss="soft_l1" if robust else "linear",
+                f_scale=threshold if robust else 1.,
+                max_nfev=outer_limit,
+                ftol=1e-7 if mode == "High precision" else 1e-5,
+                xtol=1e-8 if mode == "High precision" else 1e-6,
+            )
+        except _Plateau as stop:
+            from scipy.optimize import OptimizeResult
+            solution = OptimizeResult(x=stop.args[0], jac=None, success=True,
+                                      message="Stable weighted residual and parameter steps")
     version, cells, data, ok = evaluate(solution.x if solution is not None else initial)
+    if mode == "Fast" and names and (not ok or (solution is not None and not solution.success)):
+        monitor.report("Verifying with full derivatives")
+        options = {**cfg["options"], "speed_mode":"Standard"}
+        retry, data = execute(paths,{**cfg,"options":options,"_deadline":deadline},x,y,weights,cancel,progress)
+        retry["message"] = "Standard verification after Fast mode. " + retry["message"]
+        retry["evaluations"] += count
+        retry["trace"] = monitor.log()+"\n"+retry["trace"]
+        return retry,data
     output = {k: v for k, v in p.items() if not k.startswith("P1.")}
     warnings = []
-    if solution is not None and len(names) > 1:
+    if solution is not None and solution.jac is not None and len(names) > 1:
         try:
             # Use the already evaluated weighted Jacobian, never rerun the fit.
             _, singular, vt = np.linalg.svd(solution.jac, full_matrices=False)
             if len(singular) == len(names) and singular[-1] > singular[0] * max(solution.jac.shape) * np.finfo(float).eps:
-                basis = vt.T / singular
-                warnings = correlations(names, basis @ basis.T)
+                covariance_root = vt.T / singular
+                warnings = correlations(names, covariance_root @ covariance_root.T)
             else:
                 warnings = ["Parameter correlations unavailable: rank-deficient Jacobian."]
         except np.linalg.LinAlgError:

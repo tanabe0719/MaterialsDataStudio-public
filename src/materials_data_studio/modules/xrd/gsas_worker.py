@@ -217,6 +217,7 @@ if free or terms:
     for lo,hi in cfg["excluded"]:
         use &= (xy[:,0] < lo) | (xy[:,0] > hi)
     last = {}
+    best = [None, np.inf]
     def trial(vector):
         for (i,indices),value in zip(free,vector[:len(free)]):
             for j in indices:
@@ -234,24 +235,34 @@ if free or terms:
             os.chdir(temp)
             try:
                 result = calculate()
-                last.clear()
+                if len(last) >= 2:
+                    last.pop(next(k for k in last if k != best[0]))
                 last[key] = result
                 return result
             finally:
                 os.chdir(root)
     def residual(vector):
         _, result, _, _ = trial(vector)
-        return (result.getdata("Ycalc").data[use]-xy[use,1])/xy[use,2]
+        diff = (result.getdata("Ycalc").data[use]-xy[use,1])/xy[use,2]
+        cost = np.dot(diff,diff)
+        if cost < best[1]:
+            best[:] = [vector.tobytes(),cost]
+        return diff
     initial = np.array([cfg["models"][i]["cell"][indices[0]] for i,indices in free] + [options["Background"][idx] for idx in terms], dtype=float)
+    # Keep GSAS-II's complete response, including coupled intensity extraction.
+    # Cache the base histogram for the final result as well as the latest probe.
+    precise = options.get("speed_mode") == "High precision"
     solution = least_squares(residual,initial,diff_step=1e-5,x_scale="jac",
+        ftol=1e-10 if precise else 1e-8, xtol=1e-10 if precise else 1e-8,
         bounds=([1e-8]*len(free)+[-np.inf]*len(terms),[179.999999 if ids[0]>=3 else np.inf for _,ids in free]+[np.inf]*len(terms)),
-        max_nfev=max(4,cfg["cycles"]))
+        max_nfev=cfg["outer_limit"])
     summary,hist,refs,phase_indices = trial(solution.x)
     summary["count"] += len(initial)
     summary["converged"] = summary["converged"] and bool(solution.success)
     summary["message"] = ("Selected background terms (outer least squares): " if terms else "Selected cell axes (outer least squares): ") + solution.message + " " + summary["message"]
 else:
     summary,hist,refs,phase_indices = calculate()
+summary["evaluations"] = trial_number
 Path("result.json").write_text(json.dumps(summary,allow_nan=False,default=float),encoding="utf-8")
 np.savez("result.npz",x=hist.getdata("X").data,y=hist.getdata("Ycalc").data,
          bg=hist.getdata("Background").data,refs=refs[:,:10],phase_indices=phase_indices,

@@ -115,6 +115,15 @@ def write_measurement(path, x, y, weights, *, header="", fmt="%.17g"):
                 np.savetxt(stream, matrix, fmt=fmt)
 
 
+def outer_step_limit(options, cycles):
+    """Budget for accepted/trial vectors, independent of internal Le Bail cycles."""
+    explicit = int(options.get("outer_limit", 0))
+    if not 0 <= explicit <= 1000:
+        raise ValueError("Invalid outer refinement limit")
+    factor = 2 if options.get("speed_mode") == "High precision" else 1
+    return explicit or max(4, cycles) * factor
+
+
 def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
     from .peak_fitting.optimizer import FitCancelledError
 
@@ -122,6 +131,7 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
         raise FitCancelledError("Fit cancelled by user.")
     from .external_background import prepare
     payload = prepare(payload, x, y, weights)
+    payload = {**payload, "outer_limit": outer_step_limit(payload["options"],payload["cycles"])}
     python, base, package = installation(*paths)
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
@@ -155,7 +165,7 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
             from .engine_monitor import EngineMonitor
 
             monitor = EngineMonitor("GSAS-II", payload["cycles"], progress,
-                                    outer=bool(payload.get("free_axes")), refine=bool(payload["options"]["refine"]))
+                                    outer=bool(payload.get("free_axes")) or any(k.startswith("Background[") for k in payload["options"]["refine"]), refine=bool(payload["options"]["refine"]))
             monitor.attach(folder / "cycles.jsonl")
             while process.poll() is None:
                 monitor.poll(process)
@@ -516,6 +526,10 @@ def fit(config, cancel, progress=None):
                   if fullprof else f"Le Bail {summary.get('extracted', config.le_bail_cycles)}")
     if not fullprof and summary.get("refined"):
         accounting += f" · Refinement {summary['cycles'] or 'unavailable'}"
+    if not fullprof and summary.get("evaluations",1)>1:
+        accounting += f" · Evaluations {summary['evaluations']}"
+    if fullprof or summary.get("evaluations",1)>1:
+        accounting += f" · {options.get('speed_mode','Standard')} · Outer limit {outer_step_limit(options, config.le_bail_cycles)}"
     message = f"{summary['version']} · {accounting} · {summary['message']}\n{info}"
     if scale != 1.:
         message += f"\nInitial lattice scale from strong peaks: {scale:.8g}"
