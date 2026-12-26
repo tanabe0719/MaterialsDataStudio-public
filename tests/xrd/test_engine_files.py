@@ -77,7 +77,9 @@ def test_live_controls_and_checkpoint(window, qtbot, index):
         assert dlg.options["file_scan"]["cycles"] == 13
     else:
         assert float(dlg.entries["U"].text()) == 2.7
-    cfg, doc = editor.context()
+    context = editor.context()
+    assert context is not None
+    cfg, doc = context
     chk = files.checkpoint(doc)
     state = files.restore(chk, doc, cfg)
     assert state["file_scan"]["cycles"] == doc["cycles"]

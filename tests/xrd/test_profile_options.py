@@ -16,7 +16,7 @@ from materials_data_studio.modules.xrd.profile_options import (
 )
 
 
-def payload():
+def payload() -> dict:
     model = dict(group="P m -3 m", system="cubic", cell=[4.0, 4.0, 4.0, 90.0, 90.0, 90.0])
     return dict(
         models=[model], options=gsas.defaults(), lam=1.54, zero=0.0, doublet=False, cycles=8
