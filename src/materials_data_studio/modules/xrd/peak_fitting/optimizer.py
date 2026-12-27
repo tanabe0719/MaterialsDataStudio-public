@@ -810,8 +810,9 @@ def fit_pattern(
     if configuration.gsas:
         if stage:
             stage(f"Starting {configuration.gsas.get('backend', 'GSAS-II')}…")
+        from ..fit_quality import screen_residual
         from ..gsas import fit
-        return fit(configuration, cancel_event, configuration.external_progress)
+        return screen_residual(fit(configuration, cancel_event, configuration.external_progress))
     if stage:
         stage("Preparing optimizer…")
     from scipy.optimize import least_squares
@@ -1212,7 +1213,7 @@ def fit_pattern(
         group.fitted_d_a = float(spacing)
         group.fitted_area = max(0.0, float(area))
         group.fwhm_deg = fwhm
-        group.status = "Fitted" if success else "Not converged"
+        group.status = "Fitted" if success and le_bail_converged is not False else "Not converged"
 
     if mismatch := profile_mismatch(x, observed-last_linear.background,
                                     last_linear.calculated-last_linear.background, fit_mask):
@@ -1277,7 +1278,9 @@ def fit_pattern(
         raise AnalysisError(
             "The fit is underdetermined: observations must exceed refined parameters."
         )
-    return PeakFitResult(
+    from ..fit_quality import screen_residual, weighted_metrics
+    weighted_metrics(statistics, configuration, last_linear.calculated, last_linear.background, fit_mask, weights)
+    return screen_residual(PeakFitResult(
         parameters,
         groups,
         x,
@@ -1292,4 +1295,4 @@ def fit_pattern(
         warnings,
         correlation_names,
         correlation_matrix,
-    )
+    ))

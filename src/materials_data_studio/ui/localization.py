@@ -870,12 +870,40 @@ JA.update({
 })
 
 
+JA.update({
+    "Unexplained":"未説明ピーク数","Shared fixed":"系列共通・固定","Enter a reference value for shared parameters.":"系列共通パラメータには基準値を入力してください。",
+    "Input or fit range changed. Comparison unavailable.":"データまたは解析範囲が変更されたため比較できません。",
+    "Phase addition needs independent confirmation. Compare residuals and parameter correlations.":"追加相は独立に検証してください。残差とパラメータ間の相関も比較してください。",
+    "Diagnostics":"診断", "Correlations":"相関行列", "Unexplained peaks":"未説明ピーク",
+    "Search residual peaks":"残差を相検索へ", "Add phases to fit":"解析に相を追加",
+    "Net Rwp":"背景除去後の Rwp", "Lag-1 residual correlation":"残差の自己相関（ラグ1）",
+    "Maximum |residual / σ|":"最大 |残差 / σ|", "Optimizer":"数値最適化","Succeeded":"成功",
+    "Intensity extraction":"強度分配","Before phase addition":"相の追加前","Metric":"評価指標",
+    "No quality flags":"品質判定で警告なし","Use external stages":"外部エンジンで段階精密化を使用",
+    "Only parameters enabled in engine settings can refine.":"エンジン設定で有効にした項目のみ精密化します。",
+    "Anomalies only":"異常のみ","Retry anomalies":"異常のあるパターンを再解析","Error bars":"誤差棒",
+    "Rollback":"前段階に戻す","Linked":"連動","Refinement in progress":"精密化中です",
+    "Check the starting cell and increase intensity cycles.":"格子初期値を確認し、強度分配サイクルを増やしてください。",
+    "Check the background, instrument profile and missing phases.":"背景、装置プロファイル、未考慮の相を確認してください。",
+    "Verify parameter units and bounds before retrying.":"再試行前に単位と上下限を確認してください。",
+    "Strong correlation. Fix redundant parameters and refine in stages.":"強い相関があります。重複する変数を固定し段階精密化してください。",
+    "Too few observations per parameter. Reduce the model.":"観測点数に対し変数が多すぎます。モデルを簡略化してください。",
+    "Check systematic shifts before adding a phase. Lower Rwp alone is not evidence of a phase.":"相追加前に系統的なずれを確認してください。Rwpの低下だけでは相の存在を確定できません。",
+})
+
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text
     if text in JA:
         return JA[text]
     for pattern, replacement in (
+        (r"^(.+): very weak extracted intensities.*$", r"\1：抽出強度がごく小さいため、独立した反射を確認してください。"),
+        (r"^(.+) outside bounds: (.+)$", r"\1 が設定範囲外です（\2）"),
+        (r"^(.+): possible phase disappearance.*$", r"\1：相消失候補。重なりと強度スケールを確認してください。"),
+        (r"^(.+): possible fit anomaly.*$", r"\1：フィット異常候補。背景とピーク幅を確認してください。"),
+        (r"^(.+): possible phase transition.*$", r"\1：相転移または指数付けの誤りの候補。前後と比較してください。"),
+        (r"^(.+): Lattice parameters or cell volume changed abruptly.*$", r"\1：格子定数または体積が急変しました。"),
         (r"^Rwp ([\d.]+%) exceeds the quality threshold of ([\d.]+%)\.$", r"Rwp \1 が品質判定の上限 \2 を超えています。"),
         (r"^Optimizer did not converge: (.+)$", r"最適化が収束しませんでした（\1）。"),
         (r"^Le Bail did not stabilize within (\d+) cycles\.$", r"Le Bail解析が\1サイクル以内に安定しませんでした。"),

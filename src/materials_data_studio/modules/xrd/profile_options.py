@@ -250,6 +250,7 @@ def compile_gsas(payload):
                     lim[k] = (0.001, 10.0)
                 if name == "Mustrain" and o["Mustrain model"] != "generalized":
                     lim[k] = (0.0, np.inf)
+    lim.update(payload.get("instrument_bounds", {}))
     lim["SH/L"] = (0.002, np.inf)
     compiled = plan(rules, values, lim)
     for item in compiled.values():

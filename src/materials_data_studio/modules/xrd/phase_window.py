@@ -592,7 +592,10 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
 
     def showEvent(self, event) -> None:
         if not event.spontaneous() and not self._busy and self.dataset_combo.currentData():
-            if self.current_results() or (self.matched_signature and self.matched_peaks == self.peaks
+            if getattr(self,"residual_transfer",False) and self._step1_ready:
+                self._buttons()
+                self.tabs.setCurrentIndex(1)
+            elif self.current_results() or (self.matched_signature and self.matched_peaks == self.peaks
                     and not self.results and self.peaks and self.detection_current()):
                 self._step1_ready = True
                 self._buttons()

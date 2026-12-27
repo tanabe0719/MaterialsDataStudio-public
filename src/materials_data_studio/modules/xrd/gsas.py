@@ -129,6 +129,9 @@ def _scale_profile(options, factor):
     """Rescale only terms expressed in observed intensity units."""
     out = dict(options)
     out["Background"] = [v * factor for v in options["Background"]]
+    if options.get("sequence_bounds"):
+        out["sequence_bounds"] = {k: [v*factor for v in pair] if k.startswith("Background[") else pair
+                                  for k,pair in options["sequence_bounds"].items()}
     out["peaks"] = [[pos, area * factor, sig, gam] for pos, area, sig, gam in options["peaks"]]
     out["debye"] = [[a * factor, r, u] for a, r, u in options.get("debye", [])]
     return out
@@ -138,6 +141,9 @@ def _restore_profile(summary, data, factor):
     for key in ("bg", "y"):
         data[key] /= factor
     data["refs"][:, 8:10] /= factor
+    if summary.get("outer_cov"):
+        scale=np.array([1/factor if k.startswith("Background[") else 1. for k in summary["outer_names"]])
+        summary["outer_cov"]=(np.asarray(summary["outer_cov"])*np.outer(scale,scale)).tolist()
     for key in summary["params"]:
         if (
             key.startswith("Background[")
@@ -183,7 +189,7 @@ def execute(paths, payload, x, y, weights, cancel, timeout=3600, progress=None):
         tab=table_baseline(payload["options"],x,mask)
         payload={**payload,"measured_bg":tab.tolist()}
     payload = prepare(payload, x, y-tab*payload.get("terms",{}).get("BF mult",{}).get("value",1.), weights)
-    payload = {**payload, "outer_limit": outer_step_limit(payload["options"], payload["cycles"])}
+    payload = {**payload, "outer_limit": min(payload.get("stage_limit",100000),outer_step_limit(payload["options"], payload["cycles"]))}
     options = payload["options"]
     lo, hi = payload["range"]
     use = (x >= lo) & (x <= hi)
@@ -302,7 +308,7 @@ def _run_worker(paths,payload,x,y,weights,cancel,timeout,progress):
             )
         summary = json.loads((folder / "result.json").read_text(encoding="utf-8"))
         from .engine_monitor import correlations
-        summary["warnings"] = correlations(summary.pop("cov_names", []), summary.pop("covariance", None))
+        summary["warnings"] = correlations(summary.get("cov_names", []), summary.get("covariance"))
         summary["trace"] = monitor.log()
         with np.load(folder / "result.npz", allow_pickle=False) as output:
             arrays = dict(output)
@@ -585,6 +591,21 @@ def fit(config, cancel, progress=None):
     doublet = config.radiation == DOUBLET
     options = config.gsas
     flags = set(options["refine"])
+    if options.get("backend")!="FullProf" and options.get("sequence_bounds"):
+        bounds=options["sequence_bounds"]
+        if "Background" in flags and any(name.startswith("Background[") for name in bounds):
+            flags=parameter_flags(options)
+        rules={**options.get("rules",{})}
+        for key,(lo,hi) in bounds.items():
+            if key not in flags or key not in options["values"]:
+                continue
+            rule=rules.get(key,{"refine":True})
+            rules[key]={**rule,"min":max(lo,rule["min"]) if rule.get("min") is not None else lo,
+                        "max":min(hi,rule["max"]) if rule.get("max") is not None else hi}
+        options={**options,"rules":rules}
+    for key,item in p.items():
+        if (key in (*CELL,"wavelength","zero_shift") or key.split(".")[-1] in CELL) and not item.lower<=item.value<=item.upper:
+            raise ValueError(f"{key} lies outside its displayed bounds.")
     if doublet:
         flags.discard("Lam")
     else:
@@ -616,6 +637,7 @@ def fit(config, cancel, progress=None):
         range=config.fit_range,
         excluded=config.excluded_ranges,
         cycles=config.le_bail_cycles,
+        intensity_tol=config.le_bail_tolerance,
         doublet=doublet,
         lam=CU_ALPHA1 if doublet else p["wavelength"].value,
         lam2=CU_ALPHA2,
@@ -678,7 +700,10 @@ def fit(config, cancel, progress=None):
         payload["free_axes"] = free
         payload["options"] = {**options, "refine": sorted(flags - axes - {"Cell"})}
 
-    if fullprof or cell_rules:
+    payload["instrument_bounds"] = {label: (p[key].lower,p[key].upper) for label,key in (("Zero","zero_shift"),("Lam","wavelength"))}
+    if "stage_tol" in options:
+        payload.update(stage_tol=options["stage_tol"], stage_limit=config.max_evaluations)
+    if fullprof or cell_rules or axes or "Cell" in flags:
         payload["cell_bounds"] = {
             ("P1." + name if name in CELL else name): (item.lower, item.upper)
             for name, item in p.items() if name.split(".")[-1] in CELL
@@ -696,6 +721,20 @@ def fit(config, cancel, progress=None):
     summary, data = run(
         paths(), payload, config.x, config.y - baseline, weights, cancel or Event(), **kwargs
     )
+    # Native whole-cell refinement does not enforce direct-axis intervals.
+    # Retry only escaped free terms through the constrained outer solver.
+    if not fullprof:
+        output = {**dict(zip(CELL,summary["cell"],strict=True)), **summary["params"]}
+        rules = dict(options.get("rules",{}))
+        retry = False
+        for key,item in p.items():
+            label = parameter_label(key)
+            actual = output.get(key, output.get(label))
+            if actual is not None and not item.lower<=actual<=item.upper and label not in rules and selected_flag(options,key):
+                rules[label] = dict(refine=True,min=item.lower,max=item.upper,value=item.value)
+                retry = True
+        if retry:
+            return fit(replace(config,gsas={**options,"rules":rules}),cancel,progress)
     params = {
         k: replace(v, refine=False, standard_error=None, status="Fixed")
         for k, v in p.items()
@@ -740,6 +779,10 @@ def fit(config, cancel, progress=None):
                 item.upper = min(item.upper, rule["max"])
             item.refine=bool(rule.get("refine")) and not rule.get("link")
             item.status="Linked" if rule.get("link") else "Fixed"
+        if name in options.get("sequence_bounds",{}):
+            lo,hi=options["sequence_bounds"][name]
+            item.lower=max(lo,item.lower)
+            item.upper=min(hi,item.upper)
         if item.refine:
             item.status = "Refined"
     groups = []
@@ -795,7 +838,7 @@ def fit(config, cancel, progress=None):
     if trace:
         message += "\n" + trace
     stats = FitStatistics(
-        summary["converged"],
+        summary.get("optimization_ok", summary["converged"]),
         message,
         int(mask.sum()),
         summary["count"],
@@ -824,5 +867,42 @@ def fit(config, cancel, progress=None):
         stats,
         warnings=summary.get("warnings", []),
     )
+    from .fit_quality import weighted_metrics
+
+    weighted_metrics(stats, config, calculated, result.background, mask, weights[mask])
+    stats.le_bail_converged = summary.get("extraction_ok")
+    if stats.le_bail_converged is False:
+        stats.message = "Le Bail intensity extraction not stabilized. " + stats.message
+    for key, error in summary.get("cell_errors", {}).items():
+        if key in params and params[key].refine and error and error > 0:
+            params[key].standard_error = error
+    if summary.get("covariance") is not None:
+        cov = np.asarray(summary["covariance"], float)
+        names = summary["cov_names"]
+        if (
+            cov.shape == (len(names), len(names))
+            and np.isfinite(cov).all()
+            and np.all(cov.diagonal() > 0)
+        ):
+            sd = np.sqrt(cov.diagonal())
+            result.correlation_matrix = cov / np.outer(sd, sd)
+            result.correlation_names = names
+            for name, error in zip(names, sd, strict=True):
+                term = name.rsplit(":", 1)[-1]
+                term = {"Zero": "zero_shift", "Lam": "wavelength"}.get(term, term)
+                if term in params and params[term].refine and (fullprof or term not in CELL):
+                    params[term].standard_error = float(error)
+    if summary.get("outer_cov"):
+        cov = np.asarray(summary["outer_cov"])
+        names = summary["outer_names"]
+        sd = np.sqrt(np.maximum(cov.diagonal(), 0))
+        if np.all(sd > 0):
+            if result.correlation_matrix is None:
+                result.correlation_names = names
+                result.correlation_matrix = cov / np.outer(sd, sd)
+            for name, error in zip(names, sd, strict=True):
+                key = {"Zero": "zero_shift", "Lam": "wavelength"}.get(name, name)
+                if key in params and params[key].refine:
+                    params[key].standard_error = float(error)
     remember(result, summary.get("files") or data.get("files", {}))
     return result

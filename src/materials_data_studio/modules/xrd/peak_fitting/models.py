@@ -115,6 +115,11 @@ class FitStatistics:
     evaluations: int
     cycles: int = 0
     le_bail_converged: bool | None = None
+    net_rwp: float | None = None
+    rexp: float | None = None
+    max_standardized: float | None = None
+    residual_candidates: list[tuple[float,float,float]] | None = None
+    lag_one: float | None = None
 
 
 @dataclass(slots=True)

@@ -637,6 +637,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         log_layout.addWidget(self.status, 1)
         log_layout.addWidget(self.progress_details, 1)
         results.addTab(log, "Fit log")
+        from ..fit_diagnostics import Diagnostics
+        self.diagnostics = Diagnostics(self)
+        results.addTab(self.diagnostics,tr("Diagnostics"))
         chart = QWidget()
         chart_layout = QVBoxLayout(chart)
         chart_layout.setContentsMargins(0, 0, 0, 0)
@@ -954,6 +957,18 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         models = edit_phases(self, self._phase_pool, self.phase_datasets(self.state), self._phase())
         if models is None:
             return
+        self._install_models(models)
+
+    def add_search_models(self, additions):
+        from ..le_bail_phases import from_dataset
+        if self._fit_worker is not None:
+            raise ValueError(tr("Refinement in progress"))
+        phase=self._phase()
+        if phase is None:
+            raise ValueError(tr("Select a measurement and enable a phase."))
+        self._install_models([*(self._phase_pool or [from_dataset(phase)]),*additions])
+
+    def _install_models(self, models):
         self.engine.options.pop("phase_seeds",None)
         inactive = {m["id"] for m in self._phase_pool} - {m["id"] for m in self.models}
         self._phase_pool = models.copy()
@@ -1119,7 +1134,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 name_item.setFlags(name_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.parameter_table.setItem(row, 1, name_item)
                 error = (
-                    "—"
+                    ("N/A" if parameter.refine else "—")
                     if parameter.standard_error is None
                     else f"{parameter.standard_error:.6g}"
                 )
@@ -1336,7 +1351,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             self._undo_fit_state = self._pending_fit_state
             self.undo_fit_button.setEnabled(True)
         self._pending_fit_state = None
-        if self.engine.value():
+        from ..fit_quality import assess, bound_issues
+        if self.engine.value() and not bound_issues(result):
             from ..gsas import seed
             self.engine.options = seed(self.engine.options, result.parameters)
             if ratio := result.parameters.get("I(L2)/I(L1)"):
@@ -1354,14 +1370,14 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         statistics = result.statistics
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
-        if statistics.success:
+        if not assess(result):
             caption = tr("Completed {count} Le Bail cycles").format(count=statistics.cycles)
             if self.engine.value():
-                caption = tr("Converged · {count} cycles").format(count=statistics.cycles) if statistics.cycles else tr("Converged")
+                caption = self._fit_state(result)
             set_feedback(self.progress_label, caption, "success")
         else:
-            set_feedback(self.progress_label, "Fit finished without convergence", "warning")
-        state = tr("Converged") if statistics.success else tr("Review required")
+            set_feedback(self.progress_label, tr("Review required"), "warning")
+        state = self._fit_state(self._result)
         if any("correlation" in warning.lower() for warning in result.warnings):
             state += " · " + tr("Check correlations in Fit log")
         self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
@@ -1429,15 +1445,25 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             "the last completed fit."
         )
 
+    @staticmethod
+    def _fit_state(result):
+        from ..fit_quality import assess
+        if assess(result):
+            return tr("Review required")
+        return tr("Converged") if result.statistics.le_bail_converged is True else tr("Completed")
+
     def _set_result_actions(self, enabled: bool) -> None:
-        self.apply_button.setEnabled(enabled and (not self.models or self.sequence_apply is not None))
+        self.diagnostics.bind(self._result if enabled else None,self.dataset_combo.currentData())
+        from ..fit_quality import bound_issues
+        self.apply_button.setEnabled(enabled and (not self.models or self.sequence_apply is not None)
+                                     and self._result is not None and not bound_issues(self._result))
         self.save_button.setEnabled(enabled)
         self.figure_button.setEnabled(enabled)
         if not enabled:
             self.results_drawer.summary.setText(tr("Previous result needs review") if self._stale_fit else tr("No fit result"))
         elif self._result is not None:
             statistics = self._result.statistics
-            state = tr("Converged") if statistics.success else tr("Review required")
+            state = self._fit_state(self._result)
             self.results_drawer.summary.setText(f"{state} · Rwp {statistics.r_wp:.2%}")
 
     def _range_spin_changed(self) -> None:
@@ -1614,7 +1640,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         except ValueError as exc:
             self.background_status.setText(str(exc))
             return
-        result = self._result if self._result is not None and self._result.statistics.success else None
+        from ..fit_quality import assess
+        result = self._result if self._result is not None and not assess(self._result) else None
         if result is not None:
             seed = tr("Use fitted parameters as reference")
             selected, confirmed = QInputDialog.getItem(self, tr("Use as Sequential Template…"), tr("Reference values"),

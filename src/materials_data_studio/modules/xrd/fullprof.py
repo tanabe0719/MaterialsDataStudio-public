@@ -408,6 +408,12 @@ def batch(folder, exe, cfg, p, x, y, weights, cancel, deadline):
 
 def _bounds(key, cfg):
     """Bounds on direct lengths and magnitudes, not signed tensor terms."""
+    if key in cfg["options"].get("sequence_bounds",{}):
+        low,high=cfg["options"]["sequence_bounds"][key]
+        lo,hi=_bounds(key,{**cfg,"options":{**cfg["options"],"sequence_bounds":{}}})
+        return max(low,lo),min(high,hi)
+    if key in cfg.get("instrument_bounds", {}):
+        return cfg["instrument_bounds"][key]
     if key.startswith("P") and "." in key:
         axis = key.split(".")[-1]
         if axis in AXES:
@@ -657,6 +663,7 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
     class _Plateau(Exception):
         pass
 
+    robust = False
     solution = None
     if names:
         # A user-selected robust outer loss limits leverage from unmodelled
@@ -676,8 +683,8 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
                 x_scale="jac",
                 loss="soft_l1" if robust else "linear",
                 f_scale=threshold if robust else 1.,
-                max_nfev=outer_limit,
-                ftol=1e-7 if mode == "High precision" else 1e-5,
+                max_nfev=min(outer_limit,cfg.get("stage_limit",outer_limit)),
+                ftol=cfg.get("stage_tol",1e-7 if mode == "High precision" else 1e-5),
                 xtol=1e-8 if mode == "High precision" else 1e-6,
             )
         except _Plateau as stop:
@@ -695,13 +702,18 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         return retry,data
     output = {k.removeprefix("P1."):v for k,v in p.items() if not (k.startswith("P1.") and k[3:] in AXES)}
     warnings = []
-    if solution is not None and solution.jac is not None and len(names) > 1:
+    covariance = None
+    if solution is not None and solution.jac is not None and names:
         try:
             # Use the already evaluated weighted Jacobian, never rerun the fit.
             _, singular, vt = np.linalg.svd(solution.jac, full_matrices=False)
             if len(singular) == len(names) and singular[-1] > singular[0] * max(solution.jac.shape) * np.finfo(float).eps:
                 covariance_root = vt.T / singular
-                warnings = correlations(names, covariance_root @ covariance_root.T)
+                normal_inverse = covariance_root @ covariance_root.T
+                warnings = correlations(names, normal_inverse)
+                dof = mask.sum()-len(names)-len(data["refs"]) if "refs" in data else 0
+                if dof>0 and not robust and solution.success:
+                    covariance = (normal_inverse * (2*solution.cost/dof)).tolist()
             else:
                 warnings = ["Parameter correlations unavailable: rank-deficient Jacobian."]
         except np.linalg.LinAlgError:
@@ -720,5 +732,6 @@ def execute(paths, cfg, x, y, weights, cancel, progress=None) -> tuple[dict, dic
         warnings=warnings,
         message="Jbt=2 · " + ("" if ok else "FullProf intensity extraction did not converge. ")
                 + (solution.message if solution is not None else "intensity extraction"),
-        converged=converged,
+        converged=converged, extraction_ok=bool(ok), optimization_ok=bool(solution is None or solution.success),
+        cov_names=[k.removeprefix("P1.") for k in names], covariance=covariance,
     ), data

@@ -126,6 +126,9 @@ def prepare(cfg, x, y, weights):
         )
         / norm
     )
+    for i in free:
+        if (bound:=opt.get("sequence_bounds",{}).get(f"Background[{i}]")):
+            coeff[i]=np.clip(coeff[i],*bound)
     return {**cfg, "options": {**opt, "Background": coeff.tolist()}}
 
 

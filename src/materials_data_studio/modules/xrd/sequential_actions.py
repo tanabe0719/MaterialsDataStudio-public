@@ -132,14 +132,22 @@ def validated_strategy(data):
         raise ValueError("Wavelength must be positive.")
     if not any(stage.enabled for stage in strategy.stages):
         raise ValueError("Enable at least one refinement stage.")
-    allowed = set(PARAMETERS)
+    allowed: set[str] = set(PARAMETERS)
     if strategy.models:
         from .le_bail_phases import extra_parameters
         allowed.update(extra_parameters(strategy.models))
+    if strategy.gsas:
+        allowed.update(strategy.gsas.get("refine", []))
+        allowed.update(strategy.gsas.get("rules", {}))
+        allowed.update(("Zero","Lam","Cell","Background","Size","Mustrain","HStrain","Peaks","Debye","I(L2)/I(L1)"))
+        allowed.update(strategy.gsas.get("values", {}))
+        allowed.update(f"Background[{i}]" for i in range(len(strategy.gsas.get("Background",[]))))
     for stage in strategy.stages:
-        if (stage.cycles < 1 or stage.max_evaluations < 1 or not math.isfinite(stage.tolerance)
+        if (stage.failure not in ("Continue","Stop","Rollback") or stage.cycles < 1 or stage.max_evaluations < 1 or not math.isfinite(stage.tolerance)
                 or stage.tolerance <= 0 or set(stage.refine) - allowed):
             raise ValueError("Invalid refinement stage.")
+    if set(strategy.shared)-set(strategy.values):
+        raise ValueError("Shared parameters require reference values.")
     if (any(policy not in POLICIES for policy in strategy.policies.values())
             or not all(math.isfinite(value) for value in strategy.values.values())
             or (set(strategy.values) | set(strategy.bounds) | set(strategy.policies)) - allowed):

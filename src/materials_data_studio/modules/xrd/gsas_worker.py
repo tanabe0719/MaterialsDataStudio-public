@@ -32,6 +32,16 @@ def observe(stage, counts):
         value = None
         for key, hist in histograms.items():
             if str(key).startswith("PWDR") and isinstance(hist, dict):
+                if stage=="Le Bail":
+                    parts=[np.asarray(info["RefList"]) for info in hist.get("Reflection Lists",{}).values() if isinstance(info,dict) and "RefList" in info]
+                    if parts and all(r.ndim==2 and r.shape[1]>8 and len(r) for r in parts):
+                        current=np.concatenate([r[:,8] for r in parts])
+                        previous=counts.get("last_intensities")
+                        if previous is not None and current.shape==previous.shape:
+                            scale=np.linalg.norm(previous)
+                            if scale>0:
+                                counts["stable"]=bool(np.linalg.norm(current-previous)<=scale*cfg.get("intensity_tol",1.e-5))
+                        counts["last_intensities"]=current
                 raw = hist.get("Residuals", {}).get("wR")
                 if raw is not None and np.isfinite(raw):
                     value = float(raw)
@@ -219,6 +229,9 @@ def calculate():
         _, esd = phase.get_cell_and_esd()
         errors = {key.split("_")[-1]:float(value) for key,value in esd.items() if value and np.isfinite(value)}
     for i, other in enumerate(phases[1:], 2):
+        if "Cell" in refine and cov.get("covMatrix") is not None:
+            _, esd = other.get_cell_and_esd()
+            errors.update({f"P{i}."+k.split("_")[-1]:float(v) for k,v in esd.items() if v and np.isfinite(v)})
         info = other.data["Histograms"][hist.name]
         sg = other.data["General"]["SGData"]
         params.update({f"P{i}.{k}":float(v) for k,v in zip(GSASIIspc.HStrainNames(sg),info["HStrain"][0])})
@@ -238,7 +251,7 @@ def calculate():
             for j,v in enumerate(hap["HStrain"][0]):
                 params[prefix+f"HStrain[{j}]"]=float(v)
         if source is not None:params["BF mult"]=explicit.get("BF mult",1.)
-    summary = dict(cell_errors=errors,version=str(G.GSASIIpath.getG2VersionInfo()).strip(), cell=phase.data["General"]["Cell"][1:7],
+    summary = dict(extraction_ok=counts.get("stable"),cell_errors=errors,version=str(G.GSASIIpath.getG2VersionInfo()).strip(), cell=phase.data["General"]["Cell"][1:7],
                    params=params, count=len(cov["varyList"]), message=results.get("msg",""),
                    converged=not refine or bool(results.get("converged")),
                    cycles=counts.get("Refinement", int(results.get("num cyc") or 0)) if refine else counts.get("Le Bail",cfg["cycles"]),
@@ -249,7 +262,7 @@ def calculate():
         if matrix is not None and np.shape(matrix) == (len(names),len(names)) and np.isfinite(matrix).all():
             summary["cov_names"] = list(map(str,names))
             summary["covariance"] = np.asarray(matrix).tolist()
-        notify("Converged" if summary["converged"] else "Not converged")
+        notify("Optimizer finished" if summary["converged"] else "Not converged")
     return summary, hist, refs, phase_indices
 
 free = cfg.get("free_axes", [])
@@ -304,6 +317,7 @@ if free or terms or custom:
     # Keep GSAS-II's complete response, including coupled intensity extraction.
     # Cache the base histogram for the final result as well as the latest probe.
     precise = options.get("speed_mode") == "High precision"
+    bg_limits=[options.get("sequence_bounds",{}).get(f"Background[{j}]",(-np.inf,np.inf)) for j in terms]
     if custom == ["BF mult"] and not free and not terms and cfg["outer_limit"] >= 3:
         # Re-extraction of weak peaks can be noisy on a finite-difference
         # scale. Minimize the actual weighted cost without derivatives.
@@ -329,13 +343,32 @@ if free or terms or custom:
         solution=OptimizeResult(x=np.frombuffer(best[0],dtype=float),success=result.success,message=result.message)
     else:
         solution = least_squares(residual,initial,diff_step=1e-5,x_scale="jac",
-        ftol=1e-10 if precise else 1e-8, xtol=1e-10 if precise else 1e-8,
-        bounds=([1e-8]*len(free)+[-np.inf]*len(terms)+[rules[k]["lo"] if rules[k]["lo"] is not None else -np.inf for k in custom],[179.999999 if ids[0]>=3 else np.inf for _,ids in free]+[np.inf]*len(terms)+[rules[k]["hi"] if rules[k]["hi"] is not None else np.inf for k in custom]),
+        ftol=cfg.get("stage_tol",1e-10 if precise else 1e-8), xtol=1e-10 if precise else 1e-8,
+        bounds=([cfg["cell_bounds"][f"P{i+1}."+("a","b","c","alpha","beta","gamma")[ids[0]]][0] for i,ids in free]+[pair[0] for pair in bg_limits]+[rules[k]["lo"] if rules[k]["lo"] is not None else -np.inf for k in custom],[cfg["cell_bounds"][f"P{i+1}."+("a","b","c","alpha","beta","gamma")[ids[0]]][1] for i,ids in free]+[pair[1] for pair in bg_limits]+[rules[k]["hi"] if rules[k]["hi"] is not None else np.inf for k in custom]),
         max_nfev=cfg["outer_limit"])
     summary,hist,refs,phase_indices = trial(solution.x)
     for filename, blob in summary.pop("_files",{}).items():
         Path(filename).write_bytes(blob)
     summary["count"] += len(initial)
+    # Report outer sensitivities separately. Inner covariance is conditional;
+    # independent fits do not supply cross-covariances between the two blocks.
+    if solution.success and getattr(solution,"jac",None) is not None:
+        axes=("a","b","c","alpha","beta","gamma")
+        labels=[(f"P{i+1}." if i else "")+axes[ids[0]] for i,ids in free]
+        labels.extend(f"Background[{i}]" for i in terms)
+        labels.extend(k.removeprefix("P1.") for k in custom)
+        dof=len(solution.fun)-summary["count"]-len(refs)
+        if dof>0 and np.isfinite(solution.jac).all() and not np.any(solution.active_mask):
+            try:
+                _,sv,vt=np.linalg.svd(solution.jac,full_matrices=False)
+                if len(sv)==len(labels) and sv[-1]>sv[0]*1.e-7:
+                    basis=vt.T/sv
+                    covariance=(basis@basis.T)*(2*solution.cost/dof)
+                    if np.isfinite(covariance).all():
+                        summary["outer_names"]=labels
+                        summary["outer_cov"]=covariance.tolist()
+            except np.linalg.LinAlgError:
+                pass
     summary["converged"] = summary["converged"] and bool(solution.success)
     summary["message"] = ("Profile constraints: " if custom else "Selected background terms (outer least squares): " if terms else "Selected cell axes (outer least squares): ") + solution.message + " " + summary["message"]
 else:
