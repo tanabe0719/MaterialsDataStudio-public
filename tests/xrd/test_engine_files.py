@@ -83,6 +83,9 @@ def test_live_controls_and_checkpoint(window, qtbot, index):
     chk = files.checkpoint(doc)
     state = files.restore(chk, doc, cfg)
     assert state["file_scan"]["cycles"] == doc["cycles"]
+    legacy = json.loads(chk)
+    legacy.pop("phase_ids", None)
+    assert files.restore(json.dumps(legacy), doc, cfg)["file_scan"] == state["file_scan"]
     bad = json.loads(chk)
     bad["groups"] = []
     with pytest.raises(ValueError):
@@ -113,3 +116,42 @@ def test_internal_score_distinct():
     reader.iteration("Cycle", 1, 1200.0)
     assert "1200%" not in events[0]
     assert "internal Rwp 1200%" in reader.log()
+
+
+@pytest.mark.parametrize("backend", ["GSAS-II", "FullProf"])
+def test_sequential_checkpoint_requires_ordered_phase_identity(backend):
+    from threading import Event
+
+    from tests.xrd.test_sequential_le_bail import synthetic_series
+
+    from materials_data_studio.modules.xrd.le_bail_phases import geometry, model_dataset
+    from materials_data_studio.modules.xrd.sequential import configuration
+
+    _, datasets, sequence = synthetic_series()
+    phases = [geometry("Same label", "P m -3 m", [a, a, a, 90, 90, 90]) for a in (4.1, 4.3)]
+
+    def context(models):
+        options = sequence.strategy
+        options.models = models
+        options.gsas = {"backend": backend, "refine": [], "rules": {"P2.a": {"refine": True}}}
+        cfg, _ = configuration(
+            datasets[0], model_dataset(models[0]), options, sequence.patterns[0], [], Event()
+        )
+        return files.document(cfg, options.gsas), cfg
+
+    doc, cfg = context(phases)
+    saved = files.checkpoint(doc)
+    assert files.restore(saved, doc, cfg)["rules"]["P2.a"]["value"] == pytest.approx(4.3)
+    with pytest.raises(ValueError, match="phase"):
+        files.restore(saved, *context(phases[::-1]))
+    incomplete = json.loads(saved)
+    incomplete.pop("phase_ids")
+    with pytest.raises(ValueError, match="phase"):
+        files.restore(json.dumps(incomplete), doc, cfg)
+    with pytest.raises(ValueError, match="unique ID"):
+        files.checkpoint(dict(doc, models=[phases[0], phases[0]]))
+    legacy = json.loads(saved)
+    legacy["format"] = "MDS-LeBail-1"
+    legacy.pop("phase_ids", None)
+    with pytest.raises(ValueError, match="phase"):
+        files.restore(json.dumps(legacy), doc, cfg)

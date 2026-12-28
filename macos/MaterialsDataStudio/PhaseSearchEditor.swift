@@ -15,7 +15,7 @@ struct PhaseSearchEditor: View {
         if let phase = model.workspace.phase {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Text("Phase Search–Match").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Phase Search–Match").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if phase.busy {
                         ProgressView().controlSize(.small)
@@ -128,7 +128,7 @@ struct PhaseSearchEditor: View {
             }
             if !phase.peaks.isEmpty {
                 Divider()
-                Text("Detected Reflections").font(.headline)
+                Text("Detected Reflections").font(MDSTypography.sectionTitle)
                 ForEach(phase.peaks) { peak in
                     Toggle(isOn: Binding(get: { peak.included }, set: {
                         model.run("phase_peak", ["row": peak.id, "included": $0])
@@ -204,7 +204,7 @@ struct PhaseSearchEditor: View {
         VStack(alignment: .leading, spacing: 13) {
             ForEach(phase.databases) { entry in
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(entry.id == "cod" ? "COD Inorganic" : "Materials Project").font(.headline)
+                    Text(entry.id == "cod" ? "COD Inorganic" : "Materials Project").font(MDSTypography.sectionTitle)
                     if let path = entry.path {
                         if let count = entry.count { Text("\(count) records").monospacedDigit() }
                         if let snapshot = entry.snapshot { Text(snapshot).foregroundStyle(.secondary) }
@@ -243,9 +243,9 @@ struct PhaseSearchEditor: View {
 
     private func referenceCif(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Reference CIF").font(.headline)
+            Text("Reference CIF").font(MDSTypography.sectionTitle)
             ScrollView([.horizontal, .vertical]) {
-                Text(text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                Text(text).font(MDSTypography.code).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .topLeading).padding(9)
             }
             .background(Color(nsColor: .textBackgroundColor))

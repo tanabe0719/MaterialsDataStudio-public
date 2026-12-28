@@ -12,7 +12,7 @@ struct PeakFitEditor: View {
         if let fit = model.workspace.fit {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Text("Peak Fitting").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Peak Fitting").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if fit.busy {
                         ProgressView().controlSize(.small)
@@ -179,7 +179,7 @@ struct PeakFitEditor: View {
             }
             if !fit.status.isEmpty || !fit.progressDetails.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Fit log").font(.headline)
+                    Text("Fit log").font(MDSTypography.sectionTitle)
                     ScrollView {
                         Text([fit.status, fit.progressDetails].filter { !$0.isEmpty }.joined(separator: "\n"))
                             .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
@@ -252,7 +252,7 @@ struct PeakFitEditor: View {
                         ForEach(headers.indices, id: \.self) { i in
                             Text(LocalizedStringKey(headers[i])).frame(width: widths[i], alignment: .leading)
                         }
-                    }.font(.headline).padding(.vertical, 4).background(.background)
+                    }.font(MDSTypography.sectionTitle).padding(.vertical, 4).background(.background)
                 }
             }
         }

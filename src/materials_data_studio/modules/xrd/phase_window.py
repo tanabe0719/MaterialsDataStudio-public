@@ -15,6 +15,7 @@ from PySide6.QtGui import QAction, QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
@@ -139,6 +140,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         policy.setRetainSizeWhenHidden(True)
         self.detection_stop_button.setSizePolicy(policy)
         peak_note = QLabel("Checked peaks are used for matching. Unchecked peaks remain visible.")
+        peak_note.setProperty("textRole", "caption")
         peak_note.setWordWrap(True)
         peak_layout.addWidget(ui.heading("Observed peaks"))
         peak_layout.addWidget(peak_note)
@@ -157,6 +159,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         library_page = QWidget()
         library_layout = QVBoxLayout(library_page)
         library_note = QLabel("Registered CIFs are local snapshots. Originals are never changed or uploaded.")
+        library_note.setProperty("textRole", "caption")
         library_note.setWordWrap(True)
         library_layout.addWidget(library_note)
         self.library_search = QLineEdit()
@@ -227,6 +230,8 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         from materials_data_studio.ui.analysis_canvas import DiffractionPlotHeader, ResultsDrawer
 
         center = QWidget()
+        from materials_data_studio.ui.analysis_canvas import PlotFrame
+        PlotFrame(center)
         center.setProperty("panelSurface", True)
         center_layout = QVBoxLayout(center)
         center_layout.setContentsMargins(0, 0, 0, 0)
@@ -257,7 +262,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.candidate_info.setMinimumWidth(0)
         self.candidate_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.formula = ui.heading("")
-        self.formula.setStyleSheet("font-weight:600")
+        self.formula.setProperty("textRole", "sectionTitle")
         self.formula.setProperty("mdsLiteralData", True)
         right_layout.addWidget(self.formula)
         right_layout.addWidget(self.candidate_info)
@@ -290,6 +295,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         right_layout.addWidget(self.markers_button)
         right_layout.addWidget(self.ticks_button)
         score_note = QLabel("Score is a search ranking. Ctrl + wheel changes calculated-stick intensity.")
+        score_note.setProperty("textRole", "caption")
         score_note.setWordWrap(True)
         right_layout.addWidget(score_note)
         right_layout.addStretch(1)
@@ -326,9 +332,9 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         if split.expanded_sizes == [232, 850, 308]:
             split.expanded_sizes = [320, 800, 320]
         header_layout = self.plot_header.layout()
-        if header_layout:
-            for action in split.panel_actions:
-                header_layout.addWidget(panel_button(action))
+        if isinstance(header_layout, QHBoxLayout):
+            header_layout.insertWidget(0, panel_button(split.panel_actions[0]))
+            header_layout.addWidget(panel_button(split.panel_actions[1]))
         focus.toggled.connect(split.focus_action.setChecked)
         split.focus_action.toggled.connect(focus.setChecked)
         split.update_panels()

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QTableWidget,
     QTabWidget,
     QWidget,
@@ -98,6 +99,8 @@ JA = {
     "No current search results.": "現在の条件での検索結果はありません。",
     "{count} matching candidates": "一致した候補 {count} 件",
     "Converged": "収束",
+    "Import a dataset to see available symbols.": "データを読み込むと使用可能な記号を表示します。",
+    "Formula y(x)": "関数式 y(x)",
     "No fit result": "フィット結果なし",
     "Results available": "結果あり",
     "Changes are applied immediately.": "変更はすぐに適用されます。",
@@ -828,6 +831,14 @@ JA.update({
     "Apply to controls": "設定へ反映",
     "Classic Jbt=2 PCR · shared widths. Use CHK for all MDS settings.": "従来形式の Jbt=2 PCR（共通の装置幅）に対応。全設定の保存には CHK を使用してください。",
     "PXC instrument parameters · GPX projects are export only.": "PXC 装置パラメータに対応。GPX は書き出し専用です。",
+    "Select the original checkpoint phases in the same order.": "保存時と同じ相を、同じ順序で選択してください。",
+    "Select the same phases and space-group settings in the same order.": "保存時と同じ相と空間群設定を、同じ順序で選択してください。",
+    "A unique ID is required for each checkpoint phase.": "再開ファイルの各相には重複しない相IDが必要です。",
+    "This old checkpoint cannot distinguish phases with the same space group. Save a new checkpoint from the original project.": "この旧形式の再開ファイルでは同じ空間群の相を識別できません。元のプロジェクトから再開ファイルを保存し直してください。",
+    "Width w (cm)": "幅 w (cm)",
+    "Thickness t (cm)": "厚さ t (cm)",
+    "Contact length L (cm)": "電圧端子間距離 L (cm)",
+    "w: sample width, t: thickness, L: distance between voltage contacts": "w：試料の幅、t：厚さ、L：電圧端子間の距離",
     "Open checkpoint…": "再開ファイルを開く…",
     "Save checkpoint…": "再開ファイルを保存…",
     "Use window range and cycles": "画面の範囲・サイクルに戻す",
@@ -890,6 +901,23 @@ JA.update({
     "Too few observations per parameter. Reduce the model.":"観測点数に対し変数が多すぎます。モデルを簡略化してください。",
     "Check systematic shifts before adding a phase. Lower Rwp alone is not evidence of a phase.":"相追加前に系統的なずれを確認してください。Rwpの低下だけでは相の存在を確定できません。",
 })
+
+
+JA["Keep values strictly above this cutoff. Leave blank to restore all points."] = "この値を超える測定点のみを残します。空欄に戻すと全点を復元します。"
+JA["Sample Dashboard"] = "試料ダッシュボード"
+
+# Keep original identifiers for stored layouts, searches and historical translations.
+SECTION_CAPTIONS = {
+    "Dataset Style": "Dataset style", "Axis Range": "Axis range", "Axis Label": "Axis label",
+    "Ticks and Grids": "Ticks and grids", "Auto / Man Ticks": "Auto / manual ticks",
+    "Figure Export": "Figure export", "Column Calculation": "Column calculation",
+    "Curve Fitting": "Curve fitting", "Bridge Control": "Bridge control",
+}
+for _source, _caption in {**SECTION_CAPTIONS, "Run Fit": "Run fit", "Stop Fit": "Stop fit",
+                          "Use Full Range": "Use full range", "Reflection Groups": "Reflection groups",
+                          "Apply Result to Simulation": "Apply result to simulation"}.items():
+    if _source in JA:
+        JA.setdefault(_caption, JA[_source])
 
 
 def tr(text: str) -> str:
@@ -1080,7 +1108,7 @@ def translate_tree(root: QWidget, language: str | None = None) -> None:
             original = obj.property("mdsGroupSource") or obj.title()
             obj.setProperty("mdsGroupSource", original)
             obj.setTitle(JA.get(original, original) if language == "ja" else original)
-        elif isinstance(obj, QLineEdit):
+        elif isinstance(obj, (QLineEdit, QPlainTextEdit)):
             original = obj.property("mdsPlaceholderSource") or obj.placeholderText()
             obj.setProperty("mdsPlaceholderSource", original)
             obj.setPlaceholderText(JA.get(original, original) if language == "ja" else original)

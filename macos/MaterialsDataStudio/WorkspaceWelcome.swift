@@ -25,7 +25,7 @@ struct WorkspaceWelcome: View {
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Materials Data Studio")
-                .font(.largeTitle.weight(.semibold))
+                .font(MDSTypography.display)
                 .accessibilityAddTraits(.isHeader)
             Text("Analyze measurements and prepare scientific figures.")
                 .foregroundStyle(.secondary)
@@ -45,7 +45,7 @@ struct WorkspaceWelcome: View {
     private var workspaces: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Start a Workspace").font(.title2.weight(.semibold))
+                Text("Start a Workspace").font(MDSTypography.windowTitle)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if model.busy {
@@ -66,7 +66,7 @@ struct WorkspaceWelcome: View {
     private var recentDocuments: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Recent Documents").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Recent Documents").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Button("Open Document…") { model.openDocument() }
                     .controlSize(.small)
@@ -109,12 +109,12 @@ struct WorkspaceWelcome: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
+                    Text(title).font(MDSTypography.sectionTitle)
                     Text(detail).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(MDSTypography.subsectionTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }

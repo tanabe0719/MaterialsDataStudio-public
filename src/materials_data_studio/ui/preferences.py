@@ -227,9 +227,8 @@ class PreferencesDialog(QDialog):
         for group, titles in groups:
             heading = QListWidgetItem(tr(group))
             heading.setFlags(Qt.ItemFlag.NoItemFlags)
-            font = heading.font()
-            font.setBold(True)
-            heading.setFont(font)
+            from .typography import role_font
+            heading.setFont(role_font(self.categories.font(), "subsectionTitle"))
             self.categories.addItem(heading)
             for title in titles:
                 index = next((i for i in range(self.plot_tabs.count()) if self.plot_tabs.tabText(i).casefold() == title.casefold()), -1)
@@ -268,7 +267,7 @@ class PreferencesDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(12, 8, 12, 8)
         heading = QLabel(title)
-        heading.setProperty("inspectorHeader", True)
+        heading.setProperty("textRole", "windowTitle")
         layout.addWidget(heading)
         body = content.layout()
         if body is not None:

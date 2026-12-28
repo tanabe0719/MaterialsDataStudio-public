@@ -98,15 +98,29 @@ def compact_forms(root: QWidget) -> None:
         slider.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
     for form in root.findChildren(QFormLayout):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        wrap = (QFormLayout.RowWrapPolicy.WrapAllRows if form.property("wrapInspectorRows")
-                else QFormLayout.RowWrapPolicy.WrapLongRows)
-        form.setRowWrapPolicy(wrap)
+        stacked = form.property("stackedInspectorFields")
+        form.setRowWrapPolicy(
+            QFormLayout.RowWrapPolicy.WrapAllRows
+            if stacked or form.property("wrapInspectorRows")
+            else QFormLayout.RowWrapPolicy.WrapLongRows
+        )
+        if stacked:
+            # Qt otherwise wraps the unit at the label's preferred half-row width.
+            for row in range(form.rowCount()):
+                item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+                label_widget = item.widget() if item else None
+                if isinstance(label_widget, QLabel):
+                    label_widget.setWordWrap(len(label_widget.text()) > 26)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setHorizontalSpacing(8)
-        form.setVerticalSpacing(gap)
+        form.setVerticalSpacing(gap + int(form.property("inspectorExtraGap") or 0))
         form.setProperty("mdsDensityForm", True)
     for layout in root.findChildren(QLayout):
-        layout.setSizeConstraint(QLayout.SizeConstraint.SetDefaultConstraint)
+        if layout.property("stackedInspectorFields"):
+            # Keep label rows and controls at their natural height in the scroll area.
+            layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        else:
+            layout.setSizeConstraint(QLayout.SizeConstraint.SetDefaultConstraint)
 
 
 def settings_tabs(
@@ -116,6 +130,8 @@ def settings_tabs(
     """Move existing cards without changing their controls, signals or state."""
     from materials_data_studio.ui.action_layout import button_role, compact_action
 
+    for form in root.findChildren(QFormLayout):
+        form.setProperty("stackedInspectorFields", True)
     compact_forms(root)
     icons = {
         "Reset Style": "status_stale", "Reset Branch Style": "status_stale",
@@ -138,6 +154,7 @@ def settings_tabs(
         page.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(12)
         search = QLineEdit()
         search.setPlaceholderText("Find a setting in this category…")
         layout.addWidget(search)
@@ -166,9 +183,6 @@ def settings_tabs(
         scope = ("Plot-wide" if category == "Export" else sample_scope if card.property("sampleScope")
                  else "Selected dataset / branch")
         card.setToolTip(scope)
-        badge = QLabel(scope)
-        badge.setWordWrap(True)
-        badge.setProperty("scopeBadge", True)
         card_layout = card.layout()
         if category == "Export" and isinstance(card_layout, QFormLayout):
             # Keep compatibility controls alive for session restoration, but
@@ -187,10 +201,6 @@ def settings_tabs(
                     callback()
             configure.clicked.connect(open_export)
             card_layout.addRow(configure)
-        if isinstance(card_layout, QFormLayout):
-            card_layout.insertRow(0, badge)
-        elif isinstance(card_layout, QVBoxLayout):
-            card_layout.insertWidget(0, badge)
         for action in card.findChildren(QPushButton):
             icon = icons.get(action.text())
             if icon:
@@ -235,16 +245,10 @@ def install_settings_panel(
     layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
     layout.setContentsMargins(0, 0, 0, 0)
     host.setProperty("sidebarPanel", True)
-    heading = QLabel("Inspector")
-    heading.setProperty("inspectorHeader", True)
-    layout.addWidget(heading)
     selection = QWidget()
     selection.setProperty("sidebarPanel", True)
     selected_layout = QVBoxLayout(selection)
     selected_layout.setContentsMargins(8, 4, 8, 4)
-    scope = QLabel("Editing target")
-    scope.setProperty("scopeBadge", True)
-    selected_layout.addWidget(scope)
     target = QLabel("Select a dataset or branch")
     target.setObjectName("SettingsTarget")
     target.setWordWrap(True)

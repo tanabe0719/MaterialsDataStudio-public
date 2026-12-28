@@ -370,6 +370,8 @@ def test_tick_size_fill_dagger_and_label_settings_survive_session(phase_window, 
     matched.metadata["phase_indices"] = ["002", "110"]
     matched.metadata["phase_formula"] = "NaCl"
     widget.dataset_list.list_widget.setCurrentItem(widget.dataset_list._items[matched.dataset_id])
+    assert widget.phase_position_card.property("flatSection")
+    assert widget.phase_labels_card.property("flatSection")
     assert not widget.phase_label_enabled.isChecked()
     widget.marker.setCurrentText("dagger")
     widget.marker_fill.setText("#abcdef")

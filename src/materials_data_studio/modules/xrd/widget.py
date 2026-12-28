@@ -445,8 +445,11 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.open_phase_search_button.clicked.connect(self._open_phase_search)
 
     def _build_layout(self) -> None:
-        left = QGroupBox("Datasets")
+        left = QWidget()
+        left.setAccessibleName("Datasets")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 4, 8, 8)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.dataset_list)
         import_button = QPushButton("Import XRD Data")
         button_role(import_button, "primary")
@@ -489,7 +492,6 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.apply_all_scope = QLabel()
         self.apply_all_scope.setProperty("mdsLiteralData", True)
         processing_form.addRow(self.apply_all_scope)
-        processing_form.addRow(QLabel("Changes are applied immediately."))
         style_card = QGroupBox("Dataset Style")
         style_form = QFormLayout(style_card)
         style_form.addRow("Color", self.style_color)
@@ -502,6 +504,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         style_form.addRow("Legend text", self.legend_text)
         self.phase_position_form = QFormLayout()
         self.phase_position_card = QGroupBox("Phase annotation position")
+        self.phase_position_card.setProperty("flatSection", True)
         self.phase_position_card.setLayout(self.phase_position_form)
         self.phase_lift = QDoubleSpinBox()
         self.phase_lift.setRange(0, 1000)
@@ -513,10 +516,14 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.phase_position_form.addRow("Below pattern (%)", self.phase_tick_offset)
         style_form.addRow(self.phase_position_card)
         self.phase_labels_card = QGroupBox("Reflection labels")
+        self.phase_labels_card.setProperty("flatSection", True)
         label_form = QFormLayout(self.phase_labels_card)
         label_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         label_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.phase_position_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        # The parent Style form already supplies the horizontal inset.
+        for form in (self.phase_position_form, label_form):
+            form.setContentsMargins(0, 4, 0, 4)
         self.phase_label_enabled = QCheckBox("Show reflection labels")
         self.phase_label_formula = QCheckBox("Include composition")
         self.phase_label_all = QCheckBox("Show all reflection indices")
@@ -624,6 +631,11 @@ class XrdWidget(QWidget, XrdWorkflow):
         right_layout.addStretch(1)
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
+        for section in (style_card, self.background_card, self.lattice_card,
+                        self.size_strain_card, self.orientation_card, self.peak_fitting_card):
+            for form in section.findChildren(QFormLayout):
+                form.setProperty("stackedInspectorFields", True)
+                form.setProperty("inspectorExtraGap", 2)
         install_settings_panel(right_scroll, right, "xrd", "Selected dataset", sections={
             style_card: "Style", figure_card: "Export",
             self.background_card: "Analysis", self.lattice_card: "Analysis",
@@ -674,7 +686,7 @@ class XrdWidget(QWidget, XrdWorkflow):
             self.display_axis.hide()
             axis.currentIndexChanged.connect(self.display_axis.setCurrentIndex)
             self.display_axis.currentIndexChanged.connect(axis.setCurrentIndex)
-            canvas.controls.insertWidget(1, axis)
+            canvas.controls.insertWidget(0, axis)
 
     def choose_import_files(self) -> None:
         """Open a multi-file XRD chooser."""

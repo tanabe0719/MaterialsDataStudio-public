@@ -202,7 +202,7 @@ def test_sticky_execution_uses_focused_section_and_respects_disabled_parent(qtbo
     assert calls == ["Other Fit"]
     set_language("ja")
     assert footer.execute.text() == JA["Run Fit"]
-    assert footer.context.text().startswith(JA["Active analysis"])
+    assert footer.execute.toolTip().startswith(JA["Active analysis"])
     set_language("en")
 
 
@@ -474,6 +474,7 @@ def test_results_drawer_returns_space_to_plot_and_opens_completed_result(qtbot: 
     result.addTab(QLabel("First calculated result"), "First")
     result.addTab(QLabel("Second calculated result"), "Second")
     drawer = ResultsDrawer(result, splitter)
+    drawer.summary.setText("No fit result")
     splitter.addWidget(drawer)
     splitter.resize(640, 420)
     splitter.show()
@@ -487,6 +488,11 @@ def test_results_drawer_returns_space_to_plot_and_opens_completed_result(qtbot: 
     qtbot.wait(10)
     assert result.isHidden()
     assert chart.height() == collapsed_height
+    for caption in ("No fit result", "フィット結果なし"):
+        drawer.summary.setText(caption)
+        qtbot.wait(10)
+        assert abs(drawer.toggle.geometry().center().y() - drawer.summary.geometry().center().y()) <= 1
+        assert drawer.rect().contains(drawer.toggle.geometry())
 
 
 def test_dataset_toolbar_search_and_palette_swatch(qtbot: Any):
@@ -555,7 +561,7 @@ def test_canvas_controls_follow_plot_mode_and_selection(qtbot: Any, monkeypatch)
         assert drawer.width() == canvas.width()
         assert drawer.mapTo(window, QPoint(0, drawer.height())).y() == window.statusBar().y()
     assert mpms.mt_mode.parentWidget().isVisible() and not mpms.field_unit.parentWidget().isVisible()
-    mode = canvas.controls.itemAt(1).widget()
+    mode = canvas.controls.itemAt(0).widget()
     assert isinstance(mode, QComboBox)
     mode.setCurrentIndex(1)
     assert mpms.tabs.currentIndex() == 1
@@ -636,3 +642,37 @@ def test_recovery_center_defaults_to_recover(qtbot: Any):
     delete = next(button for button in center.findChildren(QPushButton) if button.text() == "Delete selected…")
     assert recover.isDefault()
     assert delete.property("buttonRole") == "delete"
+
+
+def test_splitter_overdrag_and_rail_restore(qtbot: Any):
+    window = QWidget()
+    qtbot.addWidget(window)
+    splitter = WorkspaceSplitter()
+    for _ in range(3):
+        pane = QWidget()
+        pane.setMinimumWidth(160)
+        splitter.addWidget(pane)
+    install_workspace(QVBoxLayout(window), splitter, "rail-gesture")
+    window.resize(1320, 560)
+    window.show()
+    splitter.reset_columns()
+    qtbot.wait(20)
+    left = Qt.MouseButton.LeftButton
+    for index, side, dx in ((1, 0, -500), (2, 2, 500)):
+        handle = splitter.handle(index)
+        qtbot.mousePress(handle, left, pos=handle.rect().center())
+        qtbot.mouseMove(handle, QPoint(dx, 60))
+        qtbot.mouseRelease(handle, left, pos=QPoint(dx, 60))
+        qtbot.wait(10)
+        assert splitter.widget(side).isHidden()
+        assert not splitter.panel_actions[side // 2].isChecked()
+        if side == 0:
+            assert splitter.widget(1).x() == splitter.rail
+            qtbot.mouseDClick(splitter, left, pos=QPoint(4, 60))
+        else:
+            assert splitter.widget(1).geometry().right() == splitter.width() - splitter.rail - 1
+            qtbot.mousePress(splitter, left, pos=QPoint(splitter.width() - 4, 60))
+            qtbot.mouseMove(splitter, QPoint(splitter.width() - 32, 60))
+            qtbot.mouseRelease(splitter, left, pos=QPoint(splitter.width() - 32, 60))
+        assert not splitter.widget(side).isHidden()
+        assert splitter.panel_actions[side // 2].isChecked()

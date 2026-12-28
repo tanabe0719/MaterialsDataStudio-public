@@ -90,6 +90,7 @@ from materials_data_studio.ui.localization import tr
 from materials_data_studio.ui.numeric_inputs import (
     FlexibleDoubleSpinBox as QDoubleSpinBox,
 )
+from materials_data_studio.ui.typography import SecondaryCell, result_cell
 
 LOGGER = logging.getLogger(__name__)
 
@@ -335,7 +336,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.fit_max = self._spin(-1.0e9, 1.0e9, 90.0)
         self.fit_min.valueChanged.connect(self._range_spin_changed)
         self.fit_max.valueChanged.connect(self._range_spin_changed)
-        self.full_range = QPushButton("Use Full Range")
+        self.full_range = QPushButton("Use full range")
         self.full_range.clicked.connect(lambda: self._set_full_range())
         self.exclusions = QLineEdit()
         self.exclusions.setPlaceholderText("e.g. 25-27, 43.5-44.2")
@@ -377,6 +378,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 control.valueChanged.connect(self._model_options_changed)
 
         self.parameter_table = QTableWidget(0, 8)
+        for col in (3, 7):
+            self.parameter_table.setItemDelegateForColumn(col, SecondaryCell(self.parameter_table))
         self.parameter_table.setHorizontalHeaderLabels(
             [
                 "Refine",
@@ -392,7 +395,10 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.parameter_table.setAlternatingRowColors(True)
         set_result_table_density(self.parameter_table)
         self.parameter_table.setMinimumHeight(96)
-        for column, width in enumerate((60, 180, 105, 110, 95, 95, 70, 120)):
+        # Reserve room for a typical float64 representation, including cell padding.
+        # The header remains interactive and tooltips retain the full source text.
+        digits = max(144, self.parameter_table.fontMetrics().horizontalAdvance("0.0000000000000000") + 20)
+        for column, width in enumerate((54, 166, digits, 100, 96, digits, 96, 60)):
             self.parameter_table.setColumnWidth(column, width)
         parameter_header = self.parameter_table.horizontalHeader()
         parameter_header.setStretchLastSection(True)
@@ -421,11 +427,12 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
             QTableWidget.EditTrigger.NoEditTriggers
         )
         self.status = QPlainTextEdit()
+        self.status.setProperty("textRole", "code")
         self.status.setReadOnly(True)
         self.status.setMaximumHeight(150)
         self.status.setPlainText("Choose a CIF or enter a space group and starting cell.")
 
-        self.run_button = QPushButton("Run Fit")
+        self.run_button = QPushButton("Run fit")
         button_role(self.run_button, "primary", action="run")
         self.undo_fit_button = QPushButton("Undo Last Fit")
         compact_action(self.undo_fit_button, "undo")
@@ -436,7 +443,8 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.undo_fit_button.setEnabled(False)
         self.reset_button = QPushButton("Reset to Initial")
         compact_action(self.reset_button, "status_stale")
-        self.apply_button = QPushButton("Apply Result to Simulation")
+        self.apply_button = QPushButton("Apply result to simulation")
+        self.apply_button.setProperty("inlineApply", True)
         self.save_button = QPushButton("Save Fit Data")
         compact_action(self.save_button, "save")
         self.figure_button = QPushButton("Export Figure")
@@ -458,7 +466,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.progress_bar.valueChanged.connect(lambda percent: self.progress_bar.setToolTip(f"{percent}%"))
         self.progress_bar.setValue(0)
         self.progress_label = QLabel("Not fitted")
+        self.progress_label.setProperty("textRole", "status")
         self.progress_details = QPlainTextEdit()
+        self.progress_details.setProperty("textRole", "code")
         self.progress_details.setReadOnly(True)
         self.progress_details.setMaximumBlockCount(600)
         self.progress_details.setMaximumHeight(150)
@@ -497,7 +507,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         toolbar.setProperty("sidebarPanel", True)
         toolbar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         toolbar_layout = QHBoxLayout(toolbar)
-        toolbar_layout.setContentsMargins(6, 4, 6, 4)
+        toolbar_layout.setContentsMargins(8, 4, 8, 4)
         for button in (self.undo_fit_button, self.reset_button, self.save_button, self.figure_button):
             button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         left_buttons: list[QWidget] = [self.undo_fit_button, self.reset_button, self.save_button, self.figure_button]
@@ -620,10 +630,14 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
 
         self.settings_scroll = panel_scroll
         plots = QSplitter(Qt.Orientation.Vertical)
+        from materials_data_studio.ui.analysis_canvas import PlotFrame
+        PlotFrame(plots)
         plots.setProperty("diffractionResults", True)
         plot_card = QWidget()
         plot_card.setProperty("panelSurface", True)
         plots_layout = QVBoxLayout(plot_card)
+        plots_layout.setContentsMargins(0, 4, 0, 4)
+        plots_layout.setSpacing(4)
         plots_layout.addWidget(self.progress_label)
         plots_layout.addWidget(interactive_surface(self.main_plot), 3)
         plots_layout.addWidget(self.residual_plot, 1)
@@ -631,7 +645,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         results.setProperty("flatTabs", True)
         results.setProperty("sidebarPanel", True)
         results.addTab(self.parameter_table, "Parameters")
-        results.addTab(self.reflection_table, "Reflection Groups")
+        results.addTab(self.reflection_table, "Reflection groups")
         log = QWidget()
         log_layout = QVBoxLayout(log)
         log_layout.addWidget(self.status, 1)
@@ -653,13 +667,15 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.results_drawer = ResultsDrawer(results, plots)
         self.results_drawer.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.progress_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.results_drawer.header.addWidget(self.apply_button)
+        self.results_drawer.add_header_action(self.apply_button)
         self._results_drawer_chosen = False
         self.results_drawer.toggle.clicked.connect(self._remember_results_drawer)
         plots.addWidget(self.results_drawer)
         plots.setStretchFactor(0, 1)
         plots.setChildrenCollapsible(False)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        from materials_data_studio.ui.workspace_layout import PanelSplitter
+        splitter = PanelSplitter()
+        splitter.setProperty("plotColumns", True)
         self.steps = fit_page
         self.steps.setProperty("sidebarPanel", True)
         background_page = QWidget()
@@ -703,10 +719,12 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.results_drawer.toggle.setChecked(True)
         self._compact_results = False
         splitter.addWidget(self.steps)
-        focus.toggled.connect(self.steps.setHidden)
+        splitter.focus_toggle = focus
+        focus.toggled.connect(lambda checked: splitter.set_panel(0, not checked))
         splitter.addWidget(plots)
         self._initial_panel_width = 320
-        splitter.setSizes([self._initial_panel_width, 920])
+        splitter.initial_sizes = [self._initial_panel_width, 920]
+        splitter.setSizes(splitter.initial_sizes)
         splitter.setStretchFactor(1, 1)
         splitter.setChildrenCollapsible(False)
         self.splitter = splitter
@@ -1106,9 +1124,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 if name.startswith("area_"):
                     group_id = int(name.removeprefix("area_"))
                     self._area_refine[group_id] = parameter.refine
-                    refine_item = QTableWidgetItem("Reflection Groups")
+                    refine_item = QTableWidgetItem("Reflection groups")
                     refine_item.setToolTip(
-                        "Choose area refinement in the Reflection Groups table."
+                        "Choose area refinement in the Reflection groups table."
                     )
                     refine_item.setFlags(
                         refine_item.flags() & ~Qt.ItemFlag.ItemIsEditable
@@ -1147,9 +1165,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                     (7, parameter.status),
                 ):
                     item = QTableWidgetItem(value)
-                    item.setToolTip(value)
-                    if column in {2, 3, 4, 5}:
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    result_cell(item, column in {2, 3, 4, 5})
                     derived = name not in {"a", "b", "c", "alpha", "beta", "gamma", "zero_shift", "wavelength"}
                     fixed_wave = name == "wavelength" and self.radiation.currentData() == "Cu Kα1/2"
                     if column in {3, 6, 7} or (self.engine.engine.currentIndex() and (derived or fixed_wave)):
@@ -1402,7 +1418,7 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         show_error(self, "Peak Fitting Error", message)
 
     def _set_fitting(self, fitting: bool) -> None:
-        self.run_button.setText("Stop Fit" if fitting else "Run Fit")
+        self.run_button.setText(tr("Stop fit" if fitting else "Run fit"))
         button_role(self.run_button, "stop" if fitting else "primary", action="stop" if fitting else "run")
         self.run_button.setEnabled(True)
         self.undo_fit_button.setEnabled(
@@ -1582,9 +1598,9 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
                 self.reflection_table.setCellWidget(row, 0, checkbox)
                 values = self._reflection_values(group)
                 for column, value in enumerate(values, start=1):
-                    self.reflection_table.setItem(
-                        row, column, QTableWidgetItem(value)
-                    )
+                    cell = QTableWidgetItem(value)
+                    result_cell(cell)
+                    self.reflection_table.setItem(row, column, cell)
         finally:
             self._updating_reflections = False
 

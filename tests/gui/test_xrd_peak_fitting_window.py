@@ -193,7 +193,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert window.reflection_table.rowCount() == 3
     area_row = window._parameter_rows["area_1"]
     assert window.parameter_table.cellWidget(area_row, 0) is None
-    assert window.parameter_table.item(area_row, 0).text() == "Reflection Groups"
+    assert window.parameter_table.item(area_row, 0).text() == "Reflection groups"
     area_checkbox = window.reflection_table.cellWidget(0, 0)
     assert area_checkbox is not None
     area_checkbox.setChecked(False)
@@ -230,7 +230,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     window._run_fit()
     assert len(pool.started) == 1
     assert window.run_button.isEnabled()
-    assert window.run_button.text() == "Stop Fit"
+    assert window.run_button.text() == "Stop fit"
     assert not window.run_button.icon().isNull()
     assert window.run_button.property("buttonRole") == "stop"
     assert window.run_button.property("primary") is False
@@ -246,7 +246,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert [dataset.dataset_id for dataset in state.datasets] == dataset_ids
     assert window.run_button.isEnabled()
     assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
-    assert window.run_button.text() == "Run Fit"
+    assert window.run_button.text() == "Run fit"
     assert window.run_button.property("buttonRole") == "primary"
     assert window.run_button.property("primary") is True
     assert window.apply_button.isEnabled()
@@ -378,7 +378,7 @@ def test_peak_fitting_stop_requests_cooperative_cancellation(
     pool.started[0].run()
     assert window._result is None
     assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
-    assert window.run_button.text() == "Run Fit"
+    assert window.run_button.text() == "Run fit"
     assert "cancelled" in window.status.toPlainText()
 
 

@@ -107,8 +107,7 @@ Open **Help > Graph Editor Manual (English)** (F1), or its Japanese counterpart,
 ![Graph Editor Help menu with generated data](screenshots/77_graph_help_menu.png)
 
 Use **View**, immediately left of **Help**, for **Datasets panel**, **Settings panel**,
-**Focus graph**, **Reset layout** and **Restore panels**. The previous row of display
-buttons has been removed. **Focus graph** hides side columns and the Command / Procedure
+**Focus graph**, **Reset layout** and **Restore panels**. Drag a divider outward past the minimum width and release to hide the panel. Drag the gray strip inward or double-click it to reopen the panel. **Focus graph** hides side columns and the Command / Procedure
 docks without discarding data, history or procedure text. **Restore panels** returns
 the previous dock arrangement. The **Command Window** and **Procedure Window** checkboxes
 in View reopen or hide either dock. Separate-window and dock-back actions are also in

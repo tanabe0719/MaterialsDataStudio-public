@@ -139,7 +139,8 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
         self.formula = QLineEdit()
         self.calculate_formula = QPushButton("Calculate Formula Values")
         self.calculate_formula.clicked.connect(self._calculate_formula)
-        self.molar_mass = self._spin(0, 1e9, 1, 6)
+        self.molar_mass = self._spin(0, 1e9, 0, 6)
+        self.molar_mass.setSpecialValueText(" ")
         self.molar_mass_source = QLabel("From file header")
         self.atoms = self._spin(0, 1e6, 1, 4)
         self.atoms_source = QLabel("From file header")
@@ -245,8 +246,11 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
         self.entropy_result = FitResultTable()
 
     def _build_layout(self) -> None:
-        left = QGroupBox("Heat Capacity Datasets")
+        left = QWidget()
+        left.setAccessibleName("Heat Capacity Datasets")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 4, 8, 8)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.dataset_list)
         self.plot_stacking = PlotStacking(self.dataset_list, "heat_capacity", self.refresh_plot)
         import_button = QPushButton("Import Heat Capacity DAT")
@@ -264,6 +268,9 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
         sample_card = QGroupBox("Sample Information")
         sample_card.setProperty("sampleScope", True)
         sample_form = QFormLayout(sample_card)
+        sample_form.setProperty("stackedInspectorFields", True)
+        from materials_data_studio.ui.measurement_quality import add_cutoff
+        add_cutoff(self, sample_form)
         sample_form.addRow("Sample mass (mg)", self.mass)
         sample_form.addRow("Mass source", self.mass_source)
         sample_form.addRow("Chemical formula", self.formula)
@@ -403,6 +410,8 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
                 show_error(self, "Heat Capacity Import Error", f"{path.name}: {exc}")
 
     def _load_selected(self, dataset: Dataset | None) -> None:
+        from materials_data_studio.ui.measurement_quality import load_cutoff
+        load_cutoff(self, dataset)
         self.branch_controls.load(dataset)
         dataset_context(self, dataset)
         from materials_data_studio.ui.branch_controls import branch_context
@@ -532,6 +541,8 @@ class HeatCapacityWidget(QWidget, HeatWorkflow):
         self.refresh_plot()
 
     def refresh_plot(self) -> None:
+        from materials_data_studio.ui.measurement_quality import sync_units
+        sync_units(self)
         from materials_data_studio.plotting.pyqtgraph_backend import link_residual_plot
 
         index = self.plot_tabs.currentIndex()

@@ -135,6 +135,18 @@ def instrument_text(doc):
     )
 
 
+def _phase_ids(doc):
+    # Names may repeat and fitted cells can differ from the input geometry.
+    ids = [model.get("id") for model in doc["models"]]
+    if (
+        not ids
+        or any(not isinstance(key, str) or not key.strip() for key in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise ValueError("A unique ID is required for each checkpoint phase.")
+    return ids
+
+
 def checkpoint(doc, fit=None):
     from .gsas import seed
 
@@ -162,7 +174,9 @@ def checkpoint(doc, fit=None):
                 start[parameter_label(k)] = p.value
     return json.dumps(
         dict(
-            format="MDS-LeBail-1",
+            # Older readers must not silently ignore the identity check for multiple phases.
+            format="MDS-LeBail-2" if len(doc["models"]) > 1 else "MDS-LeBail-1",
+            **({"phase_ids": _phase_ids(doc)} if len(doc["models"]) > 1 else {}),
             backend=options.get("backend", "GSAS-II"),
             groups=[m["group"] for m in doc["models"]],
             doublet=doc["doublet"],
@@ -179,21 +193,29 @@ def checkpoint(doc, fit=None):
 def check_groups(doc, groups):
     import gemmi
 
-    if [gemmi.SpaceGroup(g).xhm() for g in groups] != [
-        gemmi.SpaceGroup(m["group"]).xhm() for m in doc["models"]
-    ]:
+    canonical = [gemmi.SpaceGroup(g).xhm() for g in groups]
+    if canonical != [gemmi.SpaceGroup(m["group"]).xhm() for m in doc["models"]]:
         raise ValueError("Select the same phases and space-group settings in the same order.")
+    return canonical
 
 
 def restore(text, doc, config):
     saved = json.loads(text)
     if (
-        saved["format"] != "MDS-LeBail-1"
+        saved["format"] not in ("MDS-LeBail-1", "MDS-LeBail-2")
         or saved["backend"] != doc["options"].get("backend", "GSAS-II")
         or saved["doublet"] != doc["doublet"]
     ):
         raise ValueError("Use the same engine and radiation mode as the checkpoint.")
-    check_groups(doc, saved["groups"])
+    groups = check_groups(doc, saved["groups"])
+    if saved["format"] == "MDS-LeBail-2" or (len(groups) > 1 and "phase_ids" in saved):
+        if saved.get("phase_ids") != _phase_ids(doc):
+            raise ValueError("Select the original checkpoint phases in the same order.")
+    elif len(set(groups)) != len(groups):
+        # Legacy starts and rules are positional, not evidence of phase identity.
+        raise ValueError(
+            "This old checkpoint cannot distinguish phases with the same space group. Save a new checkpoint from the original project."
+        )
     options = saved["options"]
     if options.get("backend", "GSAS-II") != saved["backend"]:
         raise ValueError("Invalid checkpoint")

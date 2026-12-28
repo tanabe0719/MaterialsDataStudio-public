@@ -38,6 +38,7 @@ class Workbench:
         self.messages: list[str] = []
         self.jobs: set[Task] = set()
         self.preview: PlotSpec | None = None
+        self.dashboard_key: str | None = None
 
     def datasets(self) -> list[Dataset]:
         return [d for d in self.window.state.datasets if not d.metadata.get("measurement_container")]
@@ -64,6 +65,62 @@ class Workbench:
             raise ValueError("Wait for the recipe or stop the current operations.")
         self.set_scope(request)
         datasets = self.selection()
+        if action.startswith("dashboard_"):
+            from .core import sample_dashboard as dashboard
+            from .plotting.plot_spec import CurveSpec, PlotSpec
+            state=self.window.state
+            key=request["key"]
+            if action=="dashboard_save":
+                self.window.checkpoint(force=True)
+                fields = dict(request["fields"])
+                original = dashboard.registry(state).get(key, {})
+                if fields.get("formula", "") != original.get("formula", "") and str(original.get("molar_mass_g_mol", "")) == fields.get("molar_mass_g_mol"):
+                    fields["molar_mass_g_mol"] = ""
+                key = dashboard.update(state, key or None, fields)
+                self.window.checkpoint()
+            items = dashboard.registry(state)
+            if key not in items:
+                raise ValueError("Select a sample")
+            if action == "dashboard_delete":
+                self.window.checkpoint(force=True)
+                dashboard.remove_samples(state, {key})
+                self.dashboard_key = self.preview = None
+                self.window.checkpoint()
+                return None
+            if action == "dashboard_duplicate":
+                from copy import deepcopy
+                self.window.checkpoint(force=True)
+                source = items[key]
+                key = dashboard.update(state, None, {k: source[k] for k in dashboard.FIELDS if k in source} | {"id": request["id"]})
+                items[key]["steps"] = deepcopy(source.get("steps", []))
+                self.window.checkpoint()
+            if action in {"dashboard_link","dashboard_unlink"}:
+                self.window.checkpoint(force=True)
+                linking = action == "dashboard_link"
+                roots = {dashboard.family_id(d) for d in datasets
+                         if linking or d.metadata.get("sample_id") == key}
+                dashboard.link(state, roots, key if linking else None)
+                self.window.checkpoint()
+            if action=="dashboard_step":
+                self.window.checkpoint(force=True)
+                step={k:str(request["fields"].get(k,"")) for k in dashboard.STEPS}
+                items[key].setdefault("steps",[]).append(step)
+                dashboard.record(items[key],str(step))
+                state.modified=True
+                self.window.checkpoint()
+            self.dashboard_key=key
+            self.preview=None
+            for d in dashboard.members(state,{key}):
+                if d.metadata.get("measurement_container") or d.metadata.get("fit_model"):
+                    continue
+                data=dashboard.curve(d)
+                if data:
+                    x,y,a,b=data
+                    if self.preview is None:
+                        self.preview=PlotSpec(x,y)
+                    if (x,y)==(self.preview.x_label,self.preview.y_label):
+                        self.preview.curves.append(CurveSpec(a,b,d.display_name,d.plot_style))
+            return self.preview if action=="dashboard_graph" else None
         if action == "scope":
             return None
         if action == "save_samples":
@@ -145,7 +202,18 @@ class Workbench:
         datasets = self.selection()
         rows = result_rows(datasets, include_stale=self.include_stale)
         samples = self.window.state.axis_settings.get("sample_registry", {})
-        return {"datasets": [{"id": d.dataset_id, "name": d.display_name, "detail": d.module_type.value.upper()}
+        from .core import sample_dashboard as dashboard
+        key = self.dashboard_key if self.dashboard_key in samples else ""
+        sample=samples.get(key,{})
+        linked=dashboard.members(self.window.state,{key}) if key else []
+        details={"id":key, "fields":{k:str(sample.get(k,"")) if k!="id" else key for k in dashboard.FIELDS},
+            "fieldOrder":list(dashboard.FIELDS),"stepOrder":list(dashboard.STEPS),
+            "measurements":[d.display_name+" · "+", ".join(d.analysis_results) for d in linked],
+            "structure":[d.display_name+" · "+str(d.metadata.get("space_group_name","")) for d in linked if d.module_type.value=="xrd"],
+            "properties":[f"{r['parameter']} = {r['value']} {r.get('unit','')} · {r.get('origin','')} · {r.get('status','')}" for r in dashboard.properties(sample,linked) if r.get("eligible",True)],
+            "synthesis":[" · ".join(str(v) for v in row.values() if v) for row in sample.get("steps",[])],
+            "history":[" · ".join(row) for row in sample.get("history",[])]}
+        return {"dashboard":details,"datasets": [{"id": d.dataset_id, "name": d.display_name, "detail": d.module_type.value.upper()}
                              for d in self.datasets()], "selected": sorted(self.selected), "includeStale": self.include_stale,
                 "rows": [{"id": index, **{key: str(row[key]) if row[key] is not None else "" for key in RESULT_FIELDS}}
                          for index, row in enumerate(rows)],

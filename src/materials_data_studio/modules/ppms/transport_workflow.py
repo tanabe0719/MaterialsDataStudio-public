@@ -24,13 +24,13 @@ from materials_data_studio.modules.ppms.resistivity_parser import (
     ResistivityParseResult,
 )
 from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
-from materials_data_studio.plotting.styles import default_plot_style
+from materials_data_studio.plotting.styles import ppms_plot_style
 
 
 def _default_bridge_setting(
     bridge: int, available: bool, name: str, source: str, kind: str, unit: str
 ) -> dict[str, Any]:
-    style = default_plot_style(bridge - 1, name or f"Bridge {bridge}")
+    style = ppms_plot_style(bridge - 1, name or f"Bridge {bridge}")
     return {
         "visible": available,
         "name": name or f"Bridge {bridge}",
@@ -92,7 +92,7 @@ class TransportWorkflow:
                 "selected_segment": 0,
                 "manual_segment_bounds": {},
             },
-            plot_style=default_plot_style(len(self.dataset_list.datasets()), path.stem),
+            plot_style=ppms_plot_style(len(self.dataset_list.datasets()), path.stem),
             warnings=[
                 f"Imported {len(result.temperature_k)} measurement rows; "
                 f"skipped {result.skipped_rows} informational/error rows.",

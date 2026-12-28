@@ -171,7 +171,7 @@ palette row to apply a color scheme.
 The main window contains:
 
 - **Menu bar:** `File`, `Tools`, `View`, and `Help`.
-- **Work bar:** document name and save status, Save, Undo, Redo, the analysis module,
+- **Work bar:** New session, Open session, Save, Undo, Redo, the analysis module,
   **Analyze**, and the two side-panel controls.
 - **Datasets:** eye icons for visibility, the active editing selection, and a
   line/marker sample matching each plotted curve.
@@ -183,7 +183,7 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options beside **Interactive plot** to change the plot mode. The legend starts in the upper right. Drag it to reposition it. If you drag it fully out of view, it returns to the nearest position inside the plot. The row immediately below the plot title shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit run directly in Materials Analysis completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options at the top left of the plot to change the plot mode. The legend starts in the upper right. Drag it to reposition it. If you drag it fully out of view, it returns to the nearest position inside the plot. The row immediately below the mode selector shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit run directly in Materials Analysis completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
@@ -216,7 +216,7 @@ In **Datasets**, choose **Detailed** to show each row’s tags, wavelength (wher
 The central plot receives extra space when the window grows. Drag the column dividers;
 double-click one or choose **View → Reset layout** to restore usable widths. **View → Datasets panel**
 and **View → Settings panel** show or hide either side. The same controls are
-available at the right end of the work bar. **Focus plot** above the plot or
+available at opposite ends of the work bar. Drag a divider outward past the minimum width and release to hide the panel. Drag the gray strip inward or double-click it to reopen the panel. **Focus plot** above the plot or
 in **View** temporarily hides both sides. Toggle it again to restore their
 visibility and widths. In a narrow window, use the panel buttons or **View**
 to open one side at a time. These controls apply to the current workspace.
@@ -472,22 +472,22 @@ Saved results remain available without the external engine. Configure the matchi
 4. Set radiation, fit range and excluded ranges.
    **Cu Kα1/2** fits a Bragg-constrained pair with an adjustable intensity ratio (default 0.5).
 5. Use **Parameters** below the plots to select what to refine and verify initial values and bounds.
-6. In `Reflection Groups`, choose `Refine area` for each Le Bail group.
-7. Press **Run Fit** below the fit settings. Inspect **Fit log**, the calculated pattern, and residual below the plots.
-8. The fit result stays in Peak Fitting. Use **Apply Result to Simulation** to update the existing CIF simulation with selected values. Save the fit data and export the figure or log. Drag the divider below the residual plot to resize the results area. The parameter column headings open a right-click menu for optional columns.
+6. In `Reflection groups`, choose `Refine area` for each Le Bail group.
+7. Press **Run fit** below the fit settings. Inspect **Fit log**, the calculated pattern, and residual below the plots.
+8. The fit result stays in Peak Fitting. Use **Apply result to simulation** to update the existing CIF simulation with selected values. Save the fit data and export the figure or log. Drag the divider below the residual plot to resize the results area. The parameter column headings open a right-click menu for optional columns.
 
-Reflection Groups always lists CIF Bragg peaks inside the Fit range and outside
+Reflection groups always lists CIF Bragg peaks inside the Fit range and outside
 Excluded ranges, including group, phase, hkl, calculated/fitted 2θ and d,
 intensity/area, FWHM, and status. Editing either range refreshes the rows
 immediately. Group-area refine controls are only in this table; the Parameters
-table identifies those rows as managed by Reflection Groups.
+table identifies those rows as managed by Reflection groups.
 
 In the built-in engine, a fitted reflection area is the total
 area of its two Cu components.
 
 ![Fit log with the Le Bail cycle results and parameter changes](screenshots/06b_peak_fitting_progress.png)
 
-During calculation the button becomes **Stop Fit**. Cancellation occurs at a
+During calculation the button becomes **Stop fit**. Cancellation occurs at a
 safe calculation boundary. Post-fit `Standard Error` follows `Current value`.
 Missing or unstable errors can indicate inadequate range, correlation, bounds,
 or signal.
@@ -495,7 +495,7 @@ or signal.
 Peak positions approximately follow
 `2θcalc = 2 asin(λ/(2d)) + zero shift + displacement·cos(θ)`. The residual is
 `observed − calculated`. A small Rwp alone does not validate a crystal structure.
-`Undo Last Fit` restores the state immediately before the latest Run Fit.
+`Undo Last Fit` restores the state immediately before the latest Run fit.
 `Reset to Initial` asks for confirmation before discarding ranges, options,
 parameters, and the current result.
 
@@ -1096,7 +1096,7 @@ The setting is off by default. Start with `--new-instance` when an independent p
   not currently supported by CIF-constrained fitting.
 - Check positive finite wavelength, range, lattice, and FWHM.
 - Include enough measured points and visible reflections.
-- Wait for a requested Stop Fit to complete before rerunning.
+- Wait for a requested Stop fit to complete before rerunning.
 
 ### A fit is unstable
 
@@ -1206,6 +1206,24 @@ stale after their inputs change. Use `Recalculate dependent columns` in Custom
 Plot; edited calculated columns become frozen snapshots rather than live formulas.
 
 ![Cross-module sample defaults and explicit overrides](screenshots/65_sample_registry.png)
+
+#### Sample Dashboard
+
+Open **File → Sample Dashboard** in Materials Analysis, use the grid icon, right-click a dataset, or open the dashboard from the sample registry in Analysis Workbench. You can keep working in Materials Analysis with the dashboard open. Save the session (`.mdss`) to retain changes.
+
+1. Select **+** and enter a unique ID. Editing the ID preserves the internal identifier. Group pieces by parent, batch or series. In Synthesis, add or duplicate steps. Inheriting from a parent replaces composition, molar mass and steps while keeping mass, dimensions and measurement direction local to the piece. Files are linked by path. Move the files separately and relink them if the paths change.
+2. In Measurements, choose unlinked files (—) or drag datasets onto a sample. Check name-based suggestions before applying them. Linking, moving or unlinking includes all branches of a file. Avoid applying shared values across bridges that contain different pieces. Double-click a measurement to return to its workspace.
+3. Linking preserves measurement-specific mass and geometry. Use **Apply fields** for selective changes. Affected results are marked stale. Recalculate from recorded recipes where possible, or repeat the fit from its original workspace. CSV exchanges basic fields. Map columns and review updates to existing IDs before import. Duplicate IDs in one CSV are rejected.
+4. Click a plot title in Overview to enlarge it. Choose representative curves and the number of columns. Structure shows CIF and refinement data. Choose a series and branch for a diffraction map in acquisition order. In Properties check the origin and conditions, then use ★ to mark a preferred value. Copy a value with its standard error using ± or the compact 1.23(4) format. Conversion changes the displayed value only.
+5. Select multiple samples with Ctrl or Shift. In Compare Samples choose numeric axes, or overlay curves with matching axes and units. Normalization uses the maximum absolute value. Vertical error bars use available standard errors. Stale and unconverged results are excluded from comparison. Send the comparison table and plot to Graph Editor for further editing.
+
+On native macOS, use Dashboard in Analysis Workbench for basic fields, linking, synthesis steps, curves and properties. The independent window, mapped CSV import and multi-sample comparison described above are Qt features.
+
+#### Measurement quality filters
+
+Select a branch and enter an exclusive lower bound for **Long Reg Fit** (MPMS), **Sample Coupling (%)** (Heat Capacity) or **Bridge N Excitation (µA)** (Resistivity) in Data. Press Enter or move focus to apply. Equal, lower and missing values are excluded before any heat-capacity pair averaging. A cut removing every point is rejected. Clear the field to restore all branch points. The parent measurement remains intact.
+
+Without a molar mass, use moment or mass-specific magnetization in MPMS and raw heat capacity in PPMS. Enter and apply a positive molar mass (g/mol) to enable modes in molar or formula-unit quantities.
 
 ### 15.2 Import, dataset organization and graphical ranges
 

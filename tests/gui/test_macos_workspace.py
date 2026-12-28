@@ -445,6 +445,8 @@ def test_native_mpms_worker_returns_curie_weiss_result(tmp_path, monkeypatch):
     widget = workspace.analysis.active_widget()
     dataset = widget.dataset_list.current_dataset()
     assert dataset is not None
+    assert widget.molar_mass.value() == 0
+    workspace.dispatch({"command": "analysis_setting", "id": "molar_mass", "value": 58.44})
     workspace.dispatch({"command": "analysis_run", "id": "_apply_sample_information"})
     workspace.dispatch({"command": "analysis_run", "id": "_run_fit"})
     wait_until(lambda: not workspace.dispatch({"command": "analysis_poll"})["analysisJobBusy"], timeout=30_000)

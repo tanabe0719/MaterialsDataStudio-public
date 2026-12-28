@@ -73,7 +73,7 @@ def color_swatch_style(color: QColor, background: QColor) -> str:
     luminance = sum(c * w for c, w in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
     foreground = "#FFFFFF" if luminance < 0.179 else "#111827"
     background_format = QColor.NameFormat.HexRgb if color.alpha() == 255 else QColor.NameFormat.HexArgb
-    return f"background-color: {color.name(background_format)}; color: {foreground}; font-weight: 600; text-align: center;"
+    return f"background-color: {color.name(background_format)}; color: {foreground}; text-align: center;"
 
 
 def choose_plot_color(

@@ -20,6 +20,7 @@ from materials_data_studio.modules.xrd.search_options import SearchOptions
 from materials_data_studio.ui.action_layout import set_result_table_density
 from materials_data_studio.ui.icons import section_icon
 from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
+from materials_data_studio.ui.typography import result_cell
 
 
 def table(headers: list[str]) -> QTableWidget:
@@ -52,9 +53,12 @@ def fill_table(target: QTableWidget, rows: list[list[Any]]) -> None:
                 item = target.item(i, j)
                 text = str(value)
                 if item is None:
-                    target.setItem(i, j, ResultItem(text))
+                    item = ResultItem(text)
+                    result_cell(item)
+                    target.setItem(i, j, item)
                 elif item.text() != text:
                     item.setText(text)
+                    result_cell(item)
         target.resizeColumnsToContents()
     finally:
         target.blockSignals(blocked)
@@ -96,7 +100,7 @@ class SearchForm(QWidget, SearchOptions):
         toggle.setText("Advanced…")
         toggle.setCheckable(True)
         toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        toggle.setIconSize(QSize(34, 16))
+        toggle.setIconSize(QSize(40, 16))
         toggle.setIcon(section_icon("Advanced", False))
         toggle.toggled.connect(lambda expanded: toggle.setIcon(section_icon("Advanced", expanded)))
         toggle.toggled.connect(advanced.setVisible)
@@ -156,7 +160,7 @@ class SearchForm(QWidget, SearchOptions):
         self.advanced_search.setText("Advanced…")
         self.advanced_search.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced_search.setCheckable(True)
-        self.advanced_search.setIconSize(QSize(34, 16))
+        self.advanced_search.setIconSize(QSize(40, 16))
         self.advanced_search.setIcon(section_icon("Advanced", False))
         advanced_search.hide()
         self.advanced_search.toggled.connect(advanced_search.setVisible)

@@ -46,6 +46,10 @@ def test_plot_inputs_match(qtbot, tmp_path, monkeypatch, filename, desktop):
     qtbot.addWidget(qt)
     qt.refresh()
     mac.refresh()
+    if desktop in (HeatCapacityWidget, ResistivityWidget, GenericPpmsWidget):
+        assert mac.current_spec.curves
+        for curve in mac.current_spec.curves:
+            assert curve.style.line_style == "-" and curve.style.marker == "o"
     if desktop is MpmsWidget:
         for view in (mac, qt):
             view.tabs.setCurrentIndex(int("_mh_" in filename))

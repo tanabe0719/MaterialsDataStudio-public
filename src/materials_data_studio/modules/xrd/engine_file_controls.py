@@ -98,7 +98,7 @@ class EngineFiles(QWidget):
             AssertionError,
             OverflowError,
         ) as exc:
-            QMessageBox.warning(self, self.dialog.backend, str(exc))
+            QMessageBox.warning(self, self.dialog.backend, tr(str(exc)))
 
     def select(self, index):
         self.editor.setReadOnly(bool(index))

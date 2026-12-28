@@ -105,6 +105,12 @@ class _RecentDocumentDelegate(QStyledItemDelegate):
         painter.setPen(QColor(tokens.text))
         painter.drawText(QRect(x, rect.y(), name_width, height), align,
                          metrics.elidedText(str(index.data()), Qt.TextElideMode.ElideMiddle, name_width - 8))
+        from PySide6.QtGui import QFontMetrics
+
+        from .typography import role_font
+
+        painter.setFont(role_font(option.font, "status"))
+        metrics = QFontMetrics(painter.font())
         painter.setPen(QColor(tokens.text_muted))
         painter.drawText(QRect(x + name_width, rect.y(), path_width, height), align,
                          metrics.elidedText(str(index.data(_PATH) or ""), Qt.TextElideMode.ElideMiddle, path_width - 4))

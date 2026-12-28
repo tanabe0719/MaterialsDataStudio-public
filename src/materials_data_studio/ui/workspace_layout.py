@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from PySide6.QtCore import QByteArray, QPoint, QSignalBlocker, Qt
+from PySide6.QtCore import QByteArray, QSignalBlocker, Qt
 from PySide6.QtGui import QAction, QColor, QPainter
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -26,26 +26,42 @@ class ResizeHandle(QSplitterHandle):
         self.setToolTip("Drag to resize; double-click to reset column widths")
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        color = self.palette().highlight().color() if self.underMouse() else self.palette().mid().color()
-        painter.setPen(QColor(color))
-        if self.orientation() == Qt.Orientation.Horizontal:
-            canvas = self.splitter().widget(1)
-            header = getattr(canvas, "plot_header", None)
-            if header is not None:
-                painter.fillRect(0, 0, self.width(), header.height(), self.palette().button())
-            footer = getattr(canvas, "results_drawer", None)
-            if footer is not None and footer.isVisible():
-                top = footer.mapTo(self.splitter(), QPoint()).y()
-                painter.fillRect(0, top, self.width(), self.height() - top, self.palette().button())
-            painter.drawLine(self.width()//2, 2, self.width()//2, self.height()-2)
-        else:
-            painter.drawLine(2, self.height()//2, self.width()-2, self.height()//2)
+        host = self.splitter()
+        if isinstance(host, PanelSplitter):
+            painter = QPainter(self)
+            host.paint_boundary(painter, self.width() // 2, self.underMouse())
+            painter.end()
+
+    def mousePressEvent(self, event):
+        self._drag_offset = round(event.position().x())
+        self._original_sizes = self.splitter().sizes()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        host = self.splitter()
+        pos = host.mapFromGlobal(event.globalPosition().toPoint()).x() - getattr(self, "_drag_offset", 0)
+        index = host.indexOf(self)
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton and isinstance(host, PanelSplitter) and index > 0:
+            bounds = host.getRange(index)
+            if not isinstance(bounds, tuple):
+                return
+            low, high = bounds
+            if (index == 1 and pos < low - 16) or (index == 2 and pos > high + 16):
+                side = 0 if index == 1 else 2
+                previous = getattr(self, "_original_sizes", host.sizes())
+                if isinstance(host, WorkspaceSplitter) and not host.narrow:
+                    host.expanded_sizes[side] = previous[side]
+                host.set_panel(side, False)
+                if host.count() == 2:
+                    host._left_width = previous[0]
 
     def mouseDoubleClickEvent(self, event):
         parent = self.splitter()
         if isinstance(parent, WorkspaceSplitter):
             parent.reset_columns()
+        elif isinstance(parent, PanelSplitter):
+            parent.setSizes(parent.initial_sizes)
         event.accept()
 
     def enterEvent(self, event):
@@ -57,13 +73,123 @@ class ResizeHandle(QSplitterHandle):
         super().leaveEvent(event)
 
 
-class WorkspaceSplitter(QSplitter):
+class PanelSplitter(QSplitter):
+    """Use splitter margins for collapsed rails so no placeholder enters saved sizes."""
+
+    rail = 8
+
+    def __init__(self, orientation=Qt.Orientation.Horizontal):
+        super().__init__(orientation)
+        self.setChildrenCollapsible(False)
+        self.setHandleWidth(8)
+        self.setMouseTracking(True)
+        self.initial_sizes = [280, 840]
+        self._left_width = 0
+        self._hover: int | None = None
+        self._pressed: int | None = None
+        self.focus_toggle: QAction | None = None
+
+    def createHandle(self):
+        return ResizeHandle(self.orientation(), self)
+
+    def set_panel(self, side, shown):
+        if side != 0 or self.count() != 2:
+            return
+        if self.focus_toggle is not None and self.focus_toggle.isChecked() == shown:
+            self.focus_toggle.setChecked(not shown)
+            return
+        pane = self.widget(0)
+        if pane is None:
+            return
+        if not shown and pane.width() > 0:
+            self._left_width = pane.width()
+        pane.setVisible(shown)
+        self.set_rails(not shown, False)
+        if shown:
+            width = self._left_width or self.initial_sizes[0]
+            self.setSizes([width, max(1, self.width() - width - self.handleWidth())])
+
+    def set_rails(self, left, right):
+        self._hover = None
+        self.unsetCursor()
+        self.setContentsMargins(self.rail if left else 0, 0, self.rail if right else 0, 0)
+        self.update()
+
+    def paint_boundary(self, painter, x, hot):
+        from .theme import DARK, LIGHT, current_theme
+        tokens = DARK if current_theme() == "dark" else LIGHT
+        radius = 8 if self.property("plotColumns") else 0
+        painter.fillRect(x - int(hot), radius, 3 if hot else 1, max(0, self.height() - 2 * radius),
+                         QColor(tokens.primary if hot else tokens.border))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        margins = self.contentsMargins()
+        if not margins.left() and not margins.right():
+            return
+        painter = QPainter(self)
+        for side, width in ((0, margins.left()), (2, margins.right())):
+            if width:
+                x = 0 if side == 0 else self.width() - width
+                painter.fillRect(x, 0, width, self.height(), self.palette().window())
+                self.paint_boundary(painter, x + width // 2, self._hover == side)
+        painter.end()
+
+    def _edge(self, event):
+        x = event.position().x()
+        if 0 <= x < self.contentsMargins().left():
+            return 0
+        if self.width() - self.contentsMargins().right() <= x < self.width():
+            return 2
+        return None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._edge(event) is not None:
+            self._pressed = self._edge(event)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        edge = self._edge(event)
+        if self._hover != edge:
+            self._hover = edge
+            self.setCursor(Qt.CursorShape.SplitHCursor if edge is not None else Qt.CursorShape.ArrowCursor)
+            self.update()
+        if self._pressed is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            x = event.position().x()
+            if (x if self._pressed == 0 else self.width() - x) >= self.rail + 8:
+                side, self._pressed = self._pressed, None
+                self.set_panel(side, True)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._pressed = None
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        side = self._edge(event)
+        if side is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = None
+            self.set_panel(side, True)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover = None
+        self.unsetCursor()
+        self.update()
+        super().leaveEvent(event)
+
+
+class WorkspaceSplitter(PanelSplitter):
     panel_actions: list[QAction]
     view_actions: list[QAction]
     focus_action: QAction
 
-    def createHandle(self):
-        return ResizeHandle(self.orientation(), self)
+    def set_panel(self, side, shown):
+        self.toggle_panel(side, shown)
 
     def reset_columns(self) -> None:
         if self.count() != 3:
@@ -96,8 +222,9 @@ class WorkspaceSplitter(QSplitter):
             with QSignalBlocker(action):
                 action.setChecked(shown)
             action.setIcon(panel_icon(side, shown))
+        self.set_rails(not visible[0], not visible[1])
         widths = list(self.expanded_sizes)
-        available = self.width() - self.handleWidth() * sum(visible)
+        available = self.contentsRect().width() - self.handleWidth() * sum(visible)
         if available > 0:
             widths[1] = max(560, available - sum(widths[i] for i, shown in zip((0, 2), visible, strict=True) if shown))
         self.setSizes(widths)
@@ -164,7 +291,7 @@ def install_workspace(
     canvas_controls: bool = True,
 ) -> None:
     splitter.setProperty("workspaceKey", key)
-    splitter.setHandleWidth(7)
+    splitter.setProperty("plotColumns", key != "graph_editor")
     splitter.setChildrenCollapsible(False)
     for index in range(3):
         splitter.setStretchFactor(index, 1 if index == 1 else 0)

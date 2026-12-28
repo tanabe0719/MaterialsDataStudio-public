@@ -48,6 +48,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: uv tool run --from "$(python -c 'import tomllib; print(next("ruff==" + p["version"] for p in tomllib.load(open("uv.lock","rb"))["package"] if p["name"] == "ruff"))')" ruff check .
+      - run: python scripts/check_typography.py
       - run: python -m scripts.publication_check --secrets
       - name: Verify shipped graph previews in a clean checkout
         run: python scripts/render_graph_previews.py --check

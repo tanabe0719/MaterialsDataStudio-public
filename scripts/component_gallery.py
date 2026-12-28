@@ -31,6 +31,7 @@ from materials_data_studio.ui.controls import input_error, range_chip, segments,
 from materials_data_studio.ui.icons import interface_icon
 from materials_data_studio.ui.localization import set_language, tr
 from materials_data_studio.ui.theme import apply_application_theme
+from materials_data_studio.ui.typography import TYPOGRAPHY, apply_typography
 
 
 def combo(*values):
@@ -46,7 +47,12 @@ class Gallery(QWidget):
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
         layout.addLayout(header)
-        header.addWidget(QLabel("<b>MDS</b>　/　Component Gallery"))
+        title = QLabel("MDS　/　Component Gallery")
+        apply_typography(title, "sectionTitle")
+        header.addWidget(title)
+        self.preview = combo("Controls", "Typography")
+        self.preview.setAccessibleName("Gallery page")
+        header.addWidget(self.preview)
         header.addStretch()
         self.theme = combo("light", "dark")
         self.density = combo("standard", "compact", "comfortable")
@@ -68,6 +74,7 @@ class Gallery(QWidget):
             picker.setAccessibleName(label)
             header.addWidget(picker)
             picker.currentIndexChanged.connect(refresh)
+        self.preview.currentIndexChanged.connect(self.populate)
         refresh()
         self.resize(1120, 820)
 
@@ -78,6 +85,29 @@ class Gallery(QWidget):
 
         page = QWidget()
         grid = QGridLayout(page)
+        if self.preview.currentIndex():
+            grid.setContentsMargins(16, 12, 16, 12)
+            grid.setVerticalSpacing(8)
+            for row, (name, spec) in enumerate(TYPOGRAPHY.items()):
+                label = QLabel(name)
+                grid.addWidget(label, row, 0)
+                grid.addWidget(QLabel(f"{spec.size_pt:g} pt  /  {spec.weight}"), row, 1)
+                sample = t("Lattice parameters", "格子定数") + "   2θ  χ⁻¹  ρ  μΩ  Å  Cu Kα₁"
+                if spec.tabular:
+                    sample = "1111.0012    8888.7756    −1.023 × 10⁻³"
+                if name == "code":
+                    sample = "Display intensity vs angle"
+                if name == "primaryButton":
+                    preview = QPushButton(t("Run fit", "フィットを実行"))
+                    button_role(preview, "primary", action="run")
+                else:
+                    preview = QLabel(sample)
+                apply_typography(preview, name)
+                grid.addWidget(preview, row, 2)
+            grid.setColumnStretch(2, 1)
+            grid.setRowStretch(len(TYPOGRAPHY), 1)
+            self.scroller.setWidget(page)
+            return
         grid.setContentsMargins(1, 1, 1, 1)
         grid.setSpacing(1)
         grid.setRowStretch(9, 1)
@@ -90,7 +120,9 @@ class Gallery(QWidget):
             box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
             col = QVBoxLayout(box)
             col.setContentsMargins(16, 10, 16, 12)
-            col.addWidget(QLabel(f"<b>{number:02}　{name}</b>"))
+            title = QLabel(f"{number:02}　{name}")
+            apply_typography(title, "sectionTitle")
+            col.addWidget(title)
             row = QHBoxLayout()
             col.addLayout(row)
             for w in widgets:
@@ -150,7 +182,7 @@ class Gallery(QWidget):
                                     QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
                 chip.hide()
         section(3, t("Actions", "ボタン"), action("Reset", "secondary", chip.show),
-                action("Apply", "primary", chip.show, "apply"), action("Run Fit", "primary", start, "run"),
+                action("Apply", "primary", chip.show, "apply"), action("Run fit", "primary", start, "run"),
                 action("Stop", "stop", stop), action("Delete", "delete", confirm))
         disabled = combo("Custom")
         disabled.setEnabled(False)

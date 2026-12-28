@@ -144,11 +144,12 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
         self.recalculate.clicked.connect(self._recalculate_columns)
         self.variables_label = QPlainTextEdit()
         self.variables_label.setReadOnly(True)
-        self.variables_label.setMaximumHeight(100)
-        self.variables_label.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.variables_label.setMinimumHeight(72)
+        self.variables_label.setMaximumHeight(104)
+        self.variables_label.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.variables_label.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.variables_label.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
-        self.variables_label.setPlainText("Import a dataset to see available symbols.")
+        self.variables_label.setPlaceholderText("Import a dataset to see available symbols.")
 
         self.x_axis = QComboBox()
         self.y_axis = QComboBox()
@@ -190,8 +191,11 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
         self.transparent = QCheckBox("Transparent background")
 
     def _build_layout(self) -> None:
-        left = QGroupBox("Generic PPMS Datasets")
+        left = QWidget()
+        left.setAccessibleName("Generic PPMS Datasets")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 4, 8, 8)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.dataset_list)
         self.plot_stacking = PlotStacking(self.dataset_list, "generic", self.refresh_plot)
         import_button = QPushButton("Import arbitrary PPMS DAT")
@@ -319,7 +323,7 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
             self.x_axis.clear()
             self.y_axis.clear()
             if dataset is None:
-                self.variables_label.setPlainText("Import a dataset to see available symbols.")
+                self.variables_label.clear()
                 self._refresh_fit_result(None)
                 return
             self.sample_weight.setValue(float(dataset.metadata.get("sample_weight_mg", 0)))
@@ -347,11 +351,18 @@ class GenericPpmsWidget(QWidget, GenericWorkflow):
             descriptor.get("symbol", "") for descriptor in self._numeric_descriptors(dataset)
         ]
         self.variables_label.setPlainText("\n".join([*symbols, "sample_weight_mg", "sample_moles"]))
-        self.line_style.setCurrentText(dataset.plot_style.line_style)
-        self.marker.setCurrentText(dataset.plot_style.marker)
-        self.marker_size.setValue(dataset.plot_style.marker_size)
-        self.style_color.set_color(dataset.plot_style.color)
-        self.marker_fill.setText(dataset.plot_style.marker_fill_color or "none")
+        # Loading one field must not write the previous selection's other fields back.
+        with (
+            QSignalBlocker(self.line_style),
+            QSignalBlocker(self.marker),
+            QSignalBlocker(self.marker_size),
+            QSignalBlocker(self.marker_fill),
+        ):
+            self.line_style.setCurrentText(dataset.plot_style.line_style)
+            self.marker.setCurrentText(dataset.plot_style.marker)
+            self.marker_size.setValue(dataset.plot_style.marker_size)
+            self.style_color.set_color(dataset.plot_style.color)
+            self.marker_fill.setText(dataset.plot_style.marker_fill_color or "none")
         self._refresh_fit_result(dataset)
         self.refresh_plot()
 

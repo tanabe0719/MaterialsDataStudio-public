@@ -43,12 +43,33 @@ def parse_registry(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
 
 def apply_registry(state: ProjectState, datasets: list[Dataset], registry: dict[str, dict[str, Any]],
                    sample_id: str | None, *, override: bool = False) -> None:
+    from uuid import uuid4
+    existing = state.axis_settings.get("sample_registry", {})
+    removed=existing.keys()-registry.keys()
+    if any(key in removed and (item.get("history") or item.get("steps") or item.get("properties") or item.get("files")) for key,item in existing.items()):
+        raise ValueError("Rename or delete managed samples in Sample Dashboard / 試料IDの変更・削除は試料ダッシュボードから行ってください")
+    for dataset in state.datasets:
+        if dataset.metadata.get("sample_id") in removed:
+            for field in ("sample_id","sample_uuid","sample_defaults"):
+                dataset.metadata.pop(field,None)
+    for key, data in registry.items():
+        previous = existing.get(key, {})
+        for field, value in previous.items():
+            if field not in SAMPLE_FIELDS and (field != "molar_mass_g_mol" or previous.get("formula") == data.get("formula")):
+                data[field] = value
+        data.setdefault("uuid",uuid4().hex)
     sample = registry[sample_id] if sample_id else None
     state.axis_settings["sample_registry"] = registry
     if sample is not None:
-        for dataset in datasets:
+        from .sample_dashboard import family_id
+        roots={family_id(d) for d in datasets}
+        linked=[d for d in state.datasets if family_id(d) in roots]
+        seen={d.dataset_id for d in linked}
+        for dataset in [*linked, *(d for d in datasets if d.dataset_id not in seen)]:
             dataset.metadata["sample_id"] = sample_id
-            dataset.metadata["sample_defaults"] = copy.deepcopy(sample)
+            if sample.get("uuid"):
+                dataset.metadata["sample_uuid"] = sample["uuid"]
+            dataset.metadata["sample_defaults"] = copy.deepcopy({k:v for k,v in sample.items() if k in (*SAMPLE_FIELDS, "molar_mass_g_mol")})
             dataset.metadata["measurement_conditions"] = copy.deepcopy(sample["conditions"])
             if override:
                 invalidate_results(dataset, "Sample defaults explicitly applied")

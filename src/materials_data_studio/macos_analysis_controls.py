@@ -94,7 +94,10 @@ def option(widget: Any, name: str, label: str) -> dict[str, Any] | None:
         return None
     field: dict[str, Any] = {"id": name, "label": label}
     if isinstance(control, Choice):
-        field.update(index=control.currentIndex(), choices=[control.itemText(i) for i in range(control.count())])
+        count=control.count()
+        if isinstance(widget,(Magnetization,Heat)) and not widget.molar_mass.value():
+            count={"mt_mode":1,"magnetization_unit":2,"unit":1}.get(name,count)
+        field.update(index=min(count-1,control.currentIndex()), choices=[control.itemText(i) for i in range(count)])
     elif isinstance(control, Flag):
         field["enabled"] = control.isChecked()
     elif isinstance(control, Scalar):
@@ -123,10 +126,22 @@ def describe(widget: Any) -> list[dict[str, Any]]:
         ) if dataset.metadata.get(key)]
     if dataset is not None and isinstance(widget, Transport):
         view[0]["results"].insert(0, widget.bridge.currentText())
+    if dataset and isinstance(widget,(Magnetization,Heat,Transport)):
+        from .core.quality_filter import channel
+        key,label=channel(dataset)
+        if key in dataset.raw_data:
+            cutoff=dataset.metadata.get("quality_cutoff")
+            view[0]["options"].append({"id":"quality_cutoff","label":label+" >","text":str(cutoff) if cutoff is not None else ""})
     return view
 
 
 def set_option(widget: Any, name: str, value: Any) -> None:
+    if name=="quality_cutoff" and isinstance(widget,(Magnetization,Heat,Transport)):
+        from .core.quality_filter import set_cutoff
+        dataset=widget.dataset_list.current_dataset()
+        if dataset:
+            set_cutoff(widget.state,dataset,float(value) if str(value).strip() else None)
+        return
     if not any(name in section.fields for section in sections(widget)):
         raise ValueError("This analysis setting is unavailable.")
     set_field(widget, name, value)

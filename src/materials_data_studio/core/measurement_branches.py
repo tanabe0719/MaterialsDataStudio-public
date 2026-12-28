@@ -265,6 +265,8 @@ def apply_branches(state: ProjectState, root: Dataset, definitions: list[dict[st
                         child.processed_data[key] = root.processed_data[key][start:stop].copy()
             child.analysis_results.clear()
             child.metadata.pop("averaging_revision", None)
+            child.metadata.pop("quality_cutoff", None)
+            child.metadata.pop("pre_cutoff_bounds", None)
         bridge = definition.get("bridge")
         if bridge is not None:
             if changed:

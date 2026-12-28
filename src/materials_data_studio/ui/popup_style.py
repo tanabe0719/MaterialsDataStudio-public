@@ -191,15 +191,15 @@ class _PopupStyle(QObject):
                 if event.type() == QEvent.Type.Show:
                     watched.style().unpolish(watched)
                     watched.style().polish(watched)
+        if event.type() == QEvent.Type.Polish:
+            from .typography import polish_text
+
+            polish_text(watched)
         if event.type() == QEvent.Type.Polish and isinstance(watched, QLineEdit):
             if watched.placeholderText().startswith(("Filter ", "Search ", "Find ", "検索", "絞り込", "フィルタ")):
                 from materials_data_studio.ui.controls import search_field
 
                 search_field(watched)
-            return False
-        if event.type() == QEvent.Type.Polish and isinstance(watched, QSpinBox | QDoubleSpinBox):
-            if watched.alignment() & Qt.AlignmentFlag.AlignLeft:
-                watched.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             return False
         if isinstance(watched, QMenu):
             if event.type() == QEvent.Type.Polish:

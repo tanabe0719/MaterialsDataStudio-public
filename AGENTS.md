@@ -72,3 +72,7 @@ CIの利用制限時も必須条件を緩めず、PRを未マージのまま保�
   relevant bilingual manual updates, and performance checks for the affected interaction.
 - UIを変更する場合は共通の配色・アイコン・操作部品を利用し、設計ガイドの画面比較手順に従う。
   合成データで撮影し、影響範囲に応じて日英マニュアルと性能を確認する。
+
+- Follow [MDS typography](docs/maintainers/typography.md). Use semantic roles and run
+  `python scripts/check_typography.py` for UI changes. Keep plot fonts independent.
+- UIの文字は共通の役割定義を使い、画面ごとのサイズ・太字指定を追加しない。

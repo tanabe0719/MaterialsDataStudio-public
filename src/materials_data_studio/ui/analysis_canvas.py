@@ -7,8 +7,8 @@ from typing import Any, cast
 
 import pyqtgraph as pg
 from pyqtgraph.graphicsItems.ViewBox.ViewBox import ViewBox
-from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QAction, QRegion
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -51,7 +51,7 @@ def _disclosure_button(text: str) -> QToolButton:
 
     button.setIcon(icon(False))
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-    button.setIconSize(QSize(14 if text in ("Results", "結果") else 34, 16))
+    button.setIconSize(QSize(14 if text in ("Results", "結果") else 40, 16))
     button.toggled.connect(lambda checked: button.setIcon(icon(checked)))
     return button
 
@@ -135,9 +135,36 @@ class PlotNavigationBar(QWidget):
             row.addWidget(button)
 
 
+class PlotFrame(QObject):
+    """Clip the exterior only. The embedded graph and export surface stay rectangular."""
+
+    def __init__(self, host: QWidget):
+        super().__init__(host)
+        host.installEventFilter(self)
+        host.setProperty("plotFrame", True)
+        host.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            w, h = watched.width(), watched.height()
+            radius = 8
+            if min(w, h) < 2 * radius:
+                watched.clearMask()
+            else:
+                # Only union the four small corner regions on a resize.
+                mask = QRegion(radius, 0, w - 2 * radius, h) | QRegion(0, radius, w, h - 2 * radius)
+                corner = QRegion(0, 0, 2 * radius, 2 * radius, QRegion.RegionType.Ellipse)
+                for x in (0, w - 2 * radius):
+                    for y in (0, h - 2 * radius):
+                        mask |= corner.translated(x, y)
+                watched.setMask(mask)
+        return False
+
+
 class AnalysisCanvas(QWidget):
     def __init__(self, previous: QWidget, focus: QAction) -> None:
         super().__init__()
+        PlotFrame(self)
         self.setProperty("analysisCanvas", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setProperty("viewActions", previous.property("viewActions"))
@@ -150,12 +177,11 @@ class AnalysisCanvas(QWidget):
         self.plot_header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.plot_header.installEventFilter(self)
         self.header = QVBoxLayout(self.plot_header)
-        self.header.setContentsMargins(10, 2, 10, 7)
-        self.header.setSpacing(2)
+        self.header.setContentsMargins(8, 4, 8, 8)
+        self.header.setSpacing(4)
         self.controls = QHBoxLayout()
-        heading = QLabel("Interactive plot")
-        heading.setProperty("inspectorHeader", True)
-        self.controls.addWidget(heading)
+        self.plot_header.setAccessibleName("Interactive plot")
+        self.controls.setSpacing(4)
         self.controls.addStretch()
         self.navigation = PlotNavigation(self)
         self.zoom_button = action_button(self.navigation.zoom, icon_only=True)
@@ -186,9 +212,11 @@ class AnalysisCanvas(QWidget):
         self.body = QSplitter(Qt.Orientation.Vertical)
         self.body.setChildrenCollapsible(False)
         plot_pane = QWidget()
+        plot_pane.setProperty("panelSurface", True)
+        plot_pane.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.plot_layout = QVBoxLayout(plot_pane)
-        self.plot_layout.setContentsMargins(7, 4, 7, 0)
-        self.plot_layout.setSpacing(2)
+        self.plot_layout.setContentsMargins(0, 0, 0, 0)
+        self.plot_layout.setSpacing(4)
         self.plot_layout.addWidget(previous, 1)
         self.body.addWidget(plot_pane)
         self.body.setStretchFactor(0, 1)
@@ -215,7 +243,7 @@ class AnalysisCanvas(QWidget):
         selector.currentIndexChanged.connect(tabs.setCurrentIndex)
         tabs.currentChanged.connect(selector.setCurrentIndex)
         tabs.tabBar().hide()
-        self.controls.insertWidget(1, selector)
+        self.controls.insertWidget(0, selector)
 
     def add_plot_settings(
         self, *cards: QWidget, visible_when: dict[QWidget, Callable[[], bool]] | None = None,
@@ -241,6 +269,7 @@ class AnalysisCanvas(QWidget):
                                              label.text() if isinstance(label, QLabel) else "Plot option")
                     for index, text in enumerate(full_labels):
                         radio.buttons.button(index).setToolTip(text)
+                    field.setProperty("plotRadioGroup", radio.buttons)
                     radio.buttons.idClicked.connect(field.setCurrentIndex)
                     field.currentIndexChanged.connect(radio.select)
                     field.setParent(radio)
@@ -250,7 +279,7 @@ class AnalysisCanvas(QWidget):
                     item = QWidget()
                     layout = QHBoxLayout(item)
                     layout.setContentsMargins(0, 0, 0, 0)
-                    layout.setSpacing(5)
+                    layout.setSpacing(4)
                     layout.addWidget(label)
                     layout.addWidget(field)
                     groups.append((item, predicate))
@@ -292,9 +321,6 @@ class AnalysisCanvas(QWidget):
                 deck.addTab(output, label)
         fit_tables = any(isinstance(output, FitResultTable) for _, output in entries)
         drawer = ResultsDrawer(deck, self.body, expanded_fraction=1 / 3 if fit_tables else 1 / 4)
-        drawer_layout = drawer.layout()
-        assert drawer_layout is not None
-        drawer_layout.setContentsMargins(7, 0, 7, 0)
         self.results_drawer = drawer
         drawer.installEventFilter(self)
         self.body.addWidget(drawer)
@@ -330,7 +356,7 @@ class DiffractionPlotHeader(QWidget):
         self.setProperty("plotHeader", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 2, 10, 7)
+        row.setContentsMargins(8, 4, 8, 8)
         heading = QLabel("Diffraction pattern")
         heading.setProperty("inspectorHeader", True)
         row.addWidget(heading)
@@ -365,15 +391,18 @@ class ResultsDrawer(QWidget):
         self.setProperty("plotReview", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
+        layout.setSpacing(4)
+        # The collapsed drawer is exactly one row tall. Vertical insets would
+        # compress the label while the tool button keeps its minimum height.
+        layout.setContentsMargins(8, 0, 8, 0)
         row = QHBoxLayout()
         self.toggle = _disclosure_button("Results")
-        row.addWidget(self.toggle)
+        row.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignVCenter)
         self.summary = QLabel()
+        self.summary.setProperty("textRole", "status")
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setProperty("mdsLiteralData", True)
-        row.addWidget(self.summary, 1)
+        row.addWidget(self.summary, 1, Qt.AlignmentFlag.AlignVCenter)
         self.header = row
         self.content = content
         layout.addLayout(row)
@@ -383,6 +412,7 @@ class ResultsDrawer(QWidget):
         self.setFixedHeight(row.sizeHint().height())
 
         def toggle_result(visible: bool) -> None:
+            layout.setContentsMargins(8, 4 if visible else 0, 8, 4 if visible else 0)
             content.setVisible(visible)
             if visible:
                 self.setMinimumHeight(0)
@@ -451,7 +481,11 @@ def set_result_summary(owner: QWidget, dataset) -> None:
 
     drawer = owner.findChild(ResultsDrawer)
     if drawer is not None:
-        drawer.summary.setText(tr("Results available") if dataset and dataset.analysis_results else tr("No fit result"))
+        text = "Results available" if dataset and dataset.analysis_results else "No fit result"
+        drawer.summary.setProperty("mdsLiteralData", False)
+        drawer.summary.setProperty("mdsCaptionSource", text)
+        drawer.summary.setProperty("mdsCaptionRendered", tr(text))
+        drawer.summary.setText(tr(text))
 
 
 def reveal_results(owner: QWidget, index: int = 0) -> None:
@@ -474,7 +508,7 @@ class PlotSettingsRow(QWidget):
         self.arrangement: tuple[int, ...] = ()
         self.layout_rows = QVBoxLayout(self)
         self.layout_rows.setContentsMargins(0, 0, 0, 0)
-        self.layout_rows.setSpacing(2)
+        self.layout_rows.setSpacing(4)
         for field, _predicate in fields:
             field.setParent(self)
         self.setVisible(bool(fields))

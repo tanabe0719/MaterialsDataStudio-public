@@ -98,6 +98,7 @@ def cell(control, row, column, value, *, editable=True, numeric=False):
     if not editable:
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
     if numeric:
+        item.setToolTip(item.text())
         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     control.setItem(row, column, item)
     return item

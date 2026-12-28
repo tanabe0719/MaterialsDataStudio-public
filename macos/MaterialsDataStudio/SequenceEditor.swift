@@ -61,7 +61,7 @@ struct SequenceEditor: View {
         if let state = model.workspace.sequence {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Sequential Le Bail").font(.headline)
+                    Text("Sequential Le Bail").font(MDSTypography.sectionTitle)
                     Spacer()
                     if state.busy && !state.paused { ProgressView().controlSize(.small) }
                     Button("Done") { model.run("sequence_close") }.disabled(state.busy || model.busy)
@@ -166,7 +166,7 @@ struct SequenceEditor: View {
             }
         }.disabled(state.busy || model.busy)
         HStack {
-            Text("Patterns").font(.headline)
+            Text("Patterns").font(MDSTypography.sectionTitle)
             sequenceActions(state)
             Button("Preflight Check") { model.run("sequence_preflight", ["minimum": minimum, "maximum": maximum]) }
                 .disabled(state.busy || model.busy || !canRun(state))
@@ -296,7 +296,7 @@ struct SequenceEditor: View {
 
     private func assignmentEditor(_ row: RefinementState.Pattern) -> some View {
         Form {
-            Text(row.name).font(.headline)
+            Text(row.name).font(MDSTypography.sectionTitle)
             TextField("Branch", text: $branch)
             TextField("Segment", text: $segment)
             HStack {

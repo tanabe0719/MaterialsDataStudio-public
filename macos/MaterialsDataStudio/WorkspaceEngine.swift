@@ -316,7 +316,14 @@ struct WorkbenchRow: Decodable, Identifiable {
     var cells: [String] { [dataset, sample, method, parameter, value, standard_error, unit, status, conditions, input_sha256] }
 }
 
+struct DashboardDetails: Decodable {
+    let id: String
+    let fields: [String: String]
+    let fieldOrder, stepOrder, measurements, structure, properties, synthesis, history: [String]
+}
+
 struct WorkbenchState: Decodable {
+    let dashboard: DashboardDetails?
     let plotInfo: PlotInfo?
     let datasets: [WorkspaceItem]
     let selected: [String]

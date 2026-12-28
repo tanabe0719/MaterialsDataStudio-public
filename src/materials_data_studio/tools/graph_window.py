@@ -247,7 +247,8 @@ class GraphEditorWindow(GraphProperties, PxpViewerWindow):
         heading_item = self.option_layout.itemAt(0)
         heading = heading_item.widget() if heading_item is not None else None
         if heading is not None:
-            heading.setProperty("text", "Properties")
+            heading.hide()
+            self.options.setAccessibleName("Properties")
         self.file_menu = self.menuBar().addMenu("File")
         self.open_action = self._action("Open experiment / graph (.pxp / .mdsg / .h5xp)…", self.choose_file, "Ctrl+O")
         self._action("Open Graph Document (.mdsg / .h5xp)…", self.choose_graph, "Ctrl+Shift+O")
@@ -320,8 +321,9 @@ class GraphEditorWindow(GraphProperties, PxpViewerWindow):
         row = QHBoxLayout(self.pane_controls)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
-        for action in self.splitter.panel_actions:
-            row.addWidget(panel_button(action))
+        left, right = self.splitter.panel_actions
+        self.quick_toolbar.insertWidget(self.quick_toolbar.actions()[0], panel_button(left))
+        row.addWidget(panel_button(right))
         self.quick_toolbar.addWidget(self.pane_controls)
         self.update_icons()
         self.drawing_grid_overlay = DrawingGridOverlay(self.canvas)
@@ -1142,6 +1144,7 @@ class GraphEditorWindow(GraphProperties, PxpViewerWindow):
                         box = QGroupBox(group)
                         box.setProperty("flatSection", True)
                         group_form = QFormLayout(box)
+                        group_form.setContentsMargins(0, 8, 0, 4)
                         group_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
                         group_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
                         form.addRow(box)
@@ -1172,6 +1175,7 @@ class GraphEditorWindow(GraphProperties, PxpViewerWindow):
                     color_value = "" if value is None else str(value)
                     widget = ColorEdit(color_value, allow_none=True) if key == "marker_fill" else control(color_value)
                     if parser in {float, int}:
+                        widget.setProperty("textRole", "numericValue")
                         widget.setPlaceholderText("Auto / inherited")
                     value = widget.text()
                 # Many axis fields must scroll, not squeeze below their text

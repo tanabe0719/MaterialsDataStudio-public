@@ -170,3 +170,15 @@ Run `uv run python -m scripts.check_macos_workspace` on Apple Silicon with
 Xcode 26 or later to build and capture populated SwiftUI workspaces. The focused
 workflow uses the macOS 27 runner and retains only PNGs generated from repository
 demo data. Each PNG needs review before inclusion in the public manuals.
+
+## Qt workspace layout
+
+- Use 4 px within a row, 8 px between related rows and 12 or 16 px between groups. Prefer 24, 32 or 48 px for larger gaps only when needed. Match margins at the same depth. Keep the visibility eye aligned with Import and property sections aligned with their tabs.
+- Place panel toggles at opposite ends of their row. In Materials Analysis keep New, Open and Save together. Avoid duplicate captions for panels, plots and setting scopes. Retain accessible names, tooltips and the document name in the window title.
+- Share heading weight and size (10 pt, 600 per [typography](typography.md)) and leave space between the chevron, symbol and label. Use tabular figures in inputs and results without changing exported plot fonts. Stack fields before they overlap and scroll vertically at narrow widths.
+- Round only the outside of the plot and results container (8 px). Keep the graph rectangular and full width. End the divider before the corners. Highlight draggable boundaries in the theme accent on hover, including bottom docks.
+- Use PanelSplitter or WorkspaceSplitter. An outward drag beyond the minimum by 16 px hides a panel. Preserve an 8 px strip for inward drag and double-click. Verify both sides, focus, saved widths and narrow windows with synthetic data in both themes.
+
+### Qtの画面変更時の確認
+
+行内は4 px、関連行は8 px、グループ間は12〜16 pxを基本とし、同じ階層で余白を揃える。重複見出しは省き、開閉アイコンを両端に置く。共通の見出し・等幅数字・外周だけを丸めるグラフ枠を使う。左右欄の収納と帯からの復帰、下部ドックの境界、狭い画面での入力欄、集中表示との併用を両テーマの実画面で確認する。

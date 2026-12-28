@@ -64,6 +64,7 @@ class PlotCursor(QObject):
 
     def _new_label(self) -> QLabel:
         label = QLabel(self.viewport)
+        label.setProperty("textRole", "numericValue")
         label.setAutoFillBackground(True)
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

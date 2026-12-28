@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
-    QSplitter,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -102,7 +101,8 @@ class BranchEditor(QDialog):
         self.region = pg.LinearRegionItem((0, max(0, self.model.rowCount() - 1)),
                                          brush=pg.mkBrush(106, 142, 184, 35), pen=pg.mkPen("#7294BC"))
         self.region.setBounds((0, max(0, self.model.rowCount() - 1)))
-        split = QSplitter(Qt.Orientation.Horizontal)
+        from .workspace_layout import PanelSplitter
+        split = PanelSplitter()
         split.addWidget(self.raw_table)
         split.addWidget(self.plot)
         layout.addWidget(split, 2)

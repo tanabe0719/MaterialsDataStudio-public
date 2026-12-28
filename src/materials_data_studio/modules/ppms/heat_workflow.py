@@ -28,7 +28,7 @@ from materials_data_studio.modules.ppms.heat_capacity_parser import (
     HeatCapacityParseResult,
 )
 from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
-from materials_data_studio.plotting.styles import default_plot_style
+from materials_data_studio.plotting.styles import ppms_plot_style
 
 
 class HeatWorkflow:
@@ -68,7 +68,7 @@ class HeatWorkflow:
                 "manual_segment_bounds": {},
                 "comments": result.comments,
             },
-            plot_style=default_plot_style(len(self.dataset_list.datasets()), path.stem),
+            plot_style=ppms_plot_style(len(self.dataset_list.datasets()), path.stem),
             warnings=[
                 f"Imported {len(result.temperature_k)} measurement rows; "
                 f"skipped {result.skipped_rows} informational/error rows.",

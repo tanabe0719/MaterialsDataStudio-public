@@ -250,9 +250,11 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         panels = QWidget(self.menuBar())
         panel_row = QHBoxLayout(panels)
         panel_row.setContentsMargins(0, 0, 4, 0)
-        panel_row.setSpacing(3)
-        for action in splitter.panel_actions:
-            panel_row.addWidget(panel_button(action))
+        panel_row.setSpacing(4)
+        left_action, right_action = splitter.panel_actions
+        self.left_panel_button = panel_button(left_action)
+        self.menuBar().setCornerWidget(self.left_panel_button, Qt.Corner.TopLeftCorner)
+        panel_row.addWidget(panel_button(right_action))
         self.menuBar().setCornerWidget(panels, Qt.Corner.TopRightCorner)
         from materials_data_studio.ui.analysis_canvas import action_button
 
@@ -297,6 +299,8 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         )
 
         pattern_page = QWidget()
+        from materials_data_studio.ui.analysis_canvas import PlotFrame
+        PlotFrame(pattern_page)
         layout = QVBoxLayout(pattern_page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -310,7 +314,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         pattern_summary.setProperty("plotHeader", True)
         pattern_summary.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         summary_layout = QVBoxLayout(pattern_summary)
-        summary_layout.setContentsMargins(10, 0, 10, 6)
+        summary_layout.setContentsMargins(8, 0, 8, 4)
         summary_layout.setSpacing(2)
         self.pattern_title = self.heading("Pattern")
         self.pattern_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -330,7 +334,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         charts = QWidget()
         charts.setProperty("panelSurface", True)
         charts_layout = QVBoxLayout(charts)
-        charts_layout.setContentsMargins(4, 4, 4, 4)
+        charts_layout.setContentsMargins(0, 4, 0, 4)
         charts_layout.addWidget(interactive_surface(self.pattern_plot), 4)
         charts_layout.addWidget(self.residual_plot, 2)
         pattern_panels.addWidget(charts)
@@ -344,6 +348,7 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         self.parameters.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.reflections = table(("Reflection", "2θ (deg)", "Area"))
         self.log = QPlainTextEdit()
+        self.log.setProperty("textRole", "code")
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(600)
         details.addTab(self.review_results, "Sequence")
