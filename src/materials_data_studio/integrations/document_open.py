@@ -25,7 +25,7 @@ def request_paths(payload: bytes) -> list[Path]:
     if not isinstance(names, list) or not 1 <= len(names) <= 64 or any(not isinstance(p, str) for p in names):
         raise ValueError("Invalid document paths")
     paths = [Path(p) for p in names]
-    if any(not p.is_absolute() or p.suffix.lower() not in {".mdss", ".mdsg", ".mdsession"} or not p.is_file() for p in paths):
+    if any(not p.is_absolute() or p.suffix.lower() not in {".mdss", ".mdsg", ".mdsc", ".mdsession"} or not p.is_file() for p in paths):
         raise ValueError("Only existing MDS documents can be forwarded")
     return paths
 

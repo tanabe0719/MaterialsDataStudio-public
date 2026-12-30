@@ -27,7 +27,7 @@ def test_registration_handles_spaces_and_separate_document_icons(monkeypatch):
     commands = [value for path, _name, value in entries if path.endswith(r"\shell\open\command")]
     assert commands == ['"C:\\Application Folder\\MDS.exe" "%1"'] * len(DOCUMENT_TYPES)
     icons = [value for path, _name, value in entries if path.endswith(r"\DefaultIcon")]
-    assert set(DOCUMENT_TYPES) == {".mdss", ".mdsg", ".xy", ".ras", ".rasx"}
+    assert set(DOCUMENT_TYPES) == {".mdss", ".mdsg", ".mdsc", ".xy", ".ras", ".rasx"}
     assert len(set(icons)) == len(DOCUMENT_TYPES)
     for extension, (progid, _, filename) in DOCUMENT_TYPES.items():
         assert filename == extension[1:] + ".ico"
@@ -184,6 +184,7 @@ def test_registration_repairs_partial_install_with_native_registry_handles(monke
             assert read(path, name) == value
         assert read(r"Software\Classes\.mdss", "") == "Existing.Session.Handler"
         assert read(r"Software\Classes\.mdsg", "") == DOCUMENT_TYPES[".mdsg"][0]
+        assert read(r"Software\Classes\.mdsc", "") == DOCUMENT_TYPES[".mdsc"][0]
         assert len(notifications) == 1
         register_document_types()
         assert len(notifications) == 1

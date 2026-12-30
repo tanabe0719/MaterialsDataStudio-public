@@ -286,6 +286,9 @@ class XrdWorkflow:
                     "background_preview": False,
                 }
             )
+            if getattr(self.window(), "crystal_viewer", None):
+                from .crystal.links import launch
+                launch(self, target, live=True)
             target.plot_style.line_style = "-"
             target.plot_style.marker = "none"
             self._occupancy_preview_models.pop(target.dataset_id, None)

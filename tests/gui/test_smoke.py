@@ -64,6 +64,7 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
         "Shannon Radii",
         "RASX Converter",
         "Graph Editor / Igor Import",
+        "Crystal Structure Viewer…",
     ]
     assert [
         action.text() for action in window.help_menu.actions() if not action.isSeparator()
@@ -108,7 +109,7 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
     actions[0].trigger()
     window._analysis_commands()
     assert [action.text() for action in window.analyze_menu.actions() if not action.isSeparator()] == [
-        "Peak Fitting…", "Search–Match…", "Sequential Le Bail…", "Analysis Workbench…",
+        "Peak Fitting…", "Search–Match…", "Sequential Le Bail…", "Crystal Structure Viewer…", "Analysis Workbench…",
     ]
     from PySide6.QtCore import Qt
 

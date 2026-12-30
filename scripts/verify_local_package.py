@@ -66,7 +66,7 @@ def main() -> None:
     with zipfile.ZipFile(package) as distribution:
         names = [name.replace("\\", "/") for name in distribution.namelist()]
         assert not any("/sample/" in name or "/from_user/" in name or "/tmp/" in name for name in names)
-        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
+        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdsc", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
         assert not any(name.lower().endswith((".sq", ".sq.info", ".sq.infostat", ".sq.search")) for name in names)
         assert not any(name.lower().endswith(".sqlite") and not name.endswith("/pymatgen/symmetry/symm_data_magnetic.sqlite") for name in names)
         for name in names:

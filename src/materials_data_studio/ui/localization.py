@@ -199,6 +199,8 @@ JA = {
     "Open Graph Document…": "グラフ文書を開く…",
     "Show Welcome Screen": "ウェルカム画面を表示",
     "Open Materials Analysis": "材料解析を開く",
+    "Open Crystal Structure Viewer": "結晶構造ビューアーを開く",
+    "New Crystal Session / Window": "新しい結晶構造セッションを別ウィンドウで作成",
     "Open Graph Editor": "グラフエディターを開く",
     "Open Last Used Workspace": "最後に使ったワークスペースを開く",
     "Restore Previous Workspace": "前回のワークスペースを復元",
@@ -920,6 +922,8 @@ for _source, _caption in {**SECTION_CAPTIONS, "Run Fit": "Run fit", "Stop Fit": 
         JA.setdefault(_caption, JA[_source])
 
 
+JA.update({"Crystal Structure Viewer…": "結晶構造ビューアー…", "View Structure": "構造を表示"})
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text
@@ -969,7 +973,8 @@ JA.update({
     "Plot Style": "プロットスタイル",
     "Register MDS / open Windows Default Apps": "MDSを登録・Windowsの既定のアプリを開く",
     "Redact local paths": "ローカルパスを匿名化",
-    "MDS document files (.mdss / .mdsg)": "MDS文書ファイル (.mdss / .mdsg)",
+    "Crystal session": "結晶構造セッション",
+    "MDS document files (.mdss / .mdsg / .mdsc)": "MDS文書ファイル (.mdss / .mdsg / .mdsc)",
     "Select a branch in Datasets. Use the file context menu to edit branches and adjacent-pair averaging.": "左のDatasetsでブランチを選択してください。ファイル名の右クリックから、ブランチと隣接2点の平均を設定できます。",
 })
 
@@ -999,7 +1004,7 @@ JA.update({
     "Igor executable": "Igorの実行ファイル",
     "Not configured — use the Windows .h5xp file association": "未設定の場合はWindowsの.h5xpの関連付けを使用",
     "Select Igor64.exe from the Igor Pro 10 installation. If left empty, Send to Igor Pro uses the Windows association for .h5xp files.": "Igor Pro 10のインストール先からIgor64.exeを選びます。空欄の場合はWindowsの.h5xpの関連付けでIgorに送信します。",
-    "Select Materials Data Studio as the default for .mdss, .mdsg, .xy, .ras or .rasx in Windows Settings. Each document type has its own icon.": "Windowsの設定で対象の拡張子（.mdss、.mdsg、.xy、.ras、.rasx）の既定のアプリにMaterials Data Studioを選びます。ファイル形式ごとに専用のアイコンが表示されます。",
+    "Select Materials Data Studio as the default for .mdss, .mdsg, .mdsc, .xy, .ras or .rasx in Windows Settings. Each document type has its own icon.": "Windowsの設定で対象の拡張子（.mdss、.mdsg、.mdsc、.xy、.ras、.rasx）の既定のアプリにMaterials Data Studioを選びます。ファイル形式ごとに専用のアイコンが表示されます。",
     "Low-T fit": "低温フィッティング",
 })
 

@@ -32,7 +32,7 @@ from materials_data_studio.ui.numeric_inputs import FlexibleDoubleSpinBox
 class InteractiveExportDialog(QDialog):
     """Choose plotted data, image output, or an Igor packed experiment."""
 
-    def __init__(self, spec: PlotSpec, parent: QWidget | None = None) -> None:
+    def __init__(self, spec: PlotSpec, parent: QWidget | None = None, *, images_only: bool = False) -> None:
         super().__init__(parent)
         self.setObjectName("InteractiveExportDialog")
         self.setWindowTitle("Export Interactive Plot")
@@ -41,16 +41,21 @@ class InteractiveExportDialog(QDialog):
         self.tabs = QTabWidget()
         self.tabs.tabBar().setProperty("navigation", "dialog")
         layout.addWidget(self.tabs, 1)
-        self._add_data_tab(spec)
+        self.images_only = images_only
+        self.settings_key = "crystal/image_export" if images_only else "figures/default_export"
+        if not images_only:
+            self._add_data_tab(spec)
         self._add_vector_tab(spec)
         self._add_raster_tab(spec)
-        self._add_h5xp_tab()
+        if not images_only:
+            self._add_h5xp_tab()
         from materials_data_studio.ui.figure_templates import install_figure_templates
         self.appearance_override = None
-        install_figure_templates(self, layout)
+        if not images_only:
+            install_figure_templates(self, layout)
         from materials_data_studio.core.settings import create_settings
         try:
-            saved = json.loads(str(create_settings().value("figures/default_export", "{}")))
+            saved = json.loads(str(create_settings().value(self.settings_key, "{}")))
             for field in (self.vector_width, self.raster_width):
                 field.setValue(float(saved.get("width_cm", spec.figure_width_cm)))
             for field in (self.vector_height, self.raster_height):
@@ -187,10 +192,12 @@ class InteractiveExportDialog(QDialog):
         if self.export_kind() in {"vector", "raster"}:
             from materials_data_studio.core.settings import create_settings
             width, height, dpi, transparent = self.image_options()
-            create_settings().setValue("figures/default_export", json.dumps({"width_cm": width, "height_cm": height, "dpi": dpi, "transparent": transparent}))
+            create_settings().setValue(self.settings_key, json.dumps({"width_cm": width, "height_cm": height, "dpi": dpi, "transparent": transparent}))
         self.accept()
 
     def export_kind(self) -> str:
+        if self.images_only:
+            return ("vector", "raster")[self.tabs.currentIndex()]
         return ("data", "vector", "raster", "h5xp")[self.tabs.currentIndex()]
 
     def selected_curve_indices(self) -> list[int]:

@@ -53,9 +53,11 @@ class CifEditorDialog(QDialog):
         parent: QWidget | None = None,
         *,
         simulation_settings: dict[str, Any] | None = None,
+        viewer_only: bool = False,
         tables: tuple[UnitCell, list[AtomSite], list[str], SpaceGroupInfo] | None = None,
     ) -> None:
         super().__init__(parent)
+        self.viewer_only = viewer_only
         self.document = document
         self.setWindowTitle(f"CIF Editor — {document.source_path.name}")
         self.resize(880, 620)
@@ -188,6 +190,9 @@ class CifEditorDialog(QDialog):
         simulation_form.addRow(self.broadened)
         simulation_form.addRow("FWHM (deg)", self.fwhm)
         simulation_form.addRow("Profile step (deg)", self.profile_step)
+        if self.viewer_only:
+            for index in range(2, simulation_form.rowCount()):
+                simulation_form.setRowVisible(index, False)
         tabs.addTab(simulation_page, "Simulation")
 
         layout = QVBoxLayout(self)
@@ -203,6 +208,12 @@ class CifEditorDialog(QDialog):
         save_as.clicked.connect(self._save_as)
         utility_row.addWidget(revert)
         utility_row.addWidget(save_as)
+        def preview_structure():
+            from .crystal.links import preview
+            preview(self)
+        view = QPushButton("View Structure")
+        view.clicked.connect(preview_structure)
+        utility_row.addWidget(view)
         utility_row.addStretch(1)
         layout.addLayout(utility_row)
         buttons = QDialogButtonBox(

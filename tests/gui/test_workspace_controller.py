@@ -336,3 +336,34 @@ def test_sequential_transfer_selects_an_open_graph_document(manager, monkeypatch
     assert invocations == [0]
     assert manager.live("graph") == [graph]
     assert len(graph.editor.document.current.graphs) == 1
+
+
+def test_crystal_document_routes_to_viewer(manager, tmp_path):
+    from materials_data_studio.modules.xrd.crystal.session import write_file
+
+    path = tmp_path / "Structure 測定.mdsc"
+    write_file(path, [], -1, 0)
+    manager.deliver(StartupRequest((path,)))
+    viewer: Any = manager.live("crystal")[0]
+    assert viewer.session.path == path and viewer.parentWidget() is None
+    assert manager.live() == [viewer]
+    assert manager.open_file(path) and manager.live() == [viewer]
+    assert viewer.bar.actions()[1:6] == [
+        viewer.new_session_action, viewer.open_session_action,
+        viewer.save_session_action, viewer.undo_action, viewer.redo_action,
+    ]
+    assert manager.restore_previous() and manager.live() == [viewer]
+    menu = viewer.menuBar().cornerWidget().menu()
+    manager.populate_menu(menu, viewer)
+    next(a for a in menu.actions() if a.text() == "Open Materials Analysis").trigger()
+    host: Any = manager.live("analysis")[0]
+    assert host.open_session(path) and manager.live("crystal") == [viewer]
+    host.show_crystal()
+    linked = host.crystal_viewer
+    assert linked.parentWidget() is None and linked.analysis_host is host
+    host.close()
+    drain()
+    assert linked.analysis_host is None and linked.isVisible()
+    assert viewer.isVisible()
+    next(a for a in menu.actions() if a.text() == "Open Graph Editor").trigger()
+    assert manager.live("graph") and not manager.live("analysis")

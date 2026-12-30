@@ -83,9 +83,12 @@ def dataset_toolbar(density, set_visible, move, search: QLineEdit) -> QWidget:
     density.currentIndexChanged.connect(sync)
     density.hide()
     sync(density.currentIndex())
-    return action_row([
+    visibility = [] if set_visible is None else [
         icon_action("Show all datasets", "eye", lambda: set_visible(True)),
         icon_action("Hide all datasets", "eye_off", lambda: set_visible(False)),
+    ]
+    return action_row([
+        *visibility,
         icon_action("Move up", "up", lambda: move(-1)),
         icon_action("Move down", "down", lambda: move(1)), mode,
         search_button(search, "Search datasets"),

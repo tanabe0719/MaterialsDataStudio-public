@@ -35,6 +35,7 @@ dist_manual/
 *.log
 *.mdss
 *.mdsg
+*.mdsc
 *.h5xp
 !tests/reference_igor/v10_03_discovery/labels.h5xp
 !tests/reference_igor/v10_03_p2/mds_generated.h5xp

@@ -356,6 +356,7 @@ class MainWindow(QMainWindow):
 
         self.tools_menu = menu_bar.addMenu("Tools")
         self.tool_manager = ToolMenuManager(self.tools_menu, self)
+        self.tools_menu.addAction(self._action("Crystal Structure Viewer…", self.show_crystal))
 
         self.view_menu = menu_bar.addMenu("View")
         self.view_menu.aboutToShow.connect(self.refresh_view_menu)
@@ -552,6 +553,8 @@ class MainWindow(QMainWindow):
                     action = self.analyze_menu.addAction(tr(name), button.click)
                     action.setEnabled(button.isEnabled())
                     action.setToolTip(button.toolTip())
+            if view_structure := getattr(workspace, "view_structure", None):
+                self.analyze_menu.addAction(tr("Crystal Structure Viewer…"), view_structure)
             footer = workspace.findChild(ExecutionFooter)
             if footer is not None:
                 splitter = getattr(workspace, "splitter", None)
@@ -596,7 +599,10 @@ class MainWindow(QMainWindow):
         if active_module is not None:
             self.state.active_module = ModuleType(active_module.module_id)
         geometry_bytes = bytes(self.saveGeometry().toBase64().data())
+        # Keep legacy embedded views until they have been migrated to a viewer document.
+        legacy = self.state.window_state.get("crystal_views", [])
         self.state.window_state = {
+            **({"crystal_views": legacy} if legacy else {}),
             "geometry": geometry_bytes.decode("ascii"),
         }
 
@@ -637,12 +643,24 @@ class MainWindow(QMainWindow):
     def _set_modified_from_history(self, modified: bool) -> None:
         self.state.sync_history_status(modified)
 
+    def _reset_crystal_views(self):
+        viewer = getattr(self, "crystal_viewer", None)
+        if viewer is not None:
+            if viewer.managed_workspace:
+                viewer.detach_analysis()
+                return
+            viewer.close()
+            viewer.deleteLater()
+            delattr(self, "crystal_viewer")
+
     def new_session(self) -> None:
         """Clear state after a standard unsaved-change confirmation."""
         if not self._confirm_leave_current_session("create a new session"):
             return
         self._discard_recovery_copy()
         self.state.invalidate_jobs()
+        self._reset_crystal_views()
+        self.state.window_state.pop("crystal_views", None)
         self.state.datasets.clear()
         cancel_tasks(self.state)
         self.tool_manager.close_pxp_viewers()
@@ -688,6 +706,8 @@ class MainWindow(QMainWindow):
             if not name:
                 return False
             path = Path(name)
+        if path.suffix.lower() == ".mdsc":
+            return self.open_crystal_session(path, quiet=quiet)
         if not self._confirm_leave_current_session("open another session"):
             return False
         previous = self._capture_undo_snapshot()
@@ -725,6 +745,7 @@ class MainWindow(QMainWindow):
             self.tool_manager.sync_pxp_viewers()
             self._discard_recovery_copy()
             from materials_data_studio.core.startup_metrics import mark
+            self._reset_crystal_views()
             mark("mdss_ready")
             self.statusBar().showMessage(f"Opened {path.name}", 5000)
             self.remember_file(path)
@@ -799,6 +820,9 @@ class MainWindow(QMainWindow):
 
     def _confirm_leave_current_session(self, action: str) -> bool:
         """Offer Save/Discard/Cancel before replacing a modified workspace."""
+        viewer = getattr(self, "crystal_viewer", None)
+        if viewer is not None and not viewer.managed_workspace and not viewer.session.confirm():
+            return False
         self.undo_history.checkpoint()
         if not self.state.modified:
             return True
@@ -935,6 +959,19 @@ class MainWindow(QMainWindow):
             return
         self.statusBar().showMessage("There is no interactive plot to export.", 4000)
 
+    def open_crystal_session(self, path, *, quiet=False):
+        from materials_data_studio.ui.workspace_controller import workspace_controller
+        manager = workspace_controller()
+        if manager is not None:
+            return manager.open_file(Path(path), quiet=quiet, parent=self)
+        self.show_crystal()
+        viewer = getattr(self, "crystal_viewer", None)
+        return viewer is not None and viewer.session.open(path, quiet=quiet)
+
+    def show_crystal(self, *_args):
+        from materials_data_studio.modules.xrd.crystal.links import launch
+        launch(self)
+
     def show_dashboard(self, *_args):
         from materials_data_studio.ui.sample_dashboard import Dashboard
         if not hasattr(self, "sample_dashboard"):
@@ -1002,53 +1039,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("There is no plotted data to edit.", 4000)
 
     def send_plot_document(self, document: Any, *, parent: QWidget | None = None) -> None:
-        from shiboken6 import isValid
-
-        from materials_data_studio.ui.workspace_controller import workspace_controller
-        manager = workspace_controller()
-        targets: list[Any] = manager.live("graph") if manager is not None else []
-        if not targets:
-            self.open_native_graph(document)
-            return
-        from PySide6.QtWidgets import QDialog
-
-        from materials_data_studio.tools.workspace_transfer import merge_plot
-        from materials_data_studio.ui.plot_transfer_dialog import PlotTransferDialog
-        graphs = document.current.graphs
-        dialog = PlotTransferDialog(
-            targets, parent or self,
-            has_graph=any(graph.traces or graph.images or graph.contours for graph in graphs),
-            has_traces=bool(graphs and graphs[0].traces),
-        )
-        accepted = dialog.exec() == QDialog.DialogCode.Accepted
-        mode = str(dialog.mode.currentData())
-        target = targets[dialog.target.currentIndex()]
-        graph = dialog.graph.currentText()
-        dialog.deleteLater()
-        if not accepted:
-            return
-        if mode == "new":
-            self.open_native_graph(document)
-        elif isValid(target) and target.isVisible():
-            if target.command_workspace.is_running():
-                raise ValueError("Wait for the target Graph Editor procedure to finish.")
-            target.command_workspace.flush()
-            if target.editor is None:
-                from materials_data_studio.tools.graph_waves import empty_document
-                blank = empty_document()
-                after = merge_plot(blank, document, mode=mode, graph_name=graph)
-                target.bind_graph_document(blank)
-            else:
-                after = merge_plot(target.editor.document, document, mode=mode, graph_name=graph)
-            editor = target.editor
-            if editor is None:
-                raise ValueError("The selected graph document is no longer open.")
-            editor.commit(editor.document.current, after, "Import plot from Materials Analysis")
-            target._state_changed()
-            if manager is not None:
-                manager.bring_forward(target)
-        else:
-            raise ValueError("The selected graph document is no longer open.")
+        from materials_data_studio.ui.plot_transfer_dialog import send_plot_document
+        send_plot_document(parent or self, document, self.open_native_graph)
 
     def remember_file(self, path: Path) -> None:
         from materials_data_studio.core.recent_documents import remember_document
@@ -1076,7 +1068,7 @@ class MainWindow(QMainWindow):
             action.setToolTip(str(path))
             # Probe unavailable network/cloud paths only when explicitly opened.
             action.setEnabled(True)
-            action.triggered.connect(lambda _checked=False, target=path: self.open_session(target) if target.suffix.lower() in {".mdss", ".mdsession"} else self.tool_manager.open_graph(target))
+            action.triggered.connect(lambda _checked=False, target=path: self.open_session(target) if target.suffix.lower() in {".mdss", ".mdsession", ".mdsc"} else self.tool_manager.open_graph(target))
         self.recent_menu.addSeparator()
         self.recent_menu.addAction("Clear recent list").triggered.connect(lambda: (clear_recent(), self.refresh_recent_files()))
 
@@ -1297,6 +1289,7 @@ class MainWindow(QMainWindow):
             return
         if len(paths) == 1 and paths[0].suffix.lower() in {
             SESSION_EXTENSION,
+            ".mdsc",
             *LEGACY_SESSION_EXTENSIONS,
         }:
             self.open_session(paths[0])
@@ -1313,6 +1306,9 @@ class MainWindow(QMainWindow):
         return self._confirm_shutdown()
 
     def _confirm_shutdown(self) -> bool:
+        viewer = getattr(self, "crystal_viewer", None)
+        if viewer is not None and not viewer.managed_workspace and not viewer.session.confirm():
+            return False
         self.undo_history.checkpoint()
         if not self.state.modified:
             return True
@@ -1344,6 +1340,9 @@ class MainWindow(QMainWindow):
                 return
             sequence.stop()
         if getattr(self, "_update_shutdown_approved", False) or self._confirm_shutdown():
+            viewer = getattr(self, "crystal_viewer", None)
+            if viewer is not None and viewer.managed_workspace:
+                viewer.detach_analysis()
             self._finish_clean_shutdown()
             event.accept()
         else:

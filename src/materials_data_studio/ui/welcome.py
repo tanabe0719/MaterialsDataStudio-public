@@ -359,13 +359,14 @@ class WelcomeWindow(QMainWindow):
         for entry in recent_documents():
             path = Path(entry.path)
             analysis = workspace_for(path) == "analysis"
-            kind = tr("Analysis Session" if analysis else "Graph Document")
+            crystal = path.suffix.lower() == ".mdsc"
+            kind = tr("Crystal session" if crystal else "Analysis Session" if analysis else "Graph Document")
             title = path.name + (f"  · {tr('Pinned')}" if entry.pinned else "")
             try:
                 accessed = datetime.fromisoformat(entry.accessed).astimezone().strftime("%Y-%m-%d %H:%M")
             except ValueError:
                 accessed = ""
-            item = QListWidgetItem(QIcon(str(_ASSETS / ("mdss.png" if analysis else "mdsg.png"))), title)
+            item = QListWidgetItem(QIcon(str(_ASSETS / ("mdsc.ico" if crystal else "mdss.png" if analysis else "mdsg.png"))), title)
             item.setData(_PATH, entry.path)
             item.setData(_PINNED, entry.pinned)
             item.setData(_DATE, accessed)
@@ -436,9 +437,9 @@ class WelcomeWindow(QMainWindow):
 
     def _browse(self, kind: str | None = None) -> None:
         filters = {
-            "analysis": "Analysis sessions (*.mdss *.mdsession)",
+            "analysis": "Analysis sessions (*.mdss *.mdsession *.mdsc)",
             "graph": "Graph documents and Igor experiments (*.mdsg *.pxp *.h5xp)",
-            None: "Supported data and documents (*.mdss *.mdsession *.mdsg *.pxp *.h5xp *.csv *.tsv *.txt *.dat *.xy *.cif *.ras *.rasx *.xrdml *.itx *.ipf);;All files (*)",
+            None: "Supported data and documents (*.mdss *.mdsession *.mdsc *.mdsg *.pxp *.h5xp *.csv *.tsv *.txt *.dat *.xy *.cif *.ras *.rasx *.xrdml *.itx *.ipf);;All files (*)",
         }
         filenames, _ = QFileDialog.getOpenFileNames(self, tr("Open File"), "", filters[kind])
         if filenames:

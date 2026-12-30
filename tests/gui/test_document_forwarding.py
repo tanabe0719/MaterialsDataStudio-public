@@ -22,9 +22,10 @@ def test_document_request_allows_only_existing_mds_files(tmp_path):
             request_paths(json.dumps(request).encode())
 
 
-def test_server_acknowledges_one_document_and_respects_instance_lock(qtbot, tmp_path):
+@pytest.mark.parametrize("suffix",[".mdss",".mdsc"])
+def test_server_acknowledges_one_document_and_respects_instance_lock(qtbot, tmp_path,suffix):
     settings = tmp_path / "runtime" / "settings.ini"
-    document = tmp_path / "synthetic.mdss"
+    document = tmp_path / ("synthetic"+suffix)
     document.write_bytes(b"Synthetic protocol fixture")
     received = []
     server = DocumentOpenServer(settings, received.append)
