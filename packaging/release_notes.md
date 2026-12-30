@@ -12,9 +12,12 @@
 
 ### Changes in v{{VERSION}}
 
-On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app.
+On Windows and Linux, use **Sample Dashboard** to compare measurements by sample. In Peak Fitting and Sequential Le Bail, open **Diagnostics** to inspect residuals and parameter correlations before accepting a fit.
 
-The dataset display button now matches the adjacent icons. In Graph Editor, click the Command Window caption to toggle the panel.
+- Link scans to sample IDs, record synthesis steps and compare properties with their units and uncertainties. Send comparisons to Graph Editor.
+- Filter MPMS and PPMS points by Long Reg Fit, Sample Coupling (%) or bridge excitation (µA). Leave the cutoff blank to retain all points.
+- Check bounds and convergence for each phase. Inspect unexplained peaks in Search Match, then compare fits over the same range. External stages are optional for GSAS-II and FullProf.
+- Reuse unchanged diffraction overlays to reduce redraw work after transferring peaks and phase ticks.
 
 ### In-app updates and installation
 
@@ -52,9 +55,12 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 
 ### v{{VERSION}}の変更点
 
-Windows・Linux版では、見出しの文字をクリックして設定欄を開閉できます。Windows版では、MDSを既定のアプリにしたRAS・RASXファイルの専用アイコンが表示されない問題を修正しました。
+Windows・Linux版では、**試料ダッシュボード**で試料ごとに測定結果を比較できます。Peak FittingとSequential Le Bailでは、**診断（Diagnostics）**で残差やパラメータの相関を確認してから結果を採用できます。
 
-データセット表示ボタンを他のアイコンと揃えました。Graph EditorではCommand Windowの文字からも開閉できます。
+- 試料IDに測定を紐付け、合成履歴や単位・標準誤差を含む物性値を比較し、Graph Editorへ転送できます。
+- MPMSとPPMSでLong Reg Fit、Sample Coupling（%）、各Bridgeの励起電流（µA）に下限を指定できます。空欄なら除外しません。
+- 各相の上下限と収束状態を確認し、未説明ピークをSearch Matchで調べて、同一範囲で精密化前後を比較できます。GSAS-IIとFullProfでは段階別の精密化も選べます。
+- ピークや相の目盛りを転送した後、変更のない回折表示を再利用して再描画の負荷を抑えます。
 
 ### ソフト内更新と導入
 

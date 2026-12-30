@@ -917,7 +917,7 @@ wheels = [
 
 [[package]]
 name = "materials-data-studio"
-version = "0.18.7"
+version = "0.18.8"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

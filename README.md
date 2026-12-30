@@ -7,9 +7,9 @@ and PPMS measurements, and preparing publication figures in an independent Graph
 
 **[▶ Watch Materials Data Studio in 30 seconds (English MP4)](media/MDS_v2_30s_EN.mp4)**
 
-**Current version: 0.18.7 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
+**Current version: 0.18.8 · Windows 11/10 x64, Linux x86_64, and macOS 15+ on Apple Silicon.**
 
-On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app. See [platform support](docs/cross_platform_en.md) for the Apple Silicon workspace.
+On Windows and Linux, use **Sample Dashboard** to compare measurements by sample. In Peak Fitting and Sequential Le Bail, open **Diagnostics** to inspect residuals and parameter correlations before accepting a fit. See [platform support](docs/cross_platform_en.md) for Apple Silicon.
 
 Newly saved sessions require v0.15.2 or another version supporting the newer
 session format; keep an original copy when continuing to use an older version.

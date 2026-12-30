@@ -2,6 +2,8 @@
 
 [日本語](installation_ja.md) | [Documentation](index.md)
 
+**v0.18.8** · Windows and Linux include the independent Sample Dashboard and external Le Bail controls. GSAS-II and FullProf require separate installations. On Apple Silicon, use Dashboard in Analysis Workbench. Saved external fits can be inspected there but rerunning them requires the Qt application.
+
 ## Requirements
 
 Windows 11 x64 or Windows 10 x64. The installer is per user; Python, a Python
@@ -72,7 +74,7 @@ to intentionally launch a separate process.
 | `release-manifest.json` | SHA-256 checksums for release assets |
 | `...full.nupkg` / `releases.win.json` | Maintainer/updater files; do not run them as installers |
 
-For example, `Get-FileHash -Algorithm SHA256 .\MaterialsDataStudio-v0.18.7-Setup.exe`.
+For example, `Get-FileHash -Algorithm SHA256 .\MaterialsDataStudio-v0.18.8-Setup.exe`.
 Compare the result with the matching asset’s `sha256` field in `release-manifest.json`.
 
 ## In-app updates

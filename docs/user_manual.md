@@ -4,11 +4,11 @@
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**対象:** v0.18.7
+**対象:** v0.18.8
 
-Windows・Linux版では、見出しの文字をクリックして設定欄を開閉できます。Windows版では、MDSを既定のアプリにしたRAS・RASXファイルの専用アイコンが表示されない問題を修正しました。
+Windows・Linux版では、**試料ダッシュボード**で試料ごとに測定結果を比較できます。Peak FittingとSequential Le Bailでは、**診断（Diagnostics）**で残差やパラメータの相関を確認してから結果を採用できます。
 
-**更新日:** 2026-12-23
+**更新日:** 2026-12-30
 
 Materials Data Studio は、研究室で取得した XRD、MPMS、PPMS データを読み込み、
 比較表示、前処理、フィッティング、図・数値出力まで行うデスクトップアプリケーションです。
@@ -56,7 +56,12 @@ Custom PlotでもDatasetsのファイル名を右クリックし **Manually conf
 **Apply** で確定し、各子ブランチを選択してスタイル・fitを設定します。**Cancel** は変更を確定しません。
 元のファイルデータは保持され、ブランチはセッションに保存されます。
 
-## v0.18.7での作業のポイント
+## v0.18.8での作業のポイント
+
+- 試料IDに測定を紐付け、合成履歴や単位・標準誤差を含む物性値を比較し、Graph Editorへ転送できます。
+- MPMSとPPMSでLong Reg Fit、Sample Coupling（%）、各Bridgeの励起電流（µA）に下限を指定できます。空欄なら除外しません。
+- 各相の上下限と収束状態を確認し、未説明ピークをSearch Matchで調べて、同一範囲で精密化前後を比較できます。GSAS-IIとFullProfでは段階別の精密化も選べます。
+- ピークや相の目盛りを転送した後、変更のない回折表示を再利用して再描画の負荷を抑えます。
 
 - データ名の左にある目のアイコンを押すと非表示になり、斜線付きの目を押すと再表示されます。灰色の行は編集対象です。一覧上部の目のアイコンで全表示・全非表示を切り替えます。
 - 材料解析や回折解析のグラフでは、**矩形拡大** を選び、見たい範囲をドラッグします。もう一度押すと移動操作に戻ります。**自動範囲** は両軸を、**縦軸のみ自動調整** は現在の横軸範囲に含まれるデータに合わせて縦軸を調整します。
@@ -422,6 +427,8 @@ Search–Match、ピークフィッティング、逐次Le Bailは作業バー�
 
 ### 3.3 arPLS バックグラウンド
 
+旧版から移行する場合、Estimate BackgroundとApply Backgroundは現在の **Estimate** と **Apply** に対応します。Peak Fittingでは開始時のRun Fitと中断時のStop Fitは同じ位置にあり、計算中は **Run fit** が **Stop fit** に切り替わります。
+
 ![arPLS で推定したバックグラウンドを測定データへ重ねた状態](screenshots/03_xrd_background.png)
 
 1. 対象の測定データを `Datasets` で選ぶ。
@@ -495,7 +502,7 @@ Search–Match、Peak Fitting、Sequential Le Bailの **回折パターン** 上
 ### 3.5 XRD Peak Fitting
 
 1. 角度分散XRDの測定を読み込み、**Peak Fitting**を開きます。
-2. メイン画面で背景を差し引いていても、Peak Fittingは測定時の強度を使います。MDSでは **Background → arPLS background** で平滑度・収束比・最大反復数を設定できます。GSAS-IIとFullProfでは各エンジンの設定で背景と格子の精密化対象を選びます。結晶対称性で等価な成分は連動します。
+2. メイン画面で背景を差し引いていても、Peak Fittingは測定時の強度を使います。MDSではarPLSが初期状態で有効です。**Background → arPLS background** で平滑度・収束比・最大反復数を設定できます。GSAS-IIとFullProfでは各エンジンの設定で背景と格子の精密化対象を選びます。結晶対称性で等価な成分は連動します。
 
    ![内蔵エンジンの背景設定](screenshots/96_xrd_fit_background.png)
 
@@ -554,7 +561,17 @@ Peak Fittingと逐次Le Bailでは既定のMDSに加え、別途インストー�
 1. GSAS-IIを選び、設定で信頼できるインストールフォルダーを指定します。別の環境を使う場合は詳細設定でPython環境と、必要に応じて `GSASII` の親フォルダーを指定します。「接続テスト」で小さな回折計算が成功することを確認します。
 2. CIFと測定データを選び、波長と範囲を確認します。GSAS-IIにはCIFの空間群と初期格子定数だけを渡します。原子座標や占有率は使用しません。単色ではLam、Cu Kα二重線では固定波長に対する強度比を精密化できます。
 3. 測定配置と半径（mm）に合わせて試料補正を選びます。装置幅、非対称性、背景、結晶子サイズ（µm）、微ひずみを必要に応じて設定します。背景は前処理後の残りに適用します。Mustrainは幅、HStrainは位置に効きます。同じ測定でCellとHStrainは別々に精密化してください。
-4. 精密化対象はGSAS-II設定で指定します。逐次解析では有効段階のサイクル数を合計し、測定ごとに強度抽出と精密化を行います。MDS固有の段階別指定、上下限、ロバスト損失、反射強度の引き継ぎは適用されません。ログでバージョンと収束を確認し、残差も確認してください。反射表のFobs²は構造因子の二乗で、ピーク面積とは異なります。
+4. エンジン設定で精密化する項目を選びます。ログでバージョンと収束を確認してください。反射表のFobs²は構造因子の二乗で、ピーク面積とは異なります。
+
+### 精密化結果を確認する
+
+1. **Results → Diagnostics → Quality** を開き、数値最適化と反射強度の抽出を別々に確認します。数値最適化が成功しても強度が未収束の場合があります。N/Aは推定できない指標です。Rwpや背景除去後のRwpを比較する前に、解析範囲、除外点、背景を確認してください。
+2. **Parameters** で各相の上下限と標準誤差を確認します。**Correlations** で相関の強い組があれば、信頼できる値の方を固定して再実行します。波長と格子定数の同時変動に注意してください。
+3. **Unexplained peaks** の行を選ぶと該当箇所が拡大されます。位置ずれや背景の取り残しを確認し、必要に応じて **Search residual peaks** で候補相を検索します。相を追加したら同じデータ・解析範囲・除外条件で再実行し、複数の反射を確認してください。Rwpの低下だけでは相の存在を確定できません。
+
+![合成回折系列で精密化の品質を確認する例](screenshots/115_fit_diagnostics.png)
+
+外部エンジンの多項式背景は次数を選んで係数を入力し、**全て固定** から必要な係数を順に精密化します。FullProfのPCR読込は従来形式の単一パターン（Jbt=2）の対応項目に限られます。全設定の保存にはMDSのチェックポイント（CHK）を使い、復元前に各相と並び順を確認してください。
 
 ### 逐次Le Bail精密化
 
@@ -567,6 +584,8 @@ CIF相に対して連続して精密化できます。**Datasets…** で解析�
 品質の判定基準を設定します。**Preflight check** の後に **Run Sequence** を実行してください。
 要確認のパターンでは、Rwpの上限超過などの理由がグラフの上に表示されます。残差とフィットログを確認し、再精密化、棄却、または残りの解析の再開を選択できます。
 後続の初期値に使用されるのは採用済みの結果です。
+
+GSAS-IIやFullProfでは **Edit Strategy → Stages → Use external stages** をオンにすると、段階ごとにサイクル数と精密化項目を指定できます。エンジン側で許可した項目だけが変化します。**Retry with reference** で基準値からやり直せます。前後の測定と格子体積、ピーク幅、残差を比較してください。
 
 ![3つの合成回折パターンを用いた逐次Le Bail精密化](screenshots/105_sequential_le_bail.png)
 
@@ -648,7 +667,7 @@ COD全構造の回折を再計算したりする必要はありません。元�
    `Retrieval candidates per database` は詳細照合する候補数（初期値1,000）、
    `Number of ranked results` は保存・表示する順位数（初期値100）です。
    微量相を探す場合や広い検索では候補数・順位数を増やして確認できます。
-3. Step 2内の青緑の **Search candidates · score and rank** を押します。
+3. Step 2内の **Search candidates · score and rank** を押します。
    保存済み参照ピークから候補を抽出し、MDS Match Scoreで詳細採点します。
    赤い **Stop** で中止でき、中断した検索結果は反映しません。
 4. `Minimum match score`（初期値50）以上で、一致する反射がある相だけが表示されます。
@@ -709,7 +728,7 @@ COD全構造の回折を再計算したりする必要はありません。元�
 
 ![日本語表示の相検索画面](screenshots/97_xrd_phase_japanese.png)
 
-![MP参照データも同じスコア順に表示](screenshots/93_xrd_mp_supplement.png)
+![合成データで作成したテスト索引を使った検索例](screenshots/93_xrd_mp_supplement.png)
 
 ![MP索引の登録・確認](screenshots/94_xrd_mp_database.png)
 
@@ -1363,6 +1382,8 @@ Custom Plotの `Recalculate dependent columns` で更新し、手で編集した
 ![測定を横断した試料情報と明示的な上書き](screenshots/65_sample_registry.png)
 
 #### 試料ダッシュボード
+
+![試料に紐付けた測定を一覧表示](screenshots/114_sample_dashboard.png)
 
 Materials Analysis の **File → Sample Dashboard**、ツールバーの格子アイコン、データ一覧の右クリック、または Analysis Workbench の試料管理から開きます。ウィンドウを開いたまま測定画面を操作できます。試料情報は現在のセッション（`.mdss`）に保存されます。
 
