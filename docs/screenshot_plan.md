@@ -579,3 +579,8 @@ Refresh both manuals from the Qt workspaces and synthetic demonstrations, includ
 
 Refresh the synthetic workspace, plot navigation, Graph Editor and README images. 113_particle_size_strain.png shows the simulated CIF inspector.
 合成データで両ワークスペースとREADMEを再撮影。113はCIFの粒径・歪み設定。
+
+## v0.18.8
+
+The Qt workspaces and Graph Editor use synthetic inputs. Figures 93, 94 and 97 use an offline test index with simulated Si records. Figure 114 shows linked measurements in Sample Dashboard. Figure 115 shows the quality comparison in Sequential Le Bail.
+Qt画面とGraph Editorを合成データで撮影。93・94・97は模擬Siのテスト索引、114は試料に紐付けた測定、115は逐次精密化の品質比較を示す。

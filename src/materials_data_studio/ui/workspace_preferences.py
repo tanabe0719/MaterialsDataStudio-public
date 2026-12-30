@@ -55,7 +55,7 @@ def show_preferences(parent: QWidget) -> None:
             for window in app.topLevelWidgets():
                 for form in window.findChildren(QFormLayout):
                     if form.property("mdsDensityForm"):
-                        form.setVerticalSpacing(DENSITIES[density][1])
+                        form.setVerticalSpacing(DENSITIES[density][1] + int(form.property("inspectorExtraGap") or 0))
                 for table in window.findChildren(QTableView):
                     if table.property("mdsDensityTable"):
                         set_result_table_density(table)

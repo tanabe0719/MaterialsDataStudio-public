@@ -370,6 +370,8 @@ def test_tick_size_fill_dagger_and_label_settings_survive_session(phase_window, 
     matched.metadata["phase_indices"] = ["002", "110"]
     matched.metadata["phase_formula"] = "NaCl"
     widget.dataset_list.list_widget.setCurrentItem(widget.dataset_list._items[matched.dataset_id])
+    assert widget.phase_position_card.property("flatSection")
+    assert widget.phase_labels_card.property("flatSection")
     assert not widget.phase_label_enabled.isChecked()
     widget.marker.setCurrentText("dagger")
     widget.marker_fill.setText("#abcdef")
@@ -556,3 +558,28 @@ def test_result_tables_fill_viewport(phase_window):
     window, _, _ = phase_window
     for table in (window.candidate_table, window.library_table, window.peak_table):
         assert table.horizontalHeader().stretchLastSection()
+
+
+def test_simulation_hover_reuses_index_until_plot_change(phase_window):
+    from materials_data_studio.modules.xrd.display_cache import NearestIndex
+
+    for samples in ([5., 3., 1.], [3., 1., 3., 5.], [1., 3., 5.]):
+        values = np.array(samples)
+        index = NearestIndex(values)
+        for x in np.linspace(-1., 7., 33):
+            assert index.nearest(x) == np.argmin(np.abs(values - x))
+
+    _, widget, dataset = phase_window
+    dataset.metadata.update(stick_two_theta_deg=[50., 30.], stick_d_spacing_a=[2., 3.],
+                            stick_hkl_labels=["200", "111"])
+    peak = widget._cif_peak_at(dataset, 30.)
+    assert peak is not None and peak[2].startswith("111")
+    cache = widget._peak_hover_index
+    peak = widget._cif_peak_at(dataset, 50.)
+    assert peak is not None and peak[2].startswith("200")
+    assert widget._peak_hover_index is cache
+    dataset.metadata["simulation_zero_shift_deg"] = 1.
+    peak = widget._cif_peak_at(dataset, 50.)
+    assert peak is not None and peak[0] == 51.
+    widget.refresh_plot()
+    assert widget._peak_hover_index is None

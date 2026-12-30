@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -372,3 +373,30 @@ def test_mpms_protocol_history_and_manual_override(qtbot):
     assert editor.definitions()[1:] == rows[1:]
     editor.commit()
     assert state.datasets[1].metadata["measurement_branch"]["branch"] == "FCW"
+
+
+@pytest.mark.parametrize(
+    ("kind", "unit"), [("resistivity", "(µA)"), ("heat_capacity", "(%)")]
+)
+def test_narrow_ppms_controls_preserve_units_and_spacing(qtbot: Any, kind: str, unit: str):
+    from PySide6.QtWidgets import QTabWidget
+
+    from materials_data_studio.modules.ppms.bridge_diagram import BridgeDiagram
+
+    _, widget = imported_workspace(qtbot, kind)
+    tabs = widget.findChild(QTabWidget, "SettingsNavigation")
+    tabs.setFixedWidth(255)
+    widget.resize(1050, 610)
+    widget.show()
+    field = widget.quality_cutoff
+    qtbot.waitUntil(field.isVisible)
+    label = widget.quality_form.labelForField(field)
+    assert unit in label.text() and unit in field.accessibleName()
+    assert label.width() >= label.fontMetrics().horizontalAdvance(label.text())
+    body = field.parentWidget()
+    controls = [c for c in body.children() if isinstance(c, QWidget) and c.isVisible()]
+    if kind == "resistivity":
+        assert any(isinstance(c, BridgeDiagram) for c in controls)
+    controls.sort(key=lambda c: c.y())
+    for first, second in pairwise(controls):
+        assert first.geometry().bottom() < second.y()

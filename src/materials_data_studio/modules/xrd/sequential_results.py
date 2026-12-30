@@ -25,10 +25,10 @@ from materials_data_studio.plotting.plot_spec import CurveSpec, PlotSpec
 
 PALETTE = ("#087F8C", "#BF8029", "#7B56A0", "#3477C4", "#AD4058", "#3F8459")
 UNITS = {**dict.fromkeys(CELL[:3], "Å"), **dict.fromkeys(CELL[3:], "deg"),
-         "Volume": "Å³", "fwhm": "deg", "wavelength": "Å", "zero_shift": "deg", "Seconds": "s"}
+         "Volume": "Å³", "Width":"deg", "fwhm": "deg", "wavelength": "Å", "zero_shift": "deg", "Seconds": "s"}
 MAP_AXES = ("2θ (deg)", "d (Å)", "Q (Å⁻¹)")
 TREND_METRICS = (*CELL, "Volume", "Orthorhombic strain", "a/b", "a/a₀", "b/b₀", "c/c₀", "V/V₀",
-                 "fwhm", "eta", "zero_shift", "Rwp", "Rp", "Cycles", "Seconds")
+                 "fwhm", "eta", "zero_shift", "Rwp", "Rp", "Cycles", "Seconds", "Width", "Unexplained")
 
 
 def parse_hkl_overlays(text: str) -> list[tuple[int, int, int]]:
@@ -124,7 +124,7 @@ def trends(sequences: list[Sequence], datasets: dict[str, Dataset], metric: str,
     curves = []
     active = sequences[0]
     scale_label = f"{active.variable} ({active.unit})" if active.unit else active.variable
-    unit = UNITS.get(metric)
+    unit = UNITS.get(metric.split(".")[-1])
     for sequence in sequences:
         by_branch = defaultdict(list)
         for row in series_rows(sequence, datasets):

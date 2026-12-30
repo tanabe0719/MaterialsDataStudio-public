@@ -83,10 +83,12 @@ def above_peaks(x, y, positions, percent: float = 8., widths=None, reference=Non
     positions = np.asarray(positions)
     values = np.interp(positions, x, y)
     widths = np.zeros(len(positions)) if widths is None else np.asarray(widths)
-    for index, (position, width) in enumerate(zip(positions, widths, strict=True)):
-        center = int(np.searchsorted(x, position))
-        lo = max(0, min(center - 1, int(np.searchsorted(x, position - width / 2))))
-        hi = min(len(x), max(center + 2, int(np.searchsorted(x, position + width / 2, side="right"))))
+    if widths.shape != positions.shape:
+        raise ValueError("Each peak needs a matching width")
+    centers = np.searchsorted(x, positions)
+    starts = np.maximum(0, np.minimum(centers - 1, np.searchsorted(x, positions - widths / 2)))
+    ends = np.minimum(len(x), np.maximum(centers + 2, np.searchsorted(x, positions + widths / 2, side="right")))
+    for index, (lo, hi) in enumerate(zip(starts, ends, strict=True)):
         local = y[lo:hi]
         local = local[np.isfinite(local)]
         if local.size:

@@ -348,6 +348,8 @@ class MainWindow(QMainWindow):
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.edit_graph_action)
         self.file_menu.addAction(self._action("Analysis Workbench…", self.show_workbench, "Ctrl+Shift+A"))
+        self.dashboard_action = self._action("Sample Dashboard", self.show_dashboard)
+        self.file_menu.addAction(self.dashboard_action)
         self.recent_menu = self.file_menu.addMenu("Recent files / resume workspace")
         self.refresh_recent_files()
         self.recent_menu.aboutToShow.connect(self.refresh_recent_files)
@@ -408,13 +410,15 @@ class MainWindow(QMainWindow):
         self.main_toolbar.setFloatable(False)
         self.main_toolbar.setIconSize(QSize(15, 15))
         self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.document_caption = QLabel()
-        self.document_caption.setProperty("mdsLiteralData", True)
-        self.document_caption.setMaximumWidth(320)
-        self.main_toolbar.addWidget(self.document_caption)
+        self.panel_buttons = [panel_button(QAction(self)), panel_button(QAction(self))]
+        self.main_toolbar.addWidget(self.panel_buttons[0])
+        self.main_toolbar.addAction(self.new_action)
+        self.main_toolbar.addAction(self.open_action)
         self.main_toolbar.addAction(self.save_action)
         self.main_toolbar.addAction(self.undo_action)
         self.main_toolbar.addAction(self.redo_action)
+        self.dashboard_action.setIcon(interface_icon("grid"))
+        self.main_toolbar.addAction(self.dashboard_action)
         self.main_toolbar.addSeparator()
         self.module_mode = QToolButton()
         self.module_mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -445,10 +449,7 @@ class MainWindow(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.main_toolbar.addWidget(spacer)
-        self.panel_buttons = [panel_button(QAction(self)), panel_button(QAction(self))]
-        for button in self.panel_buttons:
-            self.main_toolbar.addWidget(button)
-        self._refresh_document_caption()
+        self.main_toolbar.addWidget(self.panel_buttons[1])
 
     def _module_commands(self) -> None:
         self.module_menu.clear()
@@ -566,17 +567,6 @@ class MainWindow(QMainWindow):
         if self.analyze_menu.actions():
             self.analyze_menu.addSeparator()
         self.analyze_menu.addAction(tr("Analysis Workbench…"), self.show_workbench)
-
-    def _refresh_document_caption(self) -> None:
-        from materials_data_studio.ui.localization import tr
-
-        path = self.state.path
-        title = path.name if path else tr("Untitled")
-        status = tr("Unsaved changes") if self.state.modified else tr("Saved") if path else tr("New session")
-        caption = f"{title}  ·  {status}"
-        label = self.document_caption
-        label.setText(label.fontMetrics().elidedText(caption, Qt.TextElideMode.ElideMiddle, 315))
-        label.setToolTip(caption)
 
     def active_module(self):  # type: ignore[no-untyped-def]
         """Return the module associated with the visible top-level tab."""
@@ -945,6 +935,16 @@ class MainWindow(QMainWindow):
             return
         self.statusBar().showMessage("There is no interactive plot to export.", 4000)
 
+    def show_dashboard(self, *_args):
+        from materials_data_studio.ui.sample_dashboard import Dashboard
+        if not hasattr(self, "sample_dashboard"):
+            self.sample_dashboard = Dashboard(self)
+        self.sample_dashboard.refresh()
+        self.sample_dashboard.show()
+        self.sample_dashboard.raise_()
+        self.sample_dashboard.activateWindow()
+        return self.sample_dashboard
+
     def show_workbench(self) -> None:
         from materials_data_studio.ui.analysis_workbench import AnalysisWorkbench
         window = AnalysisWorkbench(self)
@@ -962,7 +962,6 @@ class MainWindow(QMainWindow):
             scope = tr("{total} datasets · {visible} visible").format(total=total, visible=visible)
             saved = tr("Unsaved changes") if self.state.modified else tr("Saved") if self.state.path else tr("Ready")
             self.history_memory.setText(f"{scope} · {saved}")
-            self._refresh_document_caption()
 
     def refresh_analysis_modules(self) -> None:
         for module in self.registry.modules():
@@ -1066,7 +1065,6 @@ class MainWindow(QMainWindow):
 
         title = tr("Materials Analysis")
         self.setWindowTitle(f"{title} — {self.state.path.name}" if self.state.path else title)
-        self._refresh_document_caption()
         self._refresh_workspace_bar()
 
     def refresh_recent_files(self) -> None:

@@ -61,6 +61,7 @@ class MeasurementTree(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.list_widget = self.tree_widget_class()
+        self.list_widget.setDragEnabled(True)
         self.list_widget.setProperty("datasetVisibility", True)
         self.list_widget.setProperty("sidebarNavigation", True)
         self.list_widget.setHeaderHidden(True)
@@ -80,6 +81,9 @@ class MeasurementTree(QWidget):
         self.density = dataset_density(self)
         self.density.currentIndexChanged.connect(self.refresh_diagnostics)
         self.toolbar = dataset_toolbar(self.density, self._set_all_visible, self._move, self.search)
+        # Keep the expansion gutter and align the first visibility eye with Import.
+        self.list_widget.setIndentation(12)
+        self.toolbar.setContentsMargins(16, 0, 0, 0)
         layout.addWidget(self.toolbar)
         layout.addWidget(self.search)
         layout.addWidget(self.list_widget, 1)
@@ -455,6 +459,9 @@ class MeasurementTree(QWidget):
             self.list_widget.setCurrentItem(item)
         dataset = self.current_dataset()
         menu = QMenu(self)
+        dashboard = getattr(self.window(), "show_dashboard", None)
+        if dashboard:
+            menu.addAction("Sample Dashboard").triggered.connect(lambda: dashboard().from_tree(self))
         if dataset is not None:
             action = menu.addAction("Manually configure branches…")
             action.triggered.connect(self.edit_branches)

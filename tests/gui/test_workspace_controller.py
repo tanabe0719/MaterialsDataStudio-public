@@ -312,6 +312,11 @@ def test_sequential_transfer_selects_an_open_graph_document(manager, monkeypatch
     window = host.active_widget().open_sequence()
     assert isinstance(window, SequentialLeBailWindow)
     qtbot.addWidget(window)
+    from PySide6.QtCore import Qt
+
+    for corner in (Qt.Corner.TopLeftCorner, Qt.Corner.TopRightCorner):
+        panel = window.menuBar().cornerWidget(corner)
+        assert panel is not None and not panel.isHidden()
     window.tabs.setCurrentIndex(1)
     window.trend_spec = PlotSpec("Condition", "Lattice parameter", [
         CurveSpec(np.array([1., 2.]), np.array([4., 3.]), "Synthetic series")

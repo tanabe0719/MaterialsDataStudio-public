@@ -26,6 +26,7 @@ class MpmsParseResult:
     valid_rows: int
     invalid_rows: int
     used_legacy_columns: bool
+    long_reg_fit: NDArray[np.float64] | None = None
 
 
 def _normalized_heading(value: str) -> str:
@@ -60,6 +61,10 @@ def find_mpms_header(path: Path) -> tuple[float, int]:
     if data_marker is None:
         raise DataImportError("Could not find the [Data] section.")
     return sample_weight, data_marker + 1
+
+
+def _reg_index(headers):
+    return next((i for i, s in enumerate(headers) if "long reg fit" in " ".join(s.lower().split())), None)
 
 
 def _column_indices(headings: list[str]) -> tuple[tuple[int, int, int, int], bool]:
@@ -101,11 +106,15 @@ def parse_mpms_dc(path: Path) -> MpmsParseResult:
                     stream.readline()
                 header = stream.readline().decode("utf-8", errors="replace")
                 if measurement_available() and header.endswith("\n") and len(header.splitlines()) == 1:
-                    indices, legacy = _column_indices(next(csv.reader([header])))
+                    headings = next(csv.reader([header]))
+                    indices, legacy = _column_indices(headings)
+                    extra = _reg_index(headings)
+                    if extra is not None:
+                        indices = (*indices, extra)
                     data = measurement_columns(stream.read(), indices, csv=True)
                     if data is not None:
                         return MpmsParseResult(data[0], data[1], data[2], data[3], sample_weight,
-                                               [], data.shape[1], 0, legacy)
+                                               [], data.shape[1], 0, legacy, data[4] if extra is not None else None)
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as exc:
         raise DataImportError(f"Could not read '{path.name}': {exc}") from exc
@@ -115,6 +124,8 @@ def parse_mpms_dc(path: Path) -> MpmsParseResult:
     indices, legacy = _column_indices(headings)
     values: tuple[list[float], list[float], list[float], list[float]] = ([], [], [], [])
     warnings: list[str] = []
+    extra = _reg_index(headings)
+    quality = []
     invalid = 0
     for line_number, line in enumerate(lines[header_index + 1 :], start=header_index + 2):
         if not line.strip():
@@ -134,6 +145,11 @@ def parse_mpms_dc(path: Path) -> MpmsParseResult:
             invalid += 1
             warnings.append(f"Line {line_number}: a required value is not finite.")
             continue
+        if extra is not None:
+            try:
+                quality.append(float(row[extra]))
+            except (IndexError, ValueError):
+                quality.append(np.nan)
         for target, value in zip(values, parsed, strict=True):
             target.append(value)
     if not values[0]:
@@ -148,5 +164,6 @@ def parse_mpms_dc(path: Path) -> MpmsParseResult:
         valid_rows=len(values[0]),
         invalid_rows=invalid,
         used_legacy_columns=legacy,
+        long_reg_fit=np.asarray(quality) if extra is not None else None,
     )
 

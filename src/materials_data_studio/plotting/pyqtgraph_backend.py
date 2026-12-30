@@ -556,8 +556,9 @@ def render_plot(widget: pg.PlotWidget, spec: PlotSpec) -> None:
         retained = [*getattr(widget, "_materials_curve_items", []), *getattr(widget, "_materials_point_labels", []), *getattr(widget, "_materials_persistent_overlays", [])]
         if isinstance(plot, ScientificPlotItem):
             retained.append(plot.average_item)
+        keep = set(retained)
         for item in list(plot.items):
-            if item not in retained and not isinstance(item, pg.GridItem):
+            if item not in keep and not isinstance(item, pg.GridItem):
                 plot.removeItem(item)
         return
     widget._materials_plot_spec = spec  # type: ignore[attr-defined]
@@ -784,8 +785,16 @@ def update_rendered_plot_data(widget: pg.PlotWidget, spec: PlotSpec) -> bool:
         else:
             same_style = styles[index] == old_styles[index]
         same_sizes = (curve.marker_sizes is None and old_sizes[index] is None) or (curve.marker_sizes is not None and old_sizes[index] is not None and np.array_equal(curve.marker_sizes, old_sizes[index]))
-        if same_style and same_sizes and curve.x is old_curve.x and curve.y is old_curve.y and not curve.x.flags.writeable and not curve.y.flags.writeable:
-            continue
+        if same_style and same_sizes:
+            if scientific_same:
+                continue
+            # Recomputed annotation coordinates often have equal values but
+            # new identities. Avoid rebuilding the entire scatter atlas.
+            if (curve.style.line_style.lower() == "none"
+                    and not any(a.flags.writeable for a in (curve.x, curve.y, old_curve.x, old_curve.y))
+                    and np.array_equal(curve.x, old_curve.x, equal_nan=True)
+                    and np.array_equal(curve.y, old_curve.y, equal_nan=True)):
+                continue
         ascending = _can_reduce(curve)
         if not ascending:
             item.setClipToView(False)

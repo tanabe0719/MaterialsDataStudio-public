@@ -399,6 +399,9 @@ class DatasetList(QWidget):
 
     def _context_menu(self, point) -> None:
         menu = QMenu(self)
+        dashboard = getattr(self.window(), "show_dashboard", None)
+        if dashboard:
+            menu.addAction("Sample Dashboard").triggered.connect(lambda: dashboard().from_tree(self))
         from materials_data_studio.ui.measurement_overview import measurement_overview
         menu.addAction("Measurement order / segmentation…").triggered.connect(lambda: measurement_overview(self))
         for title, callback in (("Show selected", lambda: self._set_selected_visibility(True)), ("Hide selected", lambda: self._set_selected_visibility(False)), ("Style selected…", self._style_selected), ("Tag selected…", self._tag_selected), ("Duplicate selected", self._duplicate), ("Remove selected", self._remove)):

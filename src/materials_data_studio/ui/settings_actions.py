@@ -50,13 +50,8 @@ class ExecutionFooter(QWidget):
                 if view.isReadOnly():
                     view.textChanged.connect(self.refresh)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 5, 4, 4)
+        layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(4)
-        self.context = QLabel()
-        self.context.setProperty("scopeBadge", True)
-        self.context.setProperty("mdsLiteralData", True)
-        self.context.setWordWrap(True)
-        layout.addWidget(self.context)
         self.selector = QComboBox()
         self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.selector.setMinimumContentsLength(10)
@@ -117,7 +112,7 @@ class ExecutionFooter(QWidget):
             self.selector.setItemText(index, section_title(entry_card))
         self.selector.setCurrentIndex(self.current)
         self.selector.blockSignals(blocked)
-        self.context.setText(tr("Active analysis") + ": " + section_title(card))
+        self.execute.setToolTip(tr("Active analysis") + ": " + section_title(card))
         self.execute.setText(button.text())
         self.execute.setEnabled(card.isEnabled() and button.isEnabled())
         for section, clear in self.clear_actions.items():

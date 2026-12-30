@@ -60,3 +60,25 @@ class DisplayDataCache:
         self.peaks.pop(dataset.dataset_id, None)
         self.values[dataset.dataset_id] = (key, arrays, x, y)
         return x, y
+
+
+class NearestIndex:
+    """Find the nearest original sample, preserving argmin ties and sweep order."""
+
+    def __init__(self, values: np.ndarray):
+        self.values = values
+        self.ordered = bool(np.all(np.isfinite(values)) and np.all(values[1:] > values[:-1]))
+        self.indices = None
+        if not self.ordered and np.all(np.isfinite(values)):
+            self.values, self.indices = np.unique(values, return_index=True)
+            self.ordered = True
+
+    def nearest(self, x: float) -> int:
+        if not self.ordered or not np.isfinite(x):
+            return int(np.argmin(np.abs(self.values - x)))
+        right = int(np.searchsorted(self.values, x))
+        left = max(right - 1, 0)
+        right = min(right, len(self.values) - 1)
+        a, b = (left, right) if self.indices is None else (int(self.indices[left]), int(self.indices[right]))
+        dl, dr = abs(self.values[left] - x), abs(self.values[right] - x)
+        return min(a, b) if dl == dr else a if dl < dr else b

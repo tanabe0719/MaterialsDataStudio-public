@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 from PySide6.QtCore import Qt
@@ -48,7 +47,7 @@ from materials_data_studio.plotting.pyqtgraph_backend import (
     interactive_surface,
     render_plot,
 )
-from materials_data_studio.plotting.styles import default_plot_style
+from materials_data_studio.plotting.styles import ppms_plot_style
 from materials_data_studio.ui.action_layout import button_role, install_dataset_import
 from materials_data_studio.ui.analysis_canvas import (
     AnalysisCanvas,
@@ -73,24 +72,6 @@ from materials_data_studio.ui.workspace_layout import (
     set_residual_available,
     with_residual_controls,
 )
-
-
-def _default_bridge_setting(
-    bridge: int, available: bool, name: str, source: str, kind: str, unit: str
-) -> dict[str, Any]:
-    style = default_plot_style(bridge - 1, name or f"Bridge {bridge}")
-    return {
-        "visible": available,
-        "name": name or f"Bridge {bridge}",
-        "source": source,
-        "kind": kind,
-        "unit": unit,
-        "geometry_mode": "width_thickness_length",
-        "width_cm": 0.0,
-        "thickness_cm": 0.0,
-        "length_cm": 0.0,
-        "style": style.to_dict(),
-    }
 
 
 class ResistivityWidget(QWidget, TransportWorkflow):
@@ -241,8 +222,11 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         self.transparent = QCheckBox("Transparent background")
 
     def _build_layout(self) -> None:
-        left = QGroupBox("Resistivity Datasets")
+        left = QWidget()
+        left.setAccessibleName("Resistivity Datasets")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 4, 8, 8)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.dataset_list)
         self.plot_stacking = PlotStacking(self.dataset_list, "resistivity", self.refresh_plot)
         button = QPushButton("Import Resistivity DAT")
@@ -256,17 +240,23 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         bridge_card = QGroupBox("Bridge Controls")
+        from .bridge_diagram import BridgeDiagram
+
         bridge_form = QFormLayout(bridge_card)
+        bridge_form.setProperty("stackedInspectorFields", True)
         bridge_row = QHBoxLayout()
         for checkbox in self.bridge_checks.values():
             bridge_row.addWidget(checkbox)
         for checkbox in self.bridge_checks.values():
             checkbox.hide()
         self.bridge.hide()
+        from materials_data_studio.ui.measurement_quality import add_cutoff
+        add_cutoff(self, bridge_form)
         bridge_form.addRow("Availability", self.availability)
         bridge_form.addRow("Source column", self.source)
-        bridge_form.addRow("Width (cm)", self.sample_width)
-        bridge_form.addRow("Thickness (cm)", self.thickness)
+        bridge_form.addRow(BridgeDiagram())
+        bridge_form.addRow("Width w (cm)", self.sample_width)
+        bridge_form.addRow("Thickness t (cm)", self.thickness)
         bridge_form.addRow("Contact length L (cm)", self.length)
         bridge_form.addRow(self.apply_geometry)
         bridge_form.addRow(self.geometry_status)
@@ -288,6 +278,7 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         plot_form.addRow(self.log_y)
         fit_card = QGroupBox("Arrhenius / Mott VRH Fit")
         fit_form = QFormLayout(fit_card)
+        fit_form.setProperty("stackedInspectorFields", True)
         fit_form.addRow("Minimum T (K)", self.fit_min)
         fit_form.addRow("Maximum T (K)", self.fit_max)
         fit_form.addRow("VRH dimensionality", self.vrh_dimension)
@@ -353,6 +344,8 @@ class ResistivityWidget(QWidget, TransportWorkflow):
                 show_error(self, "Resistivity Import Error", f"{path.name}: {exc}")
 
     def _load_selected(self, dataset: Dataset | None) -> None:
+        from materials_data_studio.ui.measurement_quality import load_cutoff
+        load_cutoff(self, dataset)
         self.branch_controls.load(dataset)
         dataset_context(self, dataset)
         from materials_data_studio.ui.branch_controls import branch_context
@@ -413,7 +406,7 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         style = (
             PlotStyle.from_dict(style_data)
             if isinstance(style_data, dict)
-            else default_plot_style(bridge - 1)
+            else ppms_plot_style(bridge - 1)
         )
         style_controls = (
             self.line_style,
@@ -479,7 +472,7 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         style = (
             PlotStyle.from_dict(stored)
             if isinstance(stored, dict)
-            else default_plot_style(int(self.bridge.currentData()) - 1)
+            else ppms_plot_style(int(self.bridge.currentData()) - 1)
         )
         color = get_plot_color(qt_color(style.color), self)
         if color.isValid():
@@ -500,7 +493,7 @@ class ResistivityWidget(QWidget, TransportWorkflow):
         style = (
             PlotStyle.from_dict(stored)
             if isinstance(stored, dict)
-            else default_plot_style(int(self.bridge.currentData()) - 1)
+            else ppms_plot_style(int(self.bridge.currentData()) - 1)
         )
         style.line_style = self.line_style.currentText()
         style.marker = self.marker.currentText()

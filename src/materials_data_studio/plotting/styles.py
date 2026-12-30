@@ -21,6 +21,14 @@ def default_plot_style(index: int, legend_text: str = "") -> PlotStyle:
     return PlotStyle(color=SCIENCE_COLORS[index % len(SCIENCE_COLORS)], legend_text=legend_text)
 
 
+def ppms_plot_style(index: int, legend_text: str = "") -> PlotStyle:
+    """Initial measured PPMS curves only. Sessions and model curves retain their styles."""
+    style = default_plot_style(index, legend_text)
+    style.marker = "o"
+    style.marker_fill_color = "#FFFFFF"
+    return style
+
+
 MATPLOTLIB_LINE_STYLES = {
     "solid": "-",
     "dash": "--",

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from materials_data_studio.core.fit_results import ResultRow, _display
 from materials_data_studio.ui.localization import tr
+from materials_data_studio.ui.typography import SecondaryCell, result_cell
 
 
 class FitResultTable(QWidget):
@@ -26,6 +27,8 @@ class FitResultTable(QWidget):
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table = QTableWidget(0, 5)
         self.table.setProperty("fitResultTable", True)
+        for column in (2, 4):
+            self.table.setItemDelegateForColumn(column, SecondaryCell(self.table))
         self.table.setHorizontalHeaderLabels([tr(name) for name in ("Parameter", "Value", "Std. error", "Unit", "State")])
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(24)
@@ -48,9 +51,6 @@ class FitResultTable(QWidget):
             values = (tr(row.parameter), _display(row.value, 8), _display(row.error, 4), row.unit, tr(row.state) if row.state else "")
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if value:
-                    item.setToolTip(value)
-                if column == 2 or (column == 1 and not isinstance(row.value, str)):
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                result_cell(item, column == 2 or (column == 1 and not isinstance(row.value, str)))
                 self.table.setItem(index, column, item)
         self.stack.setCurrentWidget(self.table if rows else self.empty)

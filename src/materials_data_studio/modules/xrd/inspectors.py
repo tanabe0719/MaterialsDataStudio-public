@@ -25,7 +25,7 @@ def phase_color(index):
 def heading(title):
     label = summary()
     label.setText(tr(title))
-    label.setStyleSheet("font-weight:600;padding-top:6px;padding-bottom:3px")
+    label.setProperty("sectionHeading", True)
     return label
 
 

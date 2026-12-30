@@ -55,6 +55,7 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
         "Redo",
         "Send to Graph Editor",
         "Analysis Workbench…",
+        "Sample Dashboard",
         "Recent files / resume workspace",
     ]
     assert window.tools_menu.title() == "Tools"
@@ -83,7 +84,9 @@ def test_main_window_has_registered_tabs(qtbot, monkeypatch) -> None:  # type: i
     assert window.save_action in toolbar.actions()
     assert not window.save_action.icon().isNull()
     widgets = [toolbar.widgetForAction(action) for action in toolbar.actions()]
-    assert widgets.index(window.document_caption) < widgets.index(window.module_mode) < widgets.index(window.analyze)
+    assert toolbar.actions()[1:4] == [window.new_action, window.open_action, window.save_action]
+    assert widgets[0] is window.panel_buttons[0] and widgets[-1] is window.panel_buttons[1]
+    assert widgets.index(window.module_mode) < widgets.index(window.analyze)
     assert all(button in widgets for button in window.panel_buttons)
     assert toolbar.iconSize().width() == 15
     window._module_commands()

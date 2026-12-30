@@ -81,7 +81,7 @@ class AnalysisWorkbench(QDialog):
         scope.setCheckable(True)
         scope.setChecked(True)
         scope.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        scope.setIconSize(QSize(34, 16))
+        scope.setIconSize(QSize(40, 16))
         scope.setIcon(section_icon("Datasets", True))
         scope.setAccessibleName(tr("Checked datasets"))
         scope.toggled.connect(self.datasets.setVisible)
@@ -514,6 +514,7 @@ class AnalysisWorkbench(QDialog):
         self.samples = QTableWidget(0, 8)
         self.samples.setHorizontalHeaderLabels(["Sample ID", "Formula", "Mass (mg)", "Width (mm)", "Thickness (mm)", "Contact length (mm)", "Notes", "Conditions JSON"])
         registry = self.state.axis_settings.get("sample_registry", {})
+        self._registry_base = copy.deepcopy(registry)
         for sample_id, values in registry.items():
             self._append_sample([sample_id, *(values.get(key, "") for key in ("formula", "mass_mg", "width_mm", "thickness_mm", "contact_length_mm", "notes")), json.dumps(values.get("conditions", {}), ensure_ascii=False)])
         self.samples.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -521,6 +522,8 @@ class AnalysisWorkbench(QDialog):
         self.override_sample = QCheckBox("Explicitly replace selected datasets' formula/mass/dimensions with sample defaults (invalidates fits)")
         layout.addWidget(self.override_sample)
         row = QHBoxLayout()
+        if hasattr(self.owner, "show_dashboard"):
+            self.button(row, "Sample Dashboard", self.owner.show_dashboard)
         self.button(row, "Add sample", lambda: self._append_sample(["New sample", "", "", "", "", "", "", "{}"]))
         self.button(row, "Delete selected sample", lambda: self.samples.removeRow(self.samples.currentRow()) if self.samples.currentRow() >= 0 else None)
         self.button(row, "Save registry / link selected sample", self.apply_sample)
@@ -536,12 +539,15 @@ class AnalysisWorkbench(QDialog):
         try:
             rows = [{key: item.text() if (item := self.samples.item(row, column)) is not None else ""
                      for column, key in enumerate(SAMPLE_FIELDS)} for row in range(self.samples.rowCount())]
+            if self._registry_base!=self.state.axis_settings.get("sample_registry",{}):
+                raise ValueError("Samples changed. Reopen Analysis Workbench. / 試料情報が更新されました。解析ワークベンチを開き直してください。")
             registry = parse_registry(rows)
             current = self.samples.currentRow()
             selected_item = self.samples.item(current, 0) if current >= 0 else None
             selected_id = selected_item.text().strip() if selected_item is not None else None
             self.owner.undo_history.checkpoint(force=True)
             apply_registry(self.state, self.selected(), registry, selected_id, override=self.override_sample.isChecked())
+            self._registry_base=copy.deepcopy(registry)
             self.owner.refresh_analysis_modules()
             self.refresh_results()
         except Exception as exc:

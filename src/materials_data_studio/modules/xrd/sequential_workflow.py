@@ -11,13 +11,11 @@ from materials_data_studio.core.models import Dataset
 from materials_data_studio.modules.xrd.sequential import (
     BACKGROUNDS,
     FAILURES,
-    PARAMETERS,
     execution_order,
     is_pattern,
     is_phase,
+    pattern_seeds,
     prepare_background,
-    previous_records,
-    reference_record,
     refine_pattern,
     source_checksum,
 )
@@ -161,7 +159,9 @@ class SequentialWorkflow:
             self.validate_range()
             rows = execution_order(self.sequence)
             selected = self.selected()
-            if scope == "selected":
+            if scope == "anomalies":
+                rows = [row for row in rows if self.sequence.results.get(row.dataset_id, {}).get("status") in ("Review required","Failed")]
+            elif scope == "selected":
                 rows = [row for row in rows if row.dataset_id == selected]
             elif scope == "from":
                 offset = next(
@@ -212,15 +212,7 @@ class SequentialWorkflow:
             self.record_error(str(exc))
             self.advance()
             return
-        previous = previous_records(self.sequence, row, self.sequence.results)
-        reference = reference_record(self.sequence, row)
-        supplied = (
-            options
-            if not self.retrying
-            else replace(
-                options, policies=dict.fromkeys(PARAMETERS, "Reference"), carry_intensities=False
-            )
-        )
+        previous, reference, supplied = pattern_seeds(self.sequence,row,options,self.retrying)
         cancel, self.received = self.cancel, False
         source = replace(
             dataset,

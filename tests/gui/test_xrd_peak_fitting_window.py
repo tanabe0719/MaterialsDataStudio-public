@@ -189,11 +189,11 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert window.phase_combo.count() == 1
     assert "zero_shift" in window._parameter_rows
     assert window.background_mode.count() == 2
-    assert window.background_mode.currentData() == "current"
+    assert window.background_mode.currentData() == "arpls"
     assert window.reflection_table.rowCount() == 3
     area_row = window._parameter_rows["area_1"]
     assert window.parameter_table.cellWidget(area_row, 0) is None
-    assert window.parameter_table.item(area_row, 0).text() == "Reflection Groups"
+    assert window.parameter_table.item(area_row, 0).text() == "Reflection groups"
     area_checkbox = window.reflection_table.cellWidget(0, 0)
     assert area_checkbox is not None
     area_checkbox.setChecked(False)
@@ -230,7 +230,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     window._run_fit()
     assert len(pool.started) == 1
     assert window.run_button.isEnabled()
-    assert window.run_button.text() == "Stop Fit"
+    assert window.run_button.text() == "Stop fit"
     assert not window.run_button.icon().isNull()
     assert window.run_button.property("buttonRole") == "stop"
     assert window.run_button.property("primary") is False
@@ -246,7 +246,7 @@ def test_peak_fitting_entry_window_worker_repeat_and_state(
     assert [dataset.dataset_id for dataset in state.datasets] == dataset_ids
     assert window.run_button.isEnabled()
     assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
-    assert window.run_button.text() == "Run Fit"
+    assert window.run_button.text() == "Run fit"
     assert window.run_button.property("buttonRole") == "primary"
     assert window.run_button.property("primary") is True
     assert window.apply_button.isEnabled()
@@ -378,7 +378,7 @@ def test_peak_fitting_stop_requests_cooperative_cancellation(
     pool.started[0].run()
     assert window._result is None
     assert window.run_button.property("actionKind") == "run" and not window.run_button.icon().isNull()
-    assert window.run_button.text() == "Run Fit"
+    assert window.run_button.text() == "Run fit"
     assert "cancelled" in window.status.toPlainText()
 
 
@@ -435,7 +435,12 @@ def test_peak_fit_uses_raw_counts_before_main_background(qtbot):
     qtbot.addWidget(window)
     config = window._configuration()
     np.testing.assert_array_equal(config.y, raw)
-    assert not np.any(config.current_background)
+    from materials_data_studio.modules.xrd.background import arpls_background
+    np.testing.assert_allclose(config.current_background,arpls_background(raw,
+        smoothness=window.arpls_smoothness.value(), convergence_ratio=window.arpls_ratio.value(),
+        max_iterations=window.arpls_iterations.value()))
+    window.background_mode.setCurrentIndex(0)
+    assert not np.any(window._configuration().current_background)
     assert observed.metadata["background_enabled"]
 
 

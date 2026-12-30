@@ -63,10 +63,11 @@ class MpmsWorkflow:
                 "field_oe": parsed.field_oe,
                 "temperature_k": parsed.temperature_k,
                 "moment_emu": parsed.long_moment_emu,
+                **({"long_reg_fit": parsed.long_reg_fit} if parsed.long_reg_fit is not None else {}),
             },
             metadata={
                 "sample_weight_mg": parsed.sample_weight_mg,
-                "molar_mass_g_mol": 1.0,
+                "molar_mass_g_mol": 0.0,
                 "molar_mass_confirmed": False,
                 "formula": "",
                 "automatic_split_index": split.automatic_index,
@@ -102,11 +103,14 @@ class MpmsWorkflow:
         if dataset.metadata.get("formula", "") != self.formula.text().strip() or float(dataset.metadata.get("molar_mass_g_mol", 1)) != self.molar_mass.value() or float(dataset.metadata.get("sample_weight_mg", 1)) != self.sample_weight.value():
             invalidate_results(dataset, "Sample information changed")
             self.fit_result.clear()
+        first_mass = not dataset.metadata.get("molar_mass_g_mol") and self.molar_mass.value() > 0
         dataset.metadata["sample_weight_mg"] = self.sample_weight.value()
         dataset.metadata["formula"] = self.formula.text().strip()
         dataset.metadata["molar_mass_g_mol"] = self.molar_mass.value()
-        dataset.metadata["molar_mass_confirmed"] = True
+        dataset.metadata["molar_mass_confirmed"] = self.molar_mass.value() > 0
         share_sample(self.state, dataset)
+        if first_mass:
+            self.mt_mode.setCurrentIndex(self.mt_mode.findData("chi_inverse"))
         self.state.modified = True
         self.refresh_plot()
 
@@ -152,12 +156,15 @@ class MpmsWorkflow:
         for dataset in self.state.visible_datasets(ModuleType.MPMS):
             if dataset.metadata.get("measurement_container"):
                 continue
+            if mode != "moment" and not dataset.metadata.get("molar_mass_g_mol"):
+                dataset.plot_warning = "Molar mass required"
+                continue
             dataset.plot_warning = (
                 ""
-                if dataset.metadata.get(
+                if mode=="moment" or dataset.metadata.get(
                     "molar_mass_confirmed", float(dataset.metadata.get("molar_mass_g_mol", 1)) != 1
                 )
-                else "Molar mass is provisional (1 g/mol). Calculate and Apply Sample Information before interpreting molar results."
+                else "Molar mass is not confirmed. Calculate and Apply Sample Information before interpreting molar results."
             )
             temperature = np.asarray(dataset.raw_data["temperature_k"], dtype=float)
             moment = np.asarray(dataset.raw_data["moment_emu"], dtype=float)
@@ -369,6 +376,8 @@ class MpmsWorkflow:
             if self.center_zero.isChecked():
                 field = center_field(field)
             display_field = convert_field(field, field_unit)
+            if self.magnetization_unit.currentIndex() >= 2 and not dataset.metadata.get("molar_mass_g_mol"):
+                continue
             display_moment = self._cached_moment(
                 dataset.raw_data["moment_emu"],
                 vertical_unit,

@@ -4,11 +4,11 @@ File open, save, and folder pickers start in the last folder selected anywhere i
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.7
+**Applies to:** v0.18.8
 
-On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app.
+On Windows and Linux, use **Sample Dashboard** to compare measurements by sample. In Peak Fitting and Sequential Le Bail, open **Diagnostics** to inspect residuals and parameter correlations before accepting a fit.
 
-**Updated:** 2026-12-23
+**Updated:** 2026-12-30
 
 Materials Data Studio is a desktop application for importing, comparing,
 processing, fitting, and exporting laboratory XRD, MPMS, and PPMS data. This
@@ -56,7 +56,12 @@ In Custom Plot, right-click a dataset filename and select **Manually configure b
 Choose **Apply** to commit, then select child branches to configure their styles and fits. **Cancel** leaves definitions unchanged.
 Original file data is retained and branch definitions are stored in the session.
 
-## Working with v0.18.7
+## Working with v0.18.8
+
+- Link scans to sample IDs, record synthesis steps and compare properties with their units and uncertainties. Send comparisons to Graph Editor.
+- Filter MPMS and PPMS points by Long Reg Fit, Sample Coupling (%) or bridge excitation (µA). Leave the cutoff blank to retain all points.
+- Check bounds and convergence for each phase. Inspect unexplained peaks in Search Match, then compare fits over the same range. External stages are optional for GSAS-II and FullProf.
+- Reuse unchanged diffraction overlays to reduce redraw work after transferring peaks and phase ticks.
 
 - Click the eye next to a dataset to hide it. Click the crossed-out eye to show it again. The gray row identifies the editing target. The two eye icons above the list show or hide all datasets.
 - In Materials Analysis and the diffraction windows, choose **Rectangle zoom** and drag across a region. Click the button again to return to panning. **Auto range** resets both axes. **Autoscale Y** fits the vertical range to data within the current horizontal interval.
@@ -171,7 +176,7 @@ palette row to apply a color scheme.
 The main window contains:
 
 - **Menu bar:** `File`, `Tools`, `View`, and `Help`.
-- **Work bar:** document name and save status, Save, Undo, Redo, the analysis module,
+- **Work bar:** New session, Open session, Save, Undo, Redo, the analysis module,
   **Analyze**, and the two side-panel controls.
 - **Datasets:** eye icons for visibility, the active editing selection, and a
   line/marker sample matching each plotted curve.
@@ -183,7 +188,7 @@ Dragging dataset rows changes both legend order and gradient color assignment.
 Use the dataset context menu for `Duplicate`, `Rename`, and `Remove`. Removal
 changes the session, so save first when the dataset may be needed later.
 
-Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options beside **Interactive plot** to change the plot mode. The legend starts in the upper right. Drag it to reposition it. If you drag it fully out of view, it returns to the nearest position inside the plot. The row immediately below the plot title shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit run directly in Materials Analysis completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
+Use **Mode** in the work bar to choose XRD, MPMS or a PPMS workspace. Use the options at the top left of the plot to change the plot mode. The legend starts in the upper right. Drag it to reposition it. If you drag it fully out of view, it returns to the nearest position inside the plot. The row immediately below the mode selector shows units and other controls for the active MPMS or PPMS plot. **Display and stacking** is in Datasets. When a fit run directly in Materials Analysis completes, its curve is added to Datasets and can be styled, hidden, or removed independently. **Clear fit result** clears the review in Results. An existing fit curve stays in Datasets. The residual plot shares the x-axis of the main plot. Use the export icon beside **Results** to save a PPMS analysis log.
 
 Use **+** on the Datasets toolbar to import files. Select the search icon to open the filter. Searching leaves the visibility checks intact.
 Selected-dataset diagnostics appear below it; hover a row for source and warning details.
@@ -216,7 +221,7 @@ In **Datasets**, choose **Detailed** to show each row’s tags, wavelength (wher
 The central plot receives extra space when the window grows. Drag the column dividers;
 double-click one or choose **View → Reset layout** to restore usable widths. **View → Datasets panel**
 and **View → Settings panel** show or hide either side. The same controls are
-available at the right end of the work bar. **Focus plot** above the plot or
+available at opposite ends of the work bar. Drag a divider outward past the minimum width and release to hide the panel. Drag the gray strip inward or double-click it to reopen the panel. **Focus plot** above the plot or
 in **View** temporarily hides both sides. Toggle it again to restore their
 visibility and widths. In a narrow window, use the panel buttons or **View**
 to open one side at a time. These controls apply to the current workspace.
@@ -399,6 +404,8 @@ values: factor 10 gives 1×, 10×, 100×. Linear mode uses additive offsets.
 
 ![arPLS background estimate overlaid on measured data](screenshots/03_xrd_background.png)
 
+If you used Estimate Background and Apply Background in an earlier version, choose **Estimate** and **Apply** here. In Peak Fitting, the Run Fit and Stop Fit actions share one button. Its label changes from **Run fit** to **Stop fit** during calculation.
+
 Select measured data, set arPLS parameters, and press `Estimate`.
 Inspect the overlaid estimate, especially at sharp peaks, amorphous humps, and
 measurement edges. `Apply` enables subtraction and removes the
@@ -462,7 +469,7 @@ The settings are saved with the simulated phase in the session.
 ### 3.5 XRD Peak Fitting
 
 1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
-2. Peak Fitting uses measured intensities before background subtraction. For MDS, select **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
+2. Peak Fitting uses measured intensities before background subtraction. For MDS, arPLS is enabled by default. Open **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
 
    ![Background controls for the MDS engine](screenshots/96_xrd_fit_background.png)
 
@@ -472,22 +479,22 @@ Saved results remain available without the external engine. Configure the matchi
 4. Set radiation, fit range and excluded ranges.
    **Cu Kα1/2** fits a Bragg-constrained pair with an adjustable intensity ratio (default 0.5).
 5. Use **Parameters** below the plots to select what to refine and verify initial values and bounds.
-6. In `Reflection Groups`, choose `Refine area` for each Le Bail group.
-7. Press **Run Fit** below the fit settings. Inspect **Fit log**, the calculated pattern, and residual below the plots.
-8. The fit result stays in Peak Fitting. Use **Apply Result to Simulation** to update the existing CIF simulation with selected values. Save the fit data and export the figure or log. Drag the divider below the residual plot to resize the results area. The parameter column headings open a right-click menu for optional columns.
+6. In `Reflection groups`, choose `Refine area` for each Le Bail group.
+7. Press **Run fit** below the fit settings. Inspect **Fit log**, the calculated pattern, and residual below the plots.
+8. The fit result stays in Peak Fitting. Use **Apply result to simulation** to update the existing CIF simulation with selected values. Save the fit data and export the figure or log. Drag the divider below the residual plot to resize the results area. The parameter column headings open a right-click menu for optional columns.
 
-Reflection Groups always lists CIF Bragg peaks inside the Fit range and outside
+Reflection groups always lists CIF Bragg peaks inside the Fit range and outside
 Excluded ranges, including group, phase, hkl, calculated/fitted 2θ and d,
 intensity/area, FWHM, and status. Editing either range refreshes the rows
 immediately. Group-area refine controls are only in this table; the Parameters
-table identifies those rows as managed by Reflection Groups.
+table identifies those rows as managed by Reflection groups.
 
 In the built-in engine, a fitted reflection area is the total
 area of its two Cu components.
 
 ![Fit log with the Le Bail cycle results and parameter changes](screenshots/06b_peak_fitting_progress.png)
 
-During calculation the button becomes **Stop Fit**. Cancellation occurs at a
+During calculation the button becomes **Stop fit**. Cancellation occurs at a
 safe calculation boundary. Post-fit `Standard Error` follows `Current value`.
 Missing or unstable errors can indicate inadequate range, correlation, bounds,
 or signal.
@@ -495,7 +502,7 @@ or signal.
 Peak positions approximately follow
 `2θcalc = 2 asin(λ/(2d)) + zero shift + displacement·cos(θ)`. The residual is
 `observed − calculated`. A small Rwp alone does not validate a crystal structure.
-`Undo Last Fit` restores the state immediately before the latest Run Fit.
+`Undo Last Fit` restores the state immediately before the latest Run fit.
 `Reset to Initial` asks for confirmation before discarding ranges, options,
 parameters, and the current result.
 
@@ -516,7 +523,17 @@ Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate
 1. Select GSAS-II and open its settings. Choose a trusted installation folder. For a separate Python environment, use advanced settings and optionally specify the parent of `GSASII`. Test the connection to run a small diffraction calculation.
 2. Select a pattern and CIF, wavelength and range. Only the space group and starting cell pass from the CIF to GSAS-II. Atomic coordinates and occupancies are unused. Refine Lam for monochromatic data or the intensity ratio for the fixed Cu Kα doublet.
 3. Match the sample corrections and radius (mm) to your geometry. Set instrument widths, asymmetry, background, size (µm) and microstrain as needed. Background terms fit what remains after preprocessing. Mustrain affects widths and HStrain affects positions. Refine Cell and HStrain separately per pattern.
-4. Select refinement flags in GSAS-II settings. Sequential fits sum the enabled stage cycles for intensity extraction and refinement per pattern. MDS stage-specific flags, bounds, robust loss and intensity carryover do not apply. Check version and convergence in the log and inspect residuals. Reflection Fobs² is a squared structure factor, distinct from peak area.
+4. Choose refinable parameters in the engine settings. Check the engine version and convergence in the log. Fobs² is a squared structure factor, distinct from peak area.
+
+### Reviewing a fit
+
+1. Expand **Results → Diagnostics → Quality**. Check the optimizer and intensity extraction separately. A successful numerical step can leave intensities unconverged. N/A means the statistic could not be estimated. Check the fit interval, excluded points and background before comparing Rwp or net Rwp.
+2. In **Parameters** check limits and standard errors for each phase. If **Correlations** shows two strongly coupled parameters, fix the better known quantity and rerun. Keep the wavelength and cell scale from drifting together.
+3. Select a row in **Unexplained peaks** to zoom in. Check for a shifted line or poor background before using **Search residual peaks**. After adding a candidate, refit with the same data, range and exclusions. Check several reflections. A lower Rwp alone cannot confirm a phase.
+
+![Quality metrics for a synthetic diffraction series](screenshots/115_fit_diagnostics.png)
+
+For an external background polynomial, choose the degree, enter the coefficients and use **Fix all** before releasing individual terms. FullProf accepts the supported classic single-pattern Jbt=2 PCR subset. Use an MDS checkpoint (CHK) to retain the complete settings. Check the identity and order of the phases before restoring a checkpoint.
 
 ### Sequential Le Bail
 
@@ -530,6 +547,8 @@ Choose the phase, radiation and initialization mode. Under **Refinement strategy
 check**, then **Run Sequence**. When a pattern needs review, inspect the residual
 and fit log. You can reject it, adjust its settings and refit it, or continue
 with the remaining patterns. Only accepted results seed subsequent fits.
+
+For GSAS-II or FullProf, turn on **Edit Strategy → Stages → Use external stages** to set cycles and refinement flags by stage. Only terms enabled in the engine settings can vary. Use **Retry with reference** to restart from the reference rather than the previous fit. Review changes in cell volume, peak width and residuals alongside the adjacent scans.
 
 ![Sequential Le Bail fitting of three synthetic diffraction scans](screenshots/105_sequential_le_bail.png)
 
@@ -581,7 +600,7 @@ Cite the references listed in that screen when reporting research using these da
    The current experimental selection is the default.
 2. Confirm radiation, wavelength and 2θ limits in **Step 1 · Observed peaks**. **Cu Kα1/2** is the
    first/default radiation. Change it to match the actual measurement when necessary.
-3. The teal **Detect peaks** estimates/subtracts background, evaluates noise and fits peaks without
+3. The **Detect peaks** estimates/subtracts background, evaluates noise and fits peaks without
    changing source data. Pale gray shows intensity before automatic subtraction. **Use fitted peaks**
    reuses a saved fit belonging to the same dataset.
 4. Cu doublets use a joint Gaussian fit with constrained positions, one physical reflection per pair,
@@ -608,7 +627,7 @@ Drag the dividers in the results area to give more room to the candidates, plot,
    Set the calculation range in Step 1. The endpoints default to the measured 2θ range. Search corrects rounding at those endpoints and shows the available range if a limit is set outside it. `Retrieval candidates per database`
    controls detailed matching (default 1,000); `Number of ranked results` controls retained rankings
    (default 100). Increase these when investigating minor phases or broader candidate sets.
-3. The teal **Search candidates · score and rank** and **Stop** are inside Step 2. Search retrieves
+3. The **Search candidates · score and rank** and **Stop** are inside Step 2. Search retrieves
    candidates from stored peaks, then evaluates MDS Match Score. Cancellation does not apply partial results.
 4. Only phases with assigned reflections and score at/above `Minimum match score` (default 50) appear.
    Change the threshold without searching again. Different COD IDs/structures retain their identities
@@ -675,7 +694,7 @@ optimization, quantitative phase fractions or unknown-cell indexing.
 
 #### Combined COD and Materials Project search
 
-![COD and MP reference structures ranked together](screenshots/93_xrd_mp_supplement.png)
+![Search using a synthetic demonstration index](screenshots/93_xrd_mp_supplement.png)
 
 ![Register and verify a local MP index](screenshots/94_xrd_mp_database.png)
 
@@ -1096,7 +1115,7 @@ The setting is off by default. Start with `--new-instance` when an independent p
   not currently supported by CIF-constrained fitting.
 - Check positive finite wavelength, range, lattice, and FWHM.
 - Include enough measured points and visible reflections.
-- Wait for a requested Stop Fit to complete before rerunning.
+- Wait for a requested Stop fit to complete before rerunning.
 
 ### A fit is unstable
 
@@ -1206,6 +1225,26 @@ stale after their inputs change. Use `Recalculate dependent columns` in Custom
 Plot; edited calculated columns become frozen snapshots rather than live formulas.
 
 ![Cross-module sample defaults and explicit overrides](screenshots/65_sample_registry.png)
+
+#### Sample Dashboard
+
+![Linked scans in Sample Dashboard](screenshots/114_sample_dashboard.png)
+
+Open **File → Sample Dashboard** in Materials Analysis, use the grid icon, right-click a dataset, or open the dashboard from the sample registry in Analysis Workbench. You can keep working in Materials Analysis with the dashboard open. Save the session (`.mdss`) to retain changes.
+
+1. Select **+** and enter a unique ID. Editing the ID preserves the internal identifier. Group pieces by parent, batch or series. In Synthesis, add or duplicate steps. Inheriting from a parent replaces composition, molar mass and steps while keeping mass, dimensions and measurement direction local to the piece. Files are linked by path. Move the files separately and relink them if the paths change.
+2. In Measurements, choose unlinked files (—) or drag datasets onto a sample. Check name-based suggestions before applying them. Linking, moving or unlinking includes all branches of a file. Avoid applying shared values across bridges that contain different pieces. Double-click a measurement to return to its workspace.
+3. Linking preserves measurement-specific mass and geometry. Use **Apply fields** for selective changes. Affected results are marked stale. Recalculate from recorded recipes where possible, or repeat the fit from its original workspace. CSV exchanges basic fields. Map columns and review updates to existing IDs before import. Duplicate IDs in one CSV are rejected.
+4. Click a plot title in Overview to enlarge it. Choose representative curves and the number of columns. Structure shows CIF and refinement data. Choose a series and branch for a diffraction map in acquisition order. In Properties check the origin and conditions, then use ★ to mark a preferred value. Copy a value with its standard error using ± or the compact 1.23(4) format. Conversion changes the displayed value only.
+5. Select multiple samples with Ctrl or Shift. In Compare Samples choose numeric axes, or overlay curves with matching axes and units. Normalization uses the maximum absolute value. Vertical error bars use available standard errors. Stale and unconverged results are excluded from comparison. Send the comparison table and plot to Graph Editor for further editing.
+
+On native macOS, use Dashboard in Analysis Workbench for basic fields, linking, synthesis steps, curves and properties. The independent window, mapped CSV import and multi-sample comparison described above are Qt features.
+
+#### Measurement quality filters
+
+Select a branch and enter an exclusive lower bound for **Long Reg Fit** (MPMS), **Sample Coupling (%)** (Heat Capacity) or **Bridge N Excitation (µA)** (Resistivity) in Data. Press Enter or move focus to apply. Equal, lower and missing values are excluded before any heat-capacity pair averaging. A cut removing every point is rejected. Clear the field to restore all branch points. The parent measurement remains intact.
+
+Without a molar mass, use moment or mass-specific magnetization in MPMS and raw heat capacity in PPMS. Enter and apply a positive molar mass (g/mol) to enable modes in molar or formula-unit quantities.
 
 ### 15.2 Import, dataset organization and graphical ranges
 

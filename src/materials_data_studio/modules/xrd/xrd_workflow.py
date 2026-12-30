@@ -341,48 +341,6 @@ class XrdWorkflow:
 
     def _cif_peak_at(self: Any, dataset: Dataset, x: float) -> tuple[float, float, str] | None:
         preview = self._live_cif_previews.get(dataset.dataset_id)
-        positions = np.asarray(
-            preview.two_theta_deg
-            if preview is not None
-            else dataset.metadata.get("stick_two_theta_deg", []),
-            dtype=float,
-        )
-        theta = np.deg2rad(positions / 2.0)
-        positions = (
-            positions
-            + float(dataset.metadata.get("simulation_zero_shift_deg", 0.0))
-            + float(dataset.metadata.get("simulation_displacement_coefficient_deg", 0.0))
-            * np.cos(theta)
-        )
-        d_spacing = np.asarray(
-            preview.d_spacing_a
-            if preview is not None and preview.d_spacing_a is not None
-            else dataset.metadata.get("stick_d_spacing_a", []),
-            dtype=float,
-        )
-        hkl_labels = (
-            preview.hkl_labels
-            if preview is not None
-            else dataset.metadata.get("stick_hkl_labels", [])
-        )
-        if (
-            not isinstance(hkl_labels, list)
-            or len(positions) == 0
-            or len(d_spacing) != len(positions)
-            or len(hkl_labels) != len(positions)
-        ):
-            return None
-        try:
-            display_positions = convert_x_axis(
-                positions,
-                AxisType.TWO_THETA,
-                AxisType(str(self.display_axis.currentData())),
-                wavelength_a=float(dataset.metadata.get("wavelength_a", 1.540598)),
-            )
-        except Exception:
-            return None
-        peak_index = int(np.argmin(np.abs(display_positions - x)))
-        peak_x = float(display_positions[peak_index])
         curve = next(
             (
                 candidate
@@ -393,7 +351,42 @@ class XrdWorkflow:
         )
         if curve is None or len(curve.x) == 0:
             return None
-        plotted_index = int(np.argmin(np.abs(curve.x - peak_x)))
+        key = (dataset.dataset_id, id(curve), id(preview), self.display_axis.currentData(),
+               dataset.metadata.get("wavelength_a"), dataset.metadata.get("simulation_zero_shift_deg"),
+               dataset.metadata.get("simulation_displacement_coefficient_deg"))
+        cached = getattr(self, "_peak_hover_index", None)
+        if cached is None or cached[0] != key:
+            from materials_data_studio.modules.xrd.display_cache import NearestIndex
+            metadata = dataset.metadata
+            raw = preview.two_theta_deg if preview is not None else metadata.get("stick_two_theta_deg", [])
+            spacing = (preview.d_spacing_a if preview is not None and preview.d_spacing_a is not None
+                       else metadata.get("stick_d_spacing_a", []))
+            hkl_labels = preview.hkl_labels if preview is not None else metadata.get("stick_hkl_labels", [])
+            # Reference libraries can provide a full profile without HKL metadata.
+            # Check lengths before converting potentially large Python lists.
+            if (not isinstance(hkl_labels, list) or not hkl_labels
+                    or len(raw) != len(hkl_labels) or len(spacing) != len(raw)):
+                return None
+            positions = np.asarray(raw, dtype=float) + float(metadata.get("simulation_zero_shift_deg", 0.0))
+            displacement = float(metadata.get("simulation_displacement_coefficient_deg", 0.0))
+            if displacement:
+                positions += displacement * np.cos(np.deg2rad(np.asarray(raw, dtype=float) / 2.0))
+            d_spacing = np.asarray(spacing, dtype=float)
+            try:
+                display_positions = convert_x_axis(
+                    positions,
+                    AxisType.TWO_THETA,
+                    AxisType(str(self.display_axis.currentData())),
+                    wavelength_a=float(dataset.metadata.get("wavelength_a", 1.540598)),
+                )
+            except Exception:
+                return None
+            cached = (key, display_positions, NearestIndex(display_positions), NearestIndex(curve.x), d_spacing, hkl_labels)
+            self._peak_hover_index = cached
+        _, display_positions, reflections, profile, d_spacing, hkl_labels = cached
+        peak_index = reflections.nearest(x)
+        peak_x = float(display_positions[peak_index])
+        plotted_index = profile.nearest(peak_x)
         peak_y = float(curve.y[plotted_index])
         peak_y_view = (
             float(np.log10(peak_y)) if self.log_y_axis.isChecked() and peak_y > 0 else peak_y
@@ -551,6 +544,10 @@ class XrdWorkflow:
                 reference = self._display_data_cache.annotation_parent(parent.dataset_id, px, py)
                 ax, ay = annotation_data(dataset, px, py, positions, log=log_scale, widths=widths, reference=reference)
                 style = dataset.plot_style
+                # The conversion may return a view of a mutable source.
+                # Publish independent immutable display snapshots only.
+                ax = np.array(ax, copy=True)
+                ax.flags.writeable = ay.flags.writeable = False
                 curve = CurveSpec(ax, ay, dataset.display_name, style)
                 if dataset.metadata["phase_annotation"] == "ticks":
                     curve.style = dataclasses.replace(style, line_style="none", marker="|" if style.marker == "none" else style.marker)

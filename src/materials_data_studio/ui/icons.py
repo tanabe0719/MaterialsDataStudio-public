@@ -59,7 +59,7 @@ class _LineIcon(QIconEngine):
         painter.translate(rect.topLeft())
         scale = min(rect.width(), rect.height()) / 16
         painter.scale(scale, scale)
-        color = QColor("#FF9A96" if self.tone == "danger" and tokens == DARK else getattr(tokens, self.tone))
+        color = QColor(getattr(tokens, self.tone))
         if mode == QIcon.Mode.Disabled:
             color = QColor(tokens.text_muted)
             color.setAlphaF(.72)
@@ -243,7 +243,7 @@ def section_icon(title: str, expanded: bool) -> QIcon:
     name = next((key for key, words in _SECTION_SYMBOLS
                  if any(word in title.lower() for word in words.split("|"))), "settings")
     chevron = _INTERFACE_ICONS["chevron_down" if expanded else "chevron_right"]
-    symbol = tuple(tuple((x + 18, y) for x, y in path) for path in _INTERFACE_ICONS[name])
+    symbol = tuple(tuple((x + 20, y) for x, y in path) for path in _INTERFACE_ICONS[name])
     return QIcon(_LineIcon(chevron + symbol, "text_muted"))
 
 

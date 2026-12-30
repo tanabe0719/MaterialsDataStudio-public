@@ -2,11 +2,15 @@
 
 [English](graph_viewer_manual_en.md) | [日本語](graph_viewer_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.7
+**Applies to:** v0.18.8
+
+To compare samples on Windows or Linux, open **Sample Dashboard** in Materials Analysis. Select samples with Ctrl or Shift, open **Compare Samples**, check units and choose the axes. Send the comparison to Graph Editor. Check the transferred waves and error bars before exporting. Save the graph as an independent .mdsg document and save the linked measurements in the original .mdss session.
+
+Graph settings now apply without the former **Apply properties** step. After editing a field, press Enter or move to another control to see the change.
 
 On Windows and Linux, click the Command Window caption or its arrow to show or hide the command area.
 
-**Updated:** 2026-12-23
+**Updated:** 2026-12-30
 
 Prepare data, create graphs, analyze, finish and export: this guide follows the working process. Screenshots use synthetic demonstration data.
 
@@ -107,8 +111,7 @@ Open **Help > Graph Editor Manual (English)** (F1), or its Japanese counterpart,
 ![Graph Editor Help menu with generated data](screenshots/77_graph_help_menu.png)
 
 Use **View**, immediately left of **Help**, for **Datasets panel**, **Settings panel**,
-**Focus graph**, **Reset layout** and **Restore panels**. The previous row of display
-buttons has been removed. **Focus graph** hides side columns and the Command / Procedure
+**Focus graph**, **Reset layout** and **Restore panels**. Drag a divider outward past the minimum width and release to hide the panel. Drag the gray strip inward or double-click it to reopen the panel. **Focus graph** hides side columns and the Command / Procedure
 docks without discarding data, history or procedure text. **Restore panels** returns
 the previous dock arrangement. The **Command Window** and **Procedure Window** checkboxes
 in View reopen or hide either dock. Separate-window and dock-back actions are also in
@@ -117,7 +120,9 @@ Double-clicking a column divider also restores column widths.
 
 ### Software updates
 
-On macOS, check for the latest stable release from the official repository. Save your work before updating.\n\nOn installed Windows copies, MDS checks for updates at startup and shows release notes when a newer version is available. Choose **Download update**, then **Restart and update**; unsaved sessions and graphs are confirmed before applying. **Later** leaves the current version running. Disable automatic checks using **Do not check for updates at startup**, and restore them through **Help → Check for updates at startup**. **Help → Check for updates…** always remains available in both the main window and Graph Editor. Downloads and installation require confirmation; startup never silently applies a downloaded package.
+On macOS, check for the latest stable release from the official repository. Save your work before updating.
+
+On installed Windows copies, MDS checks for updates at startup and shows release notes when a newer version is available. Choose **Download update**, then **Restart and update**; unsaved sessions and graphs are confirmed before applying. **Later** leaves the current version running. Disable automatic checks using **Do not check for updates at startup**, and restore them through **Help → Check for updates at startup**. **Help → Check for updates…** always remains available in both the main window and Graph Editor. Downloads and installation require confirmation; startup never silently applies a downloaded package.
 
 Versions before 0.15.0 do not have this feature: install the latest version once with Setup. Source/portable copies also use Setup. Settings, saved files and reference databases are retained; MDS does not send measurement data when checking for updates.
 

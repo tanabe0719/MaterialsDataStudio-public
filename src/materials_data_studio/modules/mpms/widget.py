@@ -151,9 +151,9 @@ class MpmsWidget(QWidget, MpmsWorkflow):
     def _build_controls(self) -> None:
         self.formula = QLineEdit()
         self.molar_mass = QDoubleSpinBox()
-        self.molar_mass.setRange(0.000001, 1e7)
+        self.molar_mass.setRange(0, 1e7)
         self.molar_mass.setDecimals(6)
-        self.molar_mass.setValue(1.0)
+        self.molar_mass.setSpecialValueText(" ")
         calculate = QPushButton("Calculate Molar Mass")
         calculate.clicked.connect(self._calculate_mass)
         self.apply_sample = QPushButton("Apply Sample Information")
@@ -168,7 +168,7 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         self.mt_mode.addItem("χ–T", "chi")
         self.mt_mode.addItem("χT–T", "chi_t")
         self.mt_mode.addItem("χ⁻¹–T", "chi_inverse")
-        self.mt_mode.setCurrentIndex(self.mt_mode.findData("chi_inverse"))
+        self.mt_mode.setCurrentIndex(self.mt_mode.findData('chi_inverse'))
         self.mt_mode.currentIndexChanged.connect(self.refresh_plot)
         self.manual_split = QSpinBox()
         self.manual_split.setRange(-1, 10_000_000)
@@ -261,8 +261,11 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         self.export_current_view = QCheckBox("Export current view")
 
     def _build_layout(self) -> None:
-        left = QGroupBox("Datasets")
+        left = QWidget()
+        left.setAccessibleName("Datasets")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 4, 8, 8)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.dataset_list)
         self.plot_stacking = PlotStacking(self.dataset_list, "mpms", self.refresh_plot)
         import_button = QPushButton("Import MPMS Data")
@@ -281,6 +284,8 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         sample_card = QGroupBox("Sample Information")
         sample_card.setProperty("sampleScope", True)
         sample_form = QFormLayout(sample_card)
+        from materials_data_studio.ui.measurement_quality import add_cutoff
+        add_cutoff(self, sample_form)
         sample_form.addRow(self.weight_label)
         sample_form.addRow("Sample weight (mg)", self.sample_weight)
         sample_form.addRow("Formula", self.formula)
@@ -404,6 +409,8 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         show_error(self, "MPMS Import Error", f"{path.name}: {message}")
 
     def _load_selected(self, dataset: Dataset | None) -> None:
+        from materials_data_studio.ui.measurement_quality import load_cutoff
+        load_cutoff(self, dataset)
         self.branch_controls.load(dataset)
         dataset_context(self, dataset)
         from materials_data_studio.ui.branch_controls import branch_context
@@ -421,7 +428,7 @@ class MpmsWidget(QWidget, MpmsWorkflow):
         )
         self.sample_weight.setValue(float(dataset.metadata.get("sample_weight_mg", 1)))
         self.formula.setText(str(dataset.metadata.get("formula", "")))
-        self.molar_mass.setValue(float(dataset.metadata.get("molar_mass_g_mol", 1.0)))
+        self.molar_mass.setValue(float(dataset.metadata.get("molar_mass_g_mol", 0.0)))
         manual = dataset.metadata.get("manual_split_index")
         self.manual_split.setMaximum(len(dataset.raw_data["temperature_k"]) - 1)
         self.manual_split.setValue(-1 if manual is None else int(manual))
@@ -539,6 +546,8 @@ class MpmsWidget(QWidget, MpmsWorkflow):
 
     def refresh_plot(self) -> None:
         """Refresh the active MPMS sub-tab."""
+        from materials_data_studio.ui.measurement_quality import sync_units
+        sync_units(self)
         if self.tabs.currentIndex() == 0:
             self.current_spec = self._mt_spec()
             render_plot(self.mt_plot, self.current_spec)
@@ -596,16 +605,17 @@ class MpmsWidget(QWidget, MpmsWorkflow):
                 "Field_Oe": dataset.raw_data["field_oe"],
                 "Moment_emu": dataset.raw_data["moment_emu"],
             }
-            susceptibility, inverse = self._cached_susceptibility(
-                dataset.raw_data["moment_emu"],
-                dataset.raw_data["field_oe"],
-                sample_weight_mg=float(dataset.metadata["sample_weight_mg"]),
-                molar_mass_g_mol=float(dataset.metadata.get("molar_mass_g_mol", 1.0)),
-            )
-            columns["Chi_emu_mol_Oe"] = susceptibility
-            columns["ChiInv_mol_Oe_emu"] = inverse
+            if dataset.metadata.get("molar_mass_g_mol"):
+                susceptibility, inverse = self._cached_susceptibility(
+                    dataset.raw_data["moment_emu"],
+                    dataset.raw_data["field_oe"],
+                    sample_weight_mg=float(dataset.metadata["sample_weight_mg"]),
+                    molar_mass_g_mol=float(dataset.metadata.get("molar_mass_g_mol", 1.0)),
+                )
+                columns["Chi_emu_mol_Oe"] = susceptibility
+                columns["ChiInv_mol_Oe_emu"] = inverse
             split = self._split_for(dataset)
-            branch_flag = np.zeros(len(inverse), dtype=float)
+            branch_flag = np.zeros(len(dataset.raw_data["temperature_k"]), dtype=float)
             branch_flag[split.active_index + 1 :] = 1
             columns["ZFC_0_FC_1"] = branch_flag
             fit_data = dataset.analysis_results.get("curie_weiss_fit")

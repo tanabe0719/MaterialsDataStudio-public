@@ -3,6 +3,15 @@ import AppKit
 import Foundation
 import SwiftUI
 
+// Use system text styles so that the native UI follows the user's text settings.
+enum MDSTypography {
+    static let display = Font.largeTitle.weight(.semibold)
+    static let windowTitle = Font.title2.weight(.semibold)
+    static let sectionTitle = Font.headline
+    static let subsectionTitle = Font.caption.weight(.semibold)
+    static let code = Font.system(.body, design: .monospaced)
+}
+
 struct AnalysisOptionEditor: View {
     let option: AnalysisOption
     let apply: (Any) -> Void
@@ -286,7 +295,7 @@ struct DataTable: View {
                                 .frame(width: width, alignment: .trailing)
                         }
                     }
-                    .font(.caption.weight(.semibold))
+                    .font(MDSTypography.subsectionTitle)
                     .padding(.vertical, 10)
                     Divider()
                     ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
@@ -333,7 +342,7 @@ struct DataTable: View {
         .disabled(model.busy)
         .sheet(item: $cell) { selected in
             VStack(alignment: .leading, spacing: 14) {
-                Text(page.columns[selected.column]).font(.headline)
+                Text(page.columns[selected.column]).font(MDSTypography.sectionTitle)
                 TextField("Value", text: $value)
                 HStack {
                     Spacer()
@@ -389,7 +398,7 @@ struct ImportMappingEditor: View {
             }
             if !mapping.rows.isEmpty {
                 Divider()
-                Text("Sample values").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("Sample values").font(MDSTypography.subsectionTitle).foregroundStyle(.secondary)
                 ForEach(Array(mapping.rows.enumerated()), id: \.offset) { _, row in
                     Text(row.prefix(8).joined(separator: "    "))
                         .font(.system(.caption, design: .monospaced))
@@ -443,7 +452,7 @@ struct GraphCommands: View {
             .frame(height: 190)
             .background(Color(nsColor: .textBackgroundColor))
             TextField("Command", text: $source)
-                .font(.system(.body, design: .monospaced))
+                .font(MDSTypography.code)
                 .accessibilityIdentifier("graph-command")
                 .onSubmit(run)
             HStack {

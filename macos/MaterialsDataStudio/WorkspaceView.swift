@@ -506,7 +506,7 @@ struct WorkspaceView: View {
         VStack(spacing: 0) {
             if let title = state.table?.name ?? (isGraph ? state.selected : nil), !title.isEmpty {
                 Text(title)
-                    .font(.headline).lineLimit(1)
+                    .font(MDSTypography.sectionTitle).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -641,7 +641,7 @@ struct WorkspaceView: View {
                         .pickerStyle(.segmented)
                     }
                     if let options = state.options, !options.isEmpty {
-                        Text("Plot").font(.headline).accessibilityAddTraits(.isHeader)
+                        Text("Plot").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                         ForEach(options) { option in
                             AnalysisOptionEditor(option: option) {
                                 model.run("xrd_option", ["id": option.id, "value": $0])
@@ -690,7 +690,7 @@ struct WorkspaceView: View {
                     if let dataset {
                         VStack(alignment: .leading, spacing: 8) {
                             Divider()
-                            Text("Dataset").font(.headline).accessibilityAddTraits(.isHeader)
+                            Text("Dataset").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                             Text(dataset.name).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                                 .help(dataset.name)
                             if state.module == "xrd" {
@@ -723,7 +723,7 @@ struct WorkspaceView: View {
                 if let series = state.series, !series.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Divider().padding(.bottom, 4)
-                        Text("Series").font(.headline).accessibilityAddTraits(.isHeader)
+                        Text("Series").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                         ForEach(Array(series.enumerated()), id: \.offset) { _, label in
                             Text(label).font(.callout).lineLimit(2)
                         }

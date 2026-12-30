@@ -2,6 +2,8 @@
 
 [English](installation.md) | [文書一覧](index.md)
 
+**v0.18.8** · Windows・Linux版では独立した試料ダッシュボードと外部エンジンの精密化設定を利用できます。GSAS-IIとFullProfは別途インストールしてください。Apple Silicon版ではAnalysis WorkbenchのDashboardを使用します。保存済みの外部精密化結果は参照できますが、再実行にはQt版が必要です。
+
 ## 動作環境
 
 Windows 11 x64 / Windows 10 x64。ユーザー単位でインストールします。
@@ -67,7 +69,7 @@ MDSのタスクバーアイコンを右クリックすると、材料解析・Gr
 | `release-manifest.json` | ReleaseファイルのSHA-256一覧 |
 | `...full.nupkg` / `releases.win.json` | 開発者・将来のupdater用。通常の導入には使いません |
 
-例：`Get-FileHash -Algorithm SHA256 .\MaterialsDataStudio-v0.18.7-Setup.exe`。
+例：`Get-FileHash -Algorithm SHA256 .\MaterialsDataStudio-v0.18.8-Setup.exe`。
 表示された値を `release-manifest.json` 内の該当ファイルの `sha256`と比較します。
 
 ## ソフト内での更新

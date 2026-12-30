@@ -70,6 +70,7 @@ class Stage:
     max_evaluations: int = 50
     tolerance: float = 1e-5
     enabled: bool = True
+    failure: str = "Continue"
 
 
 def default_stages() -> list[Stage]:
@@ -101,6 +102,8 @@ class Strategy:
     max_rwp: float = .25
     max_cell_change: float = .04
     require_converged: bool = True
+    external_stages: bool = False
+    shared: tuple[str, ...] = ()
     carry_intensities: bool = False
     gsas: dict = field(default_factory=dict)
     models: list[dict] = field(default_factory=list)
@@ -174,6 +177,10 @@ class Sequence:
                     data[name].update(value)
                 elif name in data:
                     data[name] = value
+        for key in self.strategy.shared:
+            data["policies"][key]="Reference"
+            data["values"][key]=self.strategy.values[key]
+        data["shared"]=self.strategy.shared
         if row.phase_id:
             data["phase_id"] = row.phase_id
         if data["models"] and data["phase_id"] != data["models"][0]["id"]:
@@ -269,6 +276,13 @@ def source_checksum(dataset: Dataset, phase: Dataset, strategy: Strategy) -> str
             digest.update(str(values.shape).encode())
             digest.update(memoryview(values).cast("B"))
     settings = asdict(strategy)
+    if not strategy.shared:
+        settings.pop("shared")
+    if not strategy.external_stages:
+        settings.pop("external_stages")
+    for stage in settings["stages"]:
+        if stage["failure"]=="Continue":
+            stage.pop("failure")
     if not strategy.models:
         settings.pop("models")
     if not strategy.gsas:
@@ -300,10 +314,12 @@ def previous_records(sequence: Sequence, row: Pattern, results: dict[str, dict[s
     else:
         candidates = rows[:index]
     # Stop at a boundary even if an earlier segment later reuses the same phase.
-    context = (row.branch, row.segment, sequence.effective(row).phase_id)
+    active=sequence.effective(row)
+    context = (row.branch, row.segment, active.phase_id,tuple(m["id"] for m in active.models))
     accepted = []
     for candidate in reversed(candidates):
-        if (candidate.branch, candidate.segment, sequence.effective(candidate).phase_id) != context:
+        settings=sequence.effective(candidate)
+        if (candidate.branch,candidate.segment,settings.phase_id,tuple(m["id"] for m in settings.models))!=context:
             break
         result = results.get(candidate.dataset_id)
         if result and result["status"] == "Accepted":
@@ -318,15 +334,31 @@ def reference_record(sequence: Sequence, row: Pattern) -> dict[str, Any] | None:
     if reference is None or (reference.branch, reference.segment, sequence.effective(reference).phase_id) != (
             row.branch, row.segment, sequence.effective(row).phase_id):
         return None
+    if [m["id"] for m in sequence.effective(row).models]!=[m["id"] for m in sequence.effective(reference).models]:
+        return None
     result = sequence.results.get(reference.dataset_id)
     return result if result and result["status"] == "Accepted" else None
+
+
+def pattern_seeds(sequence, row, options, retrying):
+    """Do not carry the previous profile, phase or intensities into a reference retry."""
+    reference=reference_record(sequence,row)
+    previous=previous_records(sequence,row,sequence.results)
+    if not retrying:
+        return previous,reference,options
+    from .le_bail_phases import extra_parameters
+    keys=(*PARAMETERS,*extra_parameters(options.models),*options.policies)
+    engine=dict(options.gsas)
+    engine.pop("phase_seeds",None)
+    retry=replace(options, policies=dict.fromkeys(keys,"Reference"), carry_intensities=False,gsas=engine)
+    return [],reference,retry
 
 
 def seeded_value(name: str, policy: str, value: float, bounds: tuple[float, float],
                  row: Pattern, previous: list[dict[str, Any]]) -> tuple[float, tuple[str, ...]]:
     if policy not in POLICIES[1:3]:
         return value, ()
-    candidates = [r for r in previous if math.isfinite(r["values"].get(name, math.nan))]
+    candidates = [r for r in previous if r["values"].get(name) is not None and math.isfinite(r["values"].get(name, math.nan))]
     if not candidates:
         return value, ()
     recent = candidates[0]
@@ -465,9 +497,14 @@ def configuration(dataset: Dataset, phase: Dataset, options: Strategy, row: Patt
         for name, param in extra_parameters(options.models).items():
             value = options.values.get(name, param.value)
             lower, upper = options.bounds.get(name, (param.lower, param.upper))
-            if options.policies.get(name) != "Reference" and previous and name in previous[0]["values"]:
-                value = previous[0]["values"][name]
-                dependencies.add(previous[0]["revision"])
+            policy = options.policies.get(name, "Previous accepted")
+            if policy == "Per dataset":
+                value = row.overrides.get("values", {}).get(name, value)
+            if value is None or (policy in POLICIES[1:3] and previous and previous[0]["values"].get(name,value) is None):
+                raise ValueError(f"Invalid starting value for {name}.")
+            sources = [reference] if policy == "Reference" and reference and name not in options.values else previous
+            value, revisions = seeded_value(name, "Previous accepted" if policy=="Reference" and sources is not previous else policy, value, (lower,upper), row, sources)
+            dependencies.update(revisions)
             if value is None or not math.isfinite(value) or not lower <= value <= upper:
                 raise ValueError(f"Initial value for {name} is outside its bounds.")
             parameters[name] = replace(param, value=value, lower=lower, upper=upper)
@@ -543,7 +580,7 @@ def read_fit(record: dict[str, Any] | None) -> PeakFitResult | None:
 
 def materialize_cell(result: PeakFitResult, initial: UnitCell, symmetry: str) -> tuple[dict[str, float], dict[str, float | None]]:
     variables = {name: parameter.value for name, parameter in result.parameters.items() if name in CELL}
-    active = [name for name in variables if result.parameters[name].refine]
+    active = [name for name in variables if result.parameters[name].refine or result.parameters[name].status=="Linked"]
 
     def metrics(inputs):
         cell = asdict(constrained_fit_cell(initial, inputs, symmetry))
@@ -561,7 +598,10 @@ def materialize_cell(result: PeakFitResult, initial: UnitCell, symmetry: str) ->
                 gradients[metric][name] = derivative
     errors: dict[str, float | None] = {}
     for key, gradient in gradients.items():
-        if any(result.parameters[name].standard_error is None for name in gradient):
+        if len(gradient)>1 and (result.correlation_matrix is None or not set(gradient)<=set(result.correlation_names)):
+            errors[key]=None
+            continue
+        if any(result.parameters[name].standard_error is None or result.parameters[name].status=="Linked" for name in gradient):
             errors[key] = None
             continue
         scaled = {name: derivative * float(result.parameters[name].standard_error or 0.)
@@ -578,99 +618,395 @@ def materialize_cell(result: PeakFitResult, initial: UnitCell, symmetry: str) ->
     return values, errors
 
 
-def assemble_result(result: PeakFitResult, options: Strategy, row: Pattern, previous: list[dict[str, Any]],
-                    dependencies: set[str], elapsed: float, checksum: str, logs: list[str],
-                    *, initial_cell: UnitCell, crystal_system: str) -> dict[str, Any]:
-    values = {name: parameter.value for name, parameter in result.parameters.items() if name in PARAMETERS or (name.startswith("P") and "." in name)}
-    errors = {name: parameter.standard_error if parameter.refine else 0. for name, parameter in result.parameters.items()
-              if name in PARAMETERS or (name.startswith("P") and "." in name)}
+def assemble_result(
+    result: PeakFitResult,
+    options: Strategy,
+    row: Pattern,
+    previous: list[dict[str, Any]],
+    dependencies: set[str],
+    elapsed: float,
+    checksum: str,
+    logs: list[str],
+    *,
+    initial_cell: UnitCell,
+    crystal_system: str,
+) -> dict[str, Any]:
+    values = {
+        name: parameter.value
+        for name, parameter in result.parameters.items()
+        if name in PARAMETERS or (name.startswith("P") and "." in name)
+    }
+    errors = {
+        name: parameter.standard_error if parameter.refine else 0.0
+        for name, parameter in result.parameters.items()
+        if name in PARAMETERS or (name.startswith("P") and "." in name)
+    }
+    if options.gsas:
+        for key, p in result.parameters.items():
+            values[key] = p.value
+            errors[key] = p.standard_error if p.refine else None
     geometry, geometry_errors = materialize_cell(result, initial_cell, crystal_system)
-    values.update(geometry, Rwp=result.statistics.r_wp, Rp=result.statistics.r_p,
-                  Cycles=float(result.statistics.cycles), Seconds=elapsed)
+    values.update(
+        geometry,
+        Rwp=result.statistics.r_wp,
+        Rp=result.statistics.r_p,
+        Cycles=float(result.statistics.cycles),
+        Seconds=elapsed,
+    )
     errors.update(geometry_errors)
-    notes = [warning for warning in result.warnings
-             if warning.startswith(("Le Bail intensity errors are local linearized", "Parameter uncertainties from a robust-loss",
-                                    "Strong correlation:", "Parameter correlations unavailable:"))]
-    warnings = [warning for warning in result.warnings if warning not in notes]
-    statistics = result.statistics
-    if not statistics.success:
-        reason = statistics.message.partition("\n")[0]
-        warnings.append(f"Optimizer did not converge: {reason}")
-    if options.require_converged and statistics.le_bail_converged is False:
-        warnings.append(f"Le Bail did not stabilize within {statistics.cycles} cycles.")
-    if not math.isfinite(values["Rwp"]):
-        warnings.append("Rwp is undefined for this pattern.")
-    elif values["Rwp"] > options.max_rwp:
-        warnings.append(f"Rwp {values['Rwp']:.2%} exceeds the quality threshold of {options.max_rwp:.2%}.")
-    if previous:
-        last = previous[0]["values"]
-        if any(k in last and last[k] and abs(values[k] / last[k] - 1) > options.max_cell_change
-               for k in ("a", "b", "c", "Volume") if k in values):
-            warnings.append("Lattice parameters or cell volume changed abruptly. Review the fit.")
-    for key in PARAMETERS:
-        parameter = result.parameters.get(key)
-        if parameter and parameter.refine and min(abs(parameter.value - parameter.lower), abs(parameter.value - parameter.upper)) <= 1e-6 * (parameter.upper - parameter.lower):
-            warnings.append(f"{key} reached a refinement bound.")
-    return {"revision": uuid4().hex, "status": "Review required" if warnings else "Accepted",
-            "values": values, "errors": errors, "fit": fit_record(result), "condition": row.condition,
-            "dependencies": sorted(dependencies), "warnings": warnings, "log": [*logs, *notes], "checksum": checksum,
-            "phase_id": options.phase_id, "strategy": asdict(options), "branch": row.branch, "segment": row.segment}
+    notes = [
+        warning
+        for warning in result.warnings
+        if warning.startswith(
+            (
+                "Le Bail intensity errors are local linearized",
+                "Parameter uncertainties from a robust-loss",
+                "Strong correlation:",
+                "Parameter correlations unavailable:",
+            )
+        )
+    ]
+    from .fit_quality import assess, trend_checks
+
+    warnings = assess(result, options.max_rwp, options.require_converged)
+    if result.statistics.residual_candidates is not None:
+        values["Unexplained"] = float(len(result.statistics.residual_candidates))
+    for i, model in enumerate(options.models[1:], 2):
+        prefix = f"P{i}."
+        local = replace(
+            result,
+            parameters={
+                k[len(prefix) :]: p for k, p in result.parameters.items() if k.startswith(prefix)
+            },
+            correlation_names=[
+                k.removeprefix(prefix) if k.startswith(prefix) else "_" + k
+                for k in result.correlation_names
+            ],
+        )
+        metrics, uncertainties = materialize_cell(local, UnitCell(*model["cell"]), model["system"])
+        values.update({prefix + k: v for k, v in metrics.items()})
+        errors.update({prefix + k: v for k, v in uncertainties.items()})
+    areas: dict[str, float] = {}
+    widths = []
+    for group in result.groups:
+        if group.enabled:
+            areas[group.phase_id] = areas.get(group.phase_id, 0.0) + max(0.0, group.fitted_area)
+            if group.fwhm_deg > 0 and math.isfinite(group.fwhm_deg):
+                widths.append(group.fwhm_deg)
+    if widths:
+        values["Width"] = float(np.median(widths))
+    if sum(areas.values()) and len(options.models) > 1:
+        for i, model in enumerate(options.models, 1):
+            values[f"P{i}.AreaFraction"] = areas.get(model["id"], 0.0) / sum(areas.values())
+    warnings.extend(trend_checks(values, previous, options.max_cell_change, row.condition))
+    warnings = list(dict.fromkeys(warnings))
+    return {
+        "revision": uuid4().hex,
+        "status": "Review required" if warnings else "Accepted",
+        "values": values,
+        "errors": errors,
+        "fit": fit_record(result),
+        "condition": row.condition,
+        "dependencies": sorted(dependencies),
+        "warnings": warnings,
+        "log": [*logs, *notes],
+        "checksum": checksum,
+        "phase_id": options.phase_id,
+        "strategy": asdict(options),
+        "branch": row.branch,
+        "segment": row.segment,
+    }
 
 
-def refine_pattern(dataset: Dataset, phase: Dataset, options: Strategy, row: Pattern,
-                   previous: list[dict[str, Any]], cancel: Event, progress: Callable[[int, str], None],
-                   reflection_cache: dict[tuple, tuple], *,
-                   reference: dict[str, Any] | None = None, prepared_background=None) -> dict[str, Any]:
+def seed_external(config, options, row, previous, reference, dependencies):
+    from copy import deepcopy
+
+    engine = deepcopy(config.gsas)
+    original = options.gsas
+    engine["Background"] = list(engine["Background"])
+    initial = {
+        **original["values"],
+        **{f"Background[{i}]": v for i, v in enumerate(original["Background"])},
+    }
+    for name, default in initial.items():
+        policy = options.policies.get(name)
+        if not policy and name not in options.values:
+            continue
+        value = options.values.get(name, default)
+        bounds = options.bounds.get(name, (-math.inf, math.inf))
+        if policy == "Per dataset":
+            value = row.overrides.get("values", {}).get(name, value)
+        elif policy == "Reference" and reference and name not in options.values:
+            value, sources = seeded_value(
+                name, "Previous accepted", value, bounds, row, [reference]
+            )
+            dependencies.update(sources)
+        elif policy in POLICIES[1:3]:
+            value, sources = seeded_value(name, policy, value, bounds, row, previous)
+            dependencies.update(sources)
+        if not math.isfinite(value) or not bounds[0] <= value <= bounds[1]:
+            raise ValueError(f"Invalid starting value for {name}.")
+        if name.startswith("Background["):
+            engine["Background"][int(name[11:-1])] = value
+        else:
+            engine["values"][name] = value
+            if name in engine.get("rules", {}) and not engine["rules"][name].get("link"):
+                engine["rules"][name]["value"] = value
+    engine["sequence_bounds"] = {k: v for k, v in options.bounds.items() if k in initial}
+    return replace(config, gsas=engine)
+
+
+def stage_engine(engine, stage):
+    from .gsas import expanded_flags
+
+    names = expanded_flags(engine["refine"])
+    targets = set(stage.refine)
+    if "Cell" in targets:
+        targets.update(CELL)
+    if "zero_shift" in targets:
+        targets.add("Zero")
+    if "wavelength" in targets:
+        targets.add("Lam")
+    if "fwhm" in targets:
+        targets.update(("U", "V", "W", "X", "Y", "Z"))
+    rules = {
+        k: {**r, "refine": bool(r.get("refine") and (k in targets or k.split(".")[-1] in targets))}
+        for k, r in engine.get("rules", {}).items()
+    }
+    if "Background" in targets:
+        targets.update(k for k in names if k.startswith("Background["))
+    elif "Background" in names:
+        names.discard("Background")
+        names.update(f"Background[{i}]" for i in range(len(engine["Background"])))
+    active = names & targets
+    if set(CELL) <= active:
+        active = (active - set(CELL)) | {"Cell"}
+    return {**engine, "rules": rules, "refine": sorted(active), "stage_tol": stage.tolerance}
+
+
+def refine_pattern(
+    dataset: Dataset,
+    phase: Dataset,
+    options: Strategy,
+    row: Pattern,
+    previous: list[dict[str, Any]],
+    cancel: Event,
+    progress: Callable[[int, str], None],
+    reflection_cache: dict[tuple, tuple],
+    *,
+    reference: dict[str, Any] | None = None,
+    prepared_background=None,
+) -> dict[str, Any]:
+    from materials_data_studio.core.exceptions import AnalysisError
+
     start = monotonic()
-    config, dependencies = configuration(dataset, phase, options, row, previous, cancel, reflection_cache, reference,
-                                         prepared_background)
+    original_options = options
+    if options.shared:
+        from .gsas import changed_options, parameter_label
+
+        engine = options.gsas
+        for key in options.shared:
+            if key not in options.values:
+                raise ValueError(f"Shared parameter {key} needs a reference value.")
+            if engine:
+                if parameter_label(key) in engine.get("rules", {}):
+                    raise ValueError(f"Remove the engine constraint on shared parameter {key}.")
+                if key.split(".")[-1] in CELL and len(options.models) > 1:
+                    label = parameter_label(key)
+                    engine = {
+                        **engine,
+                        "rules": {
+                            **engine.get("rules", {}),
+                            label: {"value": options.values[key], "refine": False},
+                        },
+                    }
+                else:
+                    engine = changed_options(engine, key, False)
+        options = replace(
+            options,
+            gsas=engine,
+            policies={**options.policies, **dict.fromkeys(options.shared, "Reference")},
+        )
+    config, dependencies = configuration(
+        dataset,
+        phase,
+        options,
+        row,
+        previous,
+        cancel,
+        reflection_cache,
+        reference,
+        prepared_background,
+    )
     stages = [stage for stage in options.stages if stage.enabled]
     if not stages:
         raise ValueError("Enable at least one refinement stage.")
-    if any(stage.cycles < 1 or stage.max_evaluations < 1 or stage.tolerance <= 0 for stage in stages):
+    if any(
+        stage.cycles < 1 or stage.max_evaluations < 1 or stage.tolerance <= 0 for stage in stages
+    ):
         raise ValueError("Refinement limits must be positive.")
     if options.gsas:
         cycles = sum(stage.cycles for stage in stages)
-        progress(0, options.gsas.get("backend","GSAS-II")+" · Le Bail")
-        if previous and previous[0].get("strategy",{}).get("gsas")==options.gsas:
+        progress(0, options.gsas.get("backend", "GSAS-II") + " · Le Bail")
+        if (
+            previous
+            and previous[0].get("strategy", {}).get("gsas") == original_options.gsas
+            and previous[0].get("strategy", {}).get("models", []) == options.models
+        ):
             from .gsas import seed
+
             prior = read_fit(previous[0])
             if prior:
                 dependencies.add(previous[0]["revision"])
-                ratio=prior.parameters.get("I(L2)/I(L1)")
-                config=replace(config,gsas=seed(options.gsas,prior.parameters),
-                               alpha2_ratio=ratio.value if ratio else config.alpha2_ratio)
-        result = fit_pattern(replace(config, le_bail_cycles=cycles, external_progress=progress), cancel_event=cancel)
-        return assemble_result(result, options, row, previous, dependencies,
-                               monotonic() - start, source_checksum(dataset, phase, options),
-                               [result.statistics.message], initial_cell=config.initial_cell,
-                               crystal_system=config.crystal_system)
+                ratio = prior.parameters.get("I(L2)/I(L1)")
+                config = replace(
+                    config,
+                    gsas=seed(options.gsas, prior.parameters),
+                    alpha2_ratio=ratio.value if ratio else config.alpha2_ratio,
+                )
+        config = seed_external(config, options, row, previous, reference, dependencies)
+        if not options.external_stages:
+            result = fit_pattern(
+                replace(config, le_bail_cycles=cycles, external_progress=progress),
+                cancel_event=cancel,
+            )
+            return assemble_result(
+                result,
+                original_options,
+                row,
+                previous,
+                dependencies,
+                monotonic() - start,
+                source_checksum(dataset, phase, original_options),
+                [result.statistics.message],
+                initial_cell=config.initial_cell,
+                crystal_system=config.crystal_system,
+            )
     seed_areas = {}
     if options.carry_intensities and previous and len(options.models) < 2:
         prior = read_fit(previous[0])
         if prior is not None:
             dependencies.add(previous[0]["revision"])
-            seed_areas = {reflection_identity(group): group.fitted_area for group in prior.groups if group.enabled}
+            seed_areas = {
+                reflection_identity(group): group.fitted_area
+                for group in prior.groups
+                if group.enabled
+            }
     logs = []
     result = None
     for index, stage in enumerate(stages):
         if cancel.is_set():
             raise FitCancelledError("Refinement cancelled.")
-        parameters = {name: replace(param, refine=name in stage.refine or (name.startswith("P") and name.split(".")[-1] in stage.refine), standard_error=None)
-                      for name, param in config.parameters.items()}
-        stage_config = replace(config, parameters=parameters, le_bail_cycles=stage.cycles,
-                               le_bail_tolerance=stage.tolerance, max_evaluations=stage.max_evaluations,
-                               group_intensity_seeds=seed_areas)
-        result = fit_pattern(stage_config, cancel_event=cancel, progress_callback=lambda p, i=index, name=stage.name:
-                             progress(round(100 * (i + p.cycle / p.total_cycles) / len(stages)),
-                                      f"{name} · {p.cycle}/{p.total_cycles} · Rwp {p.r_wp:.4g}"))
-        logs.append(f"{stage.name}: {result.statistics.message} · Rwp {result.statistics.r_wp:.6g}")
-        config = replace(config, parameters={name: result.parameters.get(name, param) for name, param in config.parameters.items()})
+        parameters = {
+            name: replace(
+                param,
+                refine=name not in options.shared
+                and (
+                    name in stage.refine
+                    or (name.startswith("P") and name.split(".")[-1] in stage.refine)
+                ),
+                standard_error=None,
+            )
+            for name, param in config.parameters.items()
+        }
+        stage_config = replace(
+            config,
+            parameters=parameters,
+            le_bail_cycles=stage.cycles,
+            le_bail_tolerance=stage.tolerance,
+            max_evaluations=stage.max_evaluations,
+            group_intensity_seeds=seed_areas,
+        )
+        from .fit_quality import bound_issues
+
+        prior_stage = result
+        try:
+            if options.gsas:
+                stage_config = replace(
+                    stage_config,
+                    gsas=stage_engine(config.gsas, stage),
+                    external_progress=lambda percent, msg, i=index, label=stage.name: progress(
+                        round((100 * i + percent) / len(stages)), f"{label} · {msg}"
+                    ),
+                )
+            trial = fit_pattern(
+                stage_config,
+                cancel_event=cancel,
+                progress_callback=lambda p, i=index, name=stage.name: progress(
+                    round(100 * (i + p.cycle / p.total_cycles) / len(stages)),
+                    f"{name} · {p.cycle}/{p.total_cycles} · Rwp {p.r_wp:.4g}",
+                ),
+            )
+        except FitCancelledError:
+            raise
+        except (ValueError, RuntimeError, AnalysisError) as exc:
+            if not prior_stage or stage.failure != "Rollback" or cancel.is_set():
+                raise
+            prior_stage.warnings.append(f"{stage.name}: rollback · {exc}")
+            logs.append(prior_stage.warnings[-1])
+            break
+        logs.append(f"{stage.name}: {trial.statistics.message} · Rwp {trial.statistics.r_wp:.6g}")
+        invalid = bound_issues(trial)
+        worse = prior_stage and trial.statistics.r_wp > prior_stage.statistics.r_wp * (
+            1 + stage.tolerance
+        )
+        failed = (
+            invalid
+            or not trial.statistics.success
+            or not math.isfinite(trial.statistics.r_wp)
+            or trial.statistics.le_bail_converged is False
+        )
+        if prior_stage and stage.failure == "Rollback" and (failed or worse):
+            prior_stage.warnings.append(
+                f"{stage.name}: rollback · "
+                + ("; ".join(invalid) or ("Rwp increased" if worse else "not converged"))
+            )
+            logs.append(prior_stage.warnings[-1])
+            break
+        result = trial
+        if any("outside bounds" in issue for issue in invalid) or (
+            failed and stage.failure != "Continue"
+        ):
+            if failed and stage.failure != "Continue":
+                result.warnings.append(f"{stage.name}: stage stopped for review.")
+            break
+        config = replace(
+            config,
+            parameters={
+                name: result.parameters.get(name, param)
+                for name, param in config.parameters.items()
+            },
+        )
+        if options.gsas:
+            from .gsas import seed
+
+            ratio = result.parameters.get("I(L2)/I(L1)")
+            config = replace(
+                config,
+                gsas=seed(config.gsas, result.parameters),
+                alpha2_ratio=ratio.value if ratio else config.alpha2_ratio,
+            )
+            continue
         if len(options.models) > 1:
-            config.parameters.update({name: p for name, p in result.parameters.items() if name.startswith("area_")})
+            config.parameters.update(
+                {name: p for name, p in result.parameters.items() if name.startswith("area_")}
+            )
         else:
-            seed_areas = {reflection_identity(group): group.fitted_area for group in result.groups if group.enabled}
+            seed_areas = {
+                reflection_identity(group): group.fitted_area
+                for group in result.groups
+                if group.enabled
+            }
     assert result is not None
-    return assemble_result(result, options, row, previous, dependencies,
-                           monotonic() - start, source_checksum(dataset, phase, options), logs,
-                           initial_cell=config.initial_cell, crystal_system=config.crystal_system)
+    return assemble_result(
+        result,
+        original_options,
+        row,
+        previous,
+        dependencies,
+        monotonic() - start,
+        source_checksum(dataset, phase, original_options),
+        logs,
+        initial_cell=config.initial_cell,
+        crystal_system=config.crystal_system,
+    )

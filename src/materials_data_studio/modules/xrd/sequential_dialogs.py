@@ -98,6 +98,7 @@ def cell(control, row, column, value, *, editable=True, numeric=False):
     if not editable:
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
     if numeric:
+        item.setToolTip(item.text())
         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     control.setItem(row, column, item)
     return item
@@ -475,7 +476,7 @@ class StrategyDialog(QDialog):
         self.preset.currentIndexChanged.connect(self.change_preset)
         form.addRow("Preset", self.preset)
         layout.addLayout(form)
-        self.parameters = table(("Parameter", "Reference value", "Initialization", "Lower bound", "Upper bound"))
+        self.parameters = table(("Parameter", "Reference value", "Initialization", "Lower bound", "Upper bound","Shared fixed"))
         self.parameters.setColumnWidth(2, 170)
         header = self.parameters.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -485,7 +486,7 @@ class StrategyDialog(QDialog):
         tabs.addTab(parameter_page, "Parameters")
         stage_page = QWidget()
         stages = QVBoxLayout(stage_page)
-        self.stage_settings = table(("Stage", "Cycles", "Evaluations", "Tolerance"))
+        self.stage_settings = table(("Stage", "Cycles", "Evaluations", "Tolerance","On failure"))
         self.stage_settings.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.stage_settings.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.matrix = table(("Parameter",))
@@ -552,19 +553,30 @@ class StrategyDialog(QDialog):
         footer.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         actions.addWidget(footer)
         root.addLayout(actions)
-        self.refresh_table()
         self.external = None
+        self.refresh_table()
         if strategy.gsas:
             from .gsas_controls import EngineDialog
 
             # Reuse the engine's live widgets and validation. Installation paths
             # remain local to Settings and are never written into a strategy.
+            context = getattr(parent, "_file_configuration", None)
+            if context:
+                self.file_context = lambda: replace(context(), le_bail_cycles=self.external_cycles.value())
+                self.file_result = getattr(parent, "selected_result", None)
             self.external = EngineDialog(strategy.gsas, self)
             self.external.tabs.removeTab(0)
             self.external.tabs.setCurrentIndex(0)
             tabs.insertTab(0, self.external.tabs, self.external.backend)
             tabs.setCurrentIndex(0)
-            tabs.setTabVisible(tabs.indexOf(stage_page), False)
+            self.staged = QCheckBox(tr("Use external stages"))
+            self.staged.setChecked(strategy.external_stages)
+            stages.insertWidget(0,self.staged)
+            self.staged.toggled.connect(self.stage_settings.setEnabled)
+            self.staged.toggled.connect(self.matrix.setEnabled)
+            self.stage_settings.setEnabled(strategy.external_stages)
+            self.matrix.setEnabled(strategy.external_stages)
+            stages.insertWidget(1,QLabel(tr("Only parameters enabled in engine settings can refine.")))
             tabs.setTabText(tabs.indexOf(settings_page), tr("Analysis limits"))
             tabs.setTabText(tabs.indexOf(parameter_page), tr("Initial values"))
             form.setRowVisible(self.preset, False)
@@ -576,7 +588,10 @@ class StrategyDialog(QDialog):
                 self.parameters.setRowHidden(i, key not in ("a", "b", "c", "alpha", "beta", "gamma", "zero_shift", "wavelength"))
             for control in (self.grouping, self.loss, self.carry):
                 settings.setRowVisible(control, False)
-            quality.setRowVisible(self.converged, False)
+            quality.setRowVisible(self.converged, True)
+            self.external_cycles.setEnabled(not strategy.external_stages)
+            self.staged.toggled.connect(self.external_cycles.setDisabled)
+            self.render_stages()
         translate_tree(self)
 
     @staticmethod
@@ -594,19 +609,25 @@ class StrategyDialog(QDialog):
         self.refresh_table()
 
     def refresh_table(self):
-        self.parameters.setRowCount(len(PARAMETERS))
-        for i, name in enumerate(PARAMETERS):
+        from .le_bail_phases import extra_parameters
+        extras=tuple(extra_parameters(self.strategy.models))
+        engine=self.strategy.gsas
+        self.initial_keys=(*PARAMETERS,*extras,*engine.get("values",{}),*(f"Background[{j}]" for j in range(len(engine.get("Background",[])))))
+        self.parameters.setRowCount(len(self.initial_keys))
+        for i, name in enumerate(self.initial_keys):
             cell(self.parameters, i, 0, name, editable=False)
             value = self.strategy.values.get(name)
             cell(self.parameters, i, 1, value, numeric=True)
             initialization = choice(POLICIES, self.strategy.policies.get(
-                name, POLICIES[1] if name in PARAMETERS[:-3] else POLICIES[0]))
+                name, POLICIES[1] if name not in PARAMETERS[-3:] else POLICIES[0]))
             fit_combo_contents(initialization, 4)
             self.parameters.setCellWidget(i, 2, initialization)
             self.parameters.setRowHeight(i, max(self.parameters.rowHeight(i), initialization.sizeHint().height() + 2))
             lower, upper = self.strategy.bounds.get(name, (None, None))
             cell(self.parameters, i, 3, lower, numeric=True)
             cell(self.parameters, i, 4, upper, numeric=True)
+            shared=cell(self.parameters,i,5,"",editable=False)
+            shared.setCheckState(Qt.CheckState.Checked if name in self.strategy.shared else Qt.CheckState.Unchecked)
         self.render_stages()
 
     def update_stage_header(self, item):
@@ -616,21 +637,54 @@ class StrategyDialog(QDialog):
                 header.setText(item.text())
                 header.setToolTip(item.text())
 
+    def stage_keys(self):
+        if self.external is None:
+            return PARAMETERS
+        from .sequential import CELL
+
+        legacy = {key for stage in self.strategy.stages for key in stage.refine}
+        keys = (
+            *CELL,
+            "zero_shift",
+            "wavelength",
+            *self.external.checks,
+            "Background",
+            "Peaks",
+            "Debye",
+            *(f"Background[{i}]" for i in range(len(self.strategy.gsas.get("Background", [])))),
+            *self.strategy.gsas.get("refine", []),
+            *self.strategy.gsas.get("rules", {}),
+            *sorted(legacy),
+        )
+        return tuple(
+            key
+            for key in dict.fromkeys(keys)
+            if key not in ("Cell", "Zero", "Lam") or key in legacy
+        )
+
     def render_stages(self):
         self.stage_settings.setRowCount(len(self.strategy.stages))
-        self.matrix.setRowCount(len(PARAMETERS))
+        self.matrix.setRowCount(len(self.stage_keys()))
         self.matrix.setColumnCount(len(self.strategy.stages) + 1)
-        self.matrix.setHorizontalHeaderLabels([tr("Parameter"), *(stage.name for stage in self.strategy.stages)])
-        for i, name in enumerate(PARAMETERS):
+        self.matrix.setHorizontalHeaderLabels(
+            [tr("Parameter"), *(stage.name for stage in self.strategy.stages)]
+        )
+        for i, name in enumerate(self.stage_keys()):
             cell(self.matrix, i, 0, name, editable=False)
         for i, stage in enumerate(self.strategy.stages):
             flag = cell(self.stage_settings, i, 0, stage.name)
             flag.setCheckState(Qt.CheckState.Checked if stage.enabled else Qt.CheckState.Unchecked)
             for j, value in enumerate((stage.cycles, stage.max_evaluations, stage.tolerance), 1):
                 cell(self.stage_settings, i, j, value, numeric=True)
-            for j, name in enumerate(PARAMETERS):
+            self.stage_settings.setCellWidget(
+                i, 4, choice(("Continue", "Stop", "Rollback"), stage.failure)
+            )
+            self.stage_settings.setRowHeight(i, max(34, self.stage_settings.rowHeight(i)))
+            for j, name in enumerate(self.stage_keys()):
                 flag = cell(self.matrix, j, i + 1, "", editable=False)
-                flag.setCheckState(Qt.CheckState.Checked if name in stage.refine else Qt.CheckState.Unchecked)
+                flag.setCheckState(
+                    Qt.CheckState.Checked if name in stage.refine else Qt.CheckState.Unchecked
+                )
 
     def read_stages(self):
         stages = []
@@ -638,13 +692,32 @@ class StrategyDialog(QDialog):
             name = self.stage_settings.item(i, 0)
             if name is None:
                 continue
-            flags = [self.matrix.item(j, i + 1) for j in range(len(PARAMETERS))]
-            refined = tuple(key for key, flag in zip(PARAMETERS, flags, strict=True)
-                            if flag is not None and flag.checkState() == Qt.CheckState.Checked)
-            stages.append(Stage(name.text(), refined, int(text(self.stage_settings, i, 1)),
-                                int(text(self.stage_settings, i, 2)), float(text(self.stage_settings, i, 3)),
-                                name.checkState() == Qt.CheckState.Checked))
-        if any(stage.cycles < 1 or stage.max_evaluations < 1 or not math.isfinite(stage.tolerance) or stage.tolerance <= 0 for stage in stages):
+            flags = [self.matrix.item(j, i + 1) for j in range(len(self.stage_keys()))]
+            refined = tuple(
+                key
+                for key, flag in zip(self.stage_keys(), flags, strict=True)
+                if flag is not None and flag.checkState() == Qt.CheckState.Checked
+            )
+            selector = self.stage_settings.cellWidget(i, 4)
+            assert isinstance(selector, QComboBox)
+            stages.append(
+                Stage(
+                    name.text(),
+                    refined,
+                    int(text(self.stage_settings, i, 1)),
+                    int(text(self.stage_settings, i, 2)),
+                    float(text(self.stage_settings, i, 3)),
+                    name.checkState() == Qt.CheckState.Checked,
+                    str(selector.currentData()),
+                )
+            )
+        if any(
+            stage.cycles < 1
+            or stage.max_evaluations < 1
+            or not math.isfinite(stage.tolerance)
+            or stage.tolerance <= 0
+            for stage in stages
+        ):
             raise ValueError("Refinement limits must be positive.")
         return stages
 
@@ -674,10 +747,14 @@ class StrategyDialog(QDialog):
 
     def read(self) -> Strategy:
         # Preserve secondary-phase parameters not represented by the native table.
-        values = {k: v for k, v in self.strategy.values.items() if k not in PARAMETERS}
-        policies = {k: v for k, v in self.strategy.policies.items() if k not in PARAMETERS}
-        bounds = {k: v for k, v in self.strategy.bounds.items() if k not in PARAMETERS}
-        for i, name in enumerate(PARAMETERS):
+        values = {k: v for k, v in self.strategy.values.items() if k not in self.initial_keys}
+        policies = {k: v for k, v in self.strategy.policies.items() if k not in self.initial_keys}
+        bounds = {k: v for k, v in self.strategy.bounds.items() if k not in self.initial_keys}
+        shared=[]
+        for i, name in enumerate(self.initial_keys):
+            item = self.parameters.item(i, 5)
+            if item is not None and item.checkState()==Qt.CheckState.Checked:
+                shared.append(name)
             value = text(self.parameters, i, 1)
             if value:
                 values[name] = float(value)
@@ -691,7 +768,11 @@ class StrategyDialog(QDialog):
                 bound = parse_range(lo + "," + hi)
                 if bound is not None:
                     bounds[name] = bound
-        stages = self.read_stages() if self.external is None else list(self.strategy.stages)
+        for key in shared:
+            if key not in values:
+                raise ValueError(tr("Enter a reference value for shared parameters.")+" "+key)
+            policies[key]="Reference"
+        stages = self.read_stages()
         if not any(stage.enabled for stage in stages):
             raise ValueError("Enable at least one refinement stage.")
         ranges = tuple(pair for part in self.excluded.text().split(";") if (pair := parse_range(part)) is not None)
@@ -704,10 +785,14 @@ class StrategyDialog(QDialog):
             numbers[key] = value
         engine = self.strategy.gsas
         if self.external is not None:
+            if self.external.files.dirty:
+                self.external.files.run(self.external.files.apply)
+                if self.external.files.dirty:
+                    raise ValueError(tr("Check the engine parameters."))
             if not self.external.collect():
                 raise ValueError(tr("Check the engine parameters."))
             engine = self.external.options
-            if self.external_cycles.value() != sum(s.cycles for s in stages if s.enabled):
+            if not self.staged.isChecked() and self.external_cycles.value() != sum(s.cycles for s in stages if s.enabled):
                 # Only the sum is consumed by external engines. Preserve every
                 # active native stage whenever the new cycle budget permits it.
                 remaining = self.external_cycles.value()
@@ -718,7 +803,7 @@ class StrategyDialog(QDialog):
                     cycles = min(stage.cycles, max(1, remaining - later)) if later else remaining
                     stages[index] = replace(stage, cycles=max(1, cycles), enabled=remaining > 0)
                     remaining = max(0, remaining - cycles)
-        return replace(self.strategy, gsas=engine, values=values, policies=policies, bounds=bounds, stages=stages,
+        return replace(self.strategy, shared=tuple(shared), external_stages=self.external is not None and self.staged.isChecked(), gsas=engine, values=values, policies=policies, bounds=bounds, stages=stages,
                        fit_range=self.fit_range.fitted_range(), excluded=ranges, background=str(self.background.currentData()),
                        background_iterations=self.iterations.value(), weighting=str(self.weighting.currentData()),
                        loss=str(self.loss.currentData()), carry_intensities=self.carry.isChecked(),

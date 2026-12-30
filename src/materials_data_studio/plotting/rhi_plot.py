@@ -89,7 +89,7 @@ class CurveLayer(QRhiWidget):
         vb.sigYRangeChanged.connect(self.moved)
         vb.sigResized.connect(self.moved)
         if plot.getPlotItem().reverse_order_action is not None:
-            plot.getPlotItem().reverse_order_action.toggled.connect(self.update_order)
+            plot.getPlotItem().reverse_order_action.toggled.connect(self.sync)
         ctrl = plot.getPlotItem().ctrl
         ctrl.downsampleSpin.valueChanged.connect(self.sync)
         ctrl.peakRadio.toggled.connect(self.sync)
@@ -134,8 +134,17 @@ class CurveLayer(QRhiWidget):
         ds, auto, method = pi.downsampleMode()
         if not auto or ds != 1 or method != "peak":
             return
+        # The GPU surface sits below the Qt scene. Keep an uninterrupted
+        # prefix of lines accelerated when markers are drawn above them.
+        count = len(items)
+        while count and spec.curves[count - 1].style.line_style.lower() == "none":
+            count -= 1
+        if (not count or all(c.style.marker == "|" and c.marker_sizes is None for c in spec.curves[count:])
+                or (count < len(items) and pi.reverse_order_action is not None
+                    and pi.reverse_order_action.isChecked())):
+            count = len(items)
         try:
-            for i, curve in enumerate(spec.curves):
+            for i, curve in enumerate(spec.curves[:count]):
                 style = curve.style
                 tick = style.marker == "|" and style.line_style.lower() == "none"
                 mode = 4 if tick else {"-": 0, "solid": 0, "--": 16, "dash": 16, "dot": 32, ":": 32}.get(style.line_style)
@@ -161,7 +170,7 @@ class CurveLayer(QRhiWidget):
             self.fallback()
             return
         finally:
-            if len(self.curves) != len(items):
+            if len(self.curves) != count:
                 self.curves.clear()
         self.flags = int(pi.ctrl.logXCheck.isChecked()) | (int(pi.ctrl.logYCheck.isChecked()) << 1)
         self.update()

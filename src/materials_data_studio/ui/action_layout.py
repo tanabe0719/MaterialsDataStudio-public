@@ -142,12 +142,8 @@ class DatasetRowDelegate(QStyledItemDelegate):
 
     @staticmethod
     def _subtitle_font(font: QFont) -> QFont:
-        smaller = QFont(font)
-        if font.pointSizeF() > 0:
-            smaller.setPointSizeF(font.pointSizeF() * .85)
-        else:
-            smaller.setPixelSize(max(1, round(font.pixelSize() * .85)))
-        return smaller
+        from .typography import role_font
+        return role_font(font, "caption")
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex) -> QSize:
         size = super().sizeHint(option, index)
@@ -324,6 +320,7 @@ class DiagnosticLabel(QLabel):
         super().__init__(parent)
         self.full_text = text
         self.setProperty("mdsLiteralData", True)
+        self.setProperty("textRole", "caption")
         self.setMaximumHeight(38)
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -388,9 +385,10 @@ def diagnostic_row(label: DiagnosticLabel, owner: QWidget, actions: list[QPushBu
 
 def disclosure_heading(title: str) -> QToolButton:
     button = QToolButton()
-    button.setText(title)
+    from .localization import SECTION_CAPTIONS
+    button.setText(SECTION_CAPTIONS.get(title, title))
     button.setProperty("disclosureHeading", True)
-    button.setIconSize(QSize(34, 16))
+    button.setIconSize(QSize(40, 16))
     button.setCheckable(True)
     button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

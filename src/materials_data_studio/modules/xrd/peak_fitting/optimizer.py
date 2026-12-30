@@ -746,6 +746,57 @@ def _lattice_alignment_from_peaks(
     return np.asarray(best[0], dtype=float)
 
 
+def resolved_widths(x, y, mask):
+    """Half-prominence widths of strong lines in angular units."""
+    from scipy.signal import find_peaks
+
+    if np.count_nonzero(mask) < 40 or not np.all(np.diff(x) > 0):
+        return np.empty(0), np.empty(0)
+    height = float(np.max(y[mask]))
+    if not height > 0:
+        return np.empty(0), np.empty(0)
+    peaks, details = find_peaks(
+        np.where(mask, y, -np.inf), height=0.2 * height, prominence=0.12 * height, width=4, wlen=301
+    )
+    left, right = details["left_ips"], details["right_ips"]
+    good = (
+        mask[np.maximum(0, left.astype(int) - 1)]
+        & mask[np.minimum(len(mask) - 1, np.ceil(right).astype(int) + 1)]
+        & np.isfinite(details["prominences"])
+    )
+
+    def angle(points):
+        index = np.minimum(points.astype(int), len(x) - 2)
+        return x[index] + (points - index) * (x[index + 1] - x[index])
+
+    widths = angle(right[good]) - angle(left[good])
+    return x[peaks[good]], widths
+
+
+def profile_mismatch(x, signal, calculated, mask) -> str | None:
+    """Compare well sampled strong peaks without fitting extra parameters."""
+    pos, measured = resolved_widths(x, signal, mask)
+    fit_pos, predicted = resolved_widths(x, calculated, mask)
+    if min(len(pos), len(fit_pos)) < 5:
+        return None
+    right = np.searchsorted(fit_pos, pos)
+    left = np.maximum(right - 1, 0)
+    right = np.minimum(right, len(fit_pos) - 1)
+    nearest = np.where(abs(fit_pos[right] - pos) < abs(fit_pos[left] - pos), right, left)
+    matched = abs(pos - fit_pos[nearest]) < 0.35 * measured
+    if len(np.unique(nearest[matched])) < 5:
+        return None
+    ratios = measured[matched] / predicted[nearest[matched]]
+    n = max(2, len(ratios) // 3)
+    trend = np.median(ratios[-n:]) / np.median(ratios[:n])
+    if (trend > 1.4 or trend < 1 / 1.4) and np.median(abs(ratios - 1)) > 0.1:
+        return (
+            "Peak widths vary systematically with angle relative to the fit. "
+            "Check instrumental broadening, size and microstrain."
+        )
+    return None
+
+
 def fit_pattern(
     configuration: FitConfiguration,
     *,
@@ -759,8 +810,9 @@ def fit_pattern(
     if configuration.gsas:
         if stage:
             stage(f"Starting {configuration.gsas.get('backend', 'GSAS-II')}…")
+        from ..fit_quality import screen_residual
         from ..gsas import fit
-        return fit(configuration, cancel_event, configuration.external_progress)
+        return screen_residual(fit(configuration, cancel_event, configuration.external_progress))
     if stage:
         stage("Preparing optimizer…")
     from scipy.optimize import least_squares
@@ -1161,8 +1213,11 @@ def fit_pattern(
         group.fitted_d_a = float(spacing)
         group.fitted_area = max(0.0, float(area))
         group.fwhm_deg = fwhm
-        group.status = "Fitted" if success else "Not converged"
+        group.status = "Fitted" if success and le_bail_converged is not False else "Not converged"
 
+    if mismatch := profile_mismatch(x, observed-last_linear.background,
+                                    last_linear.calculated-last_linear.background, fit_mask):
+        warnings.append(mismatch)
     residual = observed - last_linear.calculated
     weighted_residual = np.zeros_like(residual)
     selected_residual = residual[fit_mask]
@@ -1223,7 +1278,9 @@ def fit_pattern(
         raise AnalysisError(
             "The fit is underdetermined: observations must exceed refined parameters."
         )
-    return PeakFitResult(
+    from ..fit_quality import screen_residual, weighted_metrics
+    weighted_metrics(statistics, configuration, last_linear.calculated, last_linear.background, fit_mask, weights)
+    return screen_residual(PeakFitResult(
         parameters,
         groups,
         x,
@@ -1238,4 +1295,4 @@ def fit_pattern(
         warnings,
         correlation_names,
         correlation_matrix,
-    )
+    ))

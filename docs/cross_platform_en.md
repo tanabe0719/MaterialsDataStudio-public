@@ -7,6 +7,8 @@ macOS app in a DMG. Both builds provide the usual analysis workspaces, Graph
 Editor, sessions and exports, including Rust acceleration for XRD and large numeric files. Python Procedure execution uses Windows isolation
 and is available on Windows.
 
+**v0.18.8** · Windows and Linux include the independent Sample Dashboard and external Le Bail controls. GSAS-II and FullProf require separate installations. On Apple Silicon, use Dashboard in Analysis Workbench. Saved external fits can be inspected there but rerunning them requires the Qt application.
+
 ## Build and install
 
 Install Rustup and the native C linker first (Xcode 26 or later on macOS,

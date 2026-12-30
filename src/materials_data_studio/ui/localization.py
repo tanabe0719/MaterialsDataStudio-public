@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QTableWidget,
     QTabWidget,
     QWidget,
@@ -98,6 +99,8 @@ JA = {
     "No current search results.": "現在の条件での検索結果はありません。",
     "{count} matching candidates": "一致した候補 {count} 件",
     "Converged": "収束",
+    "Import a dataset to see available symbols.": "データを読み込むと使用可能な記号を表示します。",
+    "Formula y(x)": "関数式 y(x)",
     "No fit result": "フィット結果なし",
     "Results available": "結果あり",
     "Changes are applied immediately.": "変更はすぐに適用されます。",
@@ -809,12 +812,126 @@ JA.update({
 })
 
 
+JA.update({
+    "Limit outlier influence (FullProf)": "外れ値の影響を抑える（FullProf）",
+    "FullProf Fourier filter": "FullProf フーリエフィルター", "Debye terms (A, R, U)": "デバイ項 (A, R, U)",
+    "Window (points)": "窓幅（点数）", "Import background…": "背景を読み込む…",
+    "Automatic uses at least four steps and doubles the budget for High precision. Each step may need several engine calls.": "自動の場合は最低4ステップで、高精度では上限を2倍にします。1ステップに複数回のエンジン実行が必要な場合があります。",
+    "Outer refinement": "外側の精密化",
+    "Outer step limit": "外側の反復上限",
+    "High precision": "高精度",
+    "Fast": "高速",
+    "Fast reuses local background derivatives. Standard recalculates them. High precision uses tighter tolerances.": "高速は背景の微分を局所的に再利用します。標準では毎回再計算し、高精度では収束条件をより厳しくします。",
+    "Outer settings apply only to partially refined cells or background coefficients.": "外側の設定は格子定数や背景係数の一部を精密化するときのみ適用されます。",
+    "Select TCH for IRF, S_L/D_L or Stephens strain.": "IRF、S_L/D_L、Stephens 型ひずみには TCH を選択してください。",
+    "Engine files": "入出力ファイル",
+    "Engine file": "解析ファイル",
+    "Editable input": "編集用入力",
+    "From controls": "設定から生成",
+    "Apply to controls": "設定へ反映",
+    "Classic Jbt=2 PCR · shared widths. Use CHK for all MDS settings.": "従来形式の Jbt=2 PCR（共通の装置幅）に対応。全設定の保存には CHK を使用してください。",
+    "PXC instrument parameters · GPX projects are export only.": "PXC 装置パラメータに対応。GPX は書き出し専用です。",
+    "Select the original checkpoint phases in the same order.": "保存時と同じ相を、同じ順序で選択してください。",
+    "Select the same phases and space-group settings in the same order.": "保存時と同じ相と空間群設定を、同じ順序で選択してください。",
+    "A unique ID is required for each checkpoint phase.": "再開ファイルの各相には重複しない相IDが必要です。",
+    "This old checkpoint cannot distinguish phases with the same space group. Save a new checkpoint from the original project.": "この旧形式の再開ファイルでは同じ空間群の相を識別できません。元のプロジェクトから再開ファイルを保存し直してください。",
+    "Width w (cm)": "幅 w (cm)",
+    "Thickness t (cm)": "厚さ t (cm)",
+    "Contact length L (cm)": "電圧端子間距離 L (cm)",
+    "w: sample width, t: thickness, L: distance between voltage contacts": "w：試料の幅、t：厚さ、L：電圧端子間の距離",
+    "Open checkpoint…": "再開ファイルを開く…",
+    "Save checkpoint…": "再開ファイルを保存…",
+    "Use window range and cycles": "画面の範囲・サイクルに戻す",
+    "Binary project · use Save as…": "バイナリ形式のプロジェクトです。「名前を付けて保存」を使用してください。",
+    "Preview truncated. Save exports the complete file.": "先頭のみ表示中。保存時は全体を出力します。",
+    "Imported overrides": "ファイルの指定を優先",
+    "Range and cycles follow the window.": "範囲とサイクルは画面の設定を使用します。",
+    "Select a pattern first.": "先にパターンを選択してください。",
+    "Discard unapplied text changes?": "未反映のテキスト変更を破棄しますか？",
+    "Check the imported settings.": "読み込んだ設定を確認してください。",
+    "Apply the text changes first.": "先にテキストの変更を反映してください。",
+    "Use the selected fit as the starting point?": "選択した精密化結果を初期値にしますか？",
+    "FullProf polynomial (Bkpos)": "FullProf 多項式（Bkpos）",
+    "Profiles & constraints": "プロファイルと制約",
+    "Load instrument…": "装置条件を読込…",
+    "Profile function": "プロファイル関数",
+    "Separate S_L and D_L": "S_L と D_L を個別指定",
+    "Asymmetry limit": "非対称補正上限",
+    "Phase numbers follow the phase list. Override only the terms you want to change. Blank values inherit the model.": "相番号は相リストの順です。変更する項目だけを追加し、初期値を引き継ぐ場合は値を空欄にします。",
+    "Phase": "相",
+    "Components": "成分",
+    "Size (µm)": "結晶子サイズ (µm)",
+    "Mustrain": "微ひずみ",
+    "Native Stephens strain": "Stephens 型ひずみ（FullProf）",
+    "Shift axis": "シフト軸",
+    "Add parameter": "パラメータを追加",
+    "Link": "連動元",
+    "Factor": "係数",
+    "Linked value = factor × source + offset. Choose an independent row as source. Indices start at 0.": "連動値 = 係数 × 連動元 + オフセット。独立した行を連動元に指定してください。成分番号は 0 から始まります。",
+    "Profile imported · use scan wavelength and zero": "幅と非対称性を読込済み・波長とゼロ点は測定設定を使用",
+    "Remove the link first.": "先に連動設定を解除してください。",
+    "Import a background table first.": "先に背景データを読み込んでください。",
+    "Refine all": "全て精密化", "Fix all": "全て固定", "Degree": "次数", "Points": "点数",
+    "Estimate zero starting values": "初期値が全て0の可変係数を自動推定",
+    "Debye distances (Å)": "デバイ距離 (Å)", "2θ positions (°)": "2θ 位置 (°)",
+    "Polynomial + Debye": "多項式 + デバイ", "Fourier series": "フーリエ級数",
+    "Linear interpolation": "線形補間", "Log interpolation": "対数間隔補間",
+    "Inverse interpolation": "逆数間隔補間", "Background table": "背景点の表",
+    "Cubic spline": "3次スプライン", "Cosine": "余弦級数",
+})
+
+
+JA.update({
+    "Unexplained":"未説明ピーク数","Shared fixed":"系列共通・固定","Enter a reference value for shared parameters.":"系列共通パラメータには基準値を入力してください。",
+    "Input or fit range changed. Comparison unavailable.":"データまたは解析範囲が変更されたため比較できません。",
+    "Phase addition needs independent confirmation. Compare residuals and parameter correlations.":"追加相は独立に検証してください。残差とパラメータ間の相関も比較してください。",
+    "Diagnostics":"診断", "Correlations":"相関行列", "Unexplained peaks":"未説明ピーク",
+    "Search residual peaks":"残差を相検索へ", "Add phases to fit":"解析に相を追加",
+    "Net Rwp":"背景除去後の Rwp", "Lag-1 residual correlation":"残差の自己相関（ラグ1）",
+    "Maximum |residual / σ|":"最大 |残差 / σ|", "Optimizer":"数値最適化","Succeeded":"成功",
+    "Intensity extraction":"強度分配","Before phase addition":"相の追加前","Metric":"評価指標",
+    "No quality flags":"品質判定で警告なし","Use external stages":"外部エンジンで段階精密化を使用",
+    "Only parameters enabled in engine settings can refine.":"エンジン設定で有効にした項目のみ精密化します。",
+    "Anomalies only":"異常のみ","Retry anomalies":"異常のあるパターンを再解析","Error bars":"誤差棒",
+    "Rollback":"前段階に戻す","Linked":"連動","Refinement in progress":"精密化中です",
+    "Check the starting cell and increase intensity cycles.":"格子初期値を確認し、強度分配サイクルを増やしてください。",
+    "Check the background, instrument profile and missing phases.":"背景、装置プロファイル、未考慮の相を確認してください。",
+    "Verify parameter units and bounds before retrying.":"再試行前に単位と上下限を確認してください。",
+    "Strong correlation. Fix redundant parameters and refine in stages.":"強い相関があります。重複する変数を固定し段階精密化してください。",
+    "Too few observations per parameter. Reduce the model.":"観測点数に対し変数が多すぎます。モデルを簡略化してください。",
+    "Check systematic shifts before adding a phase. Lower Rwp alone is not evidence of a phase.":"相追加前に系統的なずれを確認してください。Rwpの低下だけでは相の存在を確定できません。",
+})
+
+
+JA["Keep values strictly above this cutoff. Leave blank to restore all points."] = "この値を超える測定点のみを残します。空欄に戻すと全点を復元します。"
+JA["Sample Dashboard"] = "試料ダッシュボード"
+
+# Keep original identifiers for stored layouts, searches and historical translations.
+SECTION_CAPTIONS = {
+    "Dataset Style": "Dataset style", "Axis Range": "Axis range", "Axis Label": "Axis label",
+    "Ticks and Grids": "Ticks and grids", "Auto / Man Ticks": "Auto / manual ticks",
+    "Figure Export": "Figure export", "Column Calculation": "Column calculation",
+    "Curve Fitting": "Curve fitting", "Bridge Control": "Bridge control",
+}
+for _source, _caption in {**SECTION_CAPTIONS, "Run Fit": "Run fit", "Stop Fit": "Stop fit",
+                          "Use Full Range": "Use full range", "Reflection Groups": "Reflection groups",
+                          "Apply Result to Simulation": "Apply result to simulation"}.items():
+    if _source in JA:
+        JA.setdefault(_caption, JA[_source])
+
+
 def tr(text: str) -> str:
     if str(create_settings().value("appearance/language", "en")) != "ja":
         return text
     if text in JA:
         return JA[text]
     for pattern, replacement in (
+        (r"^(.+): very weak extracted intensities.*$", r"\1：抽出強度がごく小さいため、独立した反射を確認してください。"),
+        (r"^(.+) outside bounds: (.+)$", r"\1 が設定範囲外です（\2）"),
+        (r"^(.+): possible phase disappearance.*$", r"\1：相消失候補。重なりと強度スケールを確認してください。"),
+        (r"^(.+): possible fit anomaly.*$", r"\1：フィット異常候補。背景とピーク幅を確認してください。"),
+        (r"^(.+): possible phase transition.*$", r"\1：相転移または指数付けの誤りの候補。前後と比較してください。"),
+        (r"^(.+): Lattice parameters or cell volume changed abruptly.*$", r"\1：格子定数または体積が急変しました。"),
         (r"^Rwp ([\d.]+%) exceeds the quality threshold of ([\d.]+%)\.$", r"Rwp \1 が品質判定の上限 \2 を超えています。"),
         (r"^Optimizer did not converge: (.+)$", r"最適化が収束しませんでした（\1）。"),
         (r"^Le Bail did not stabilize within (\d+) cycles\.$", r"Le Bail解析が\1サイクル以内に安定しませんでした。"),
@@ -991,7 +1108,7 @@ def translate_tree(root: QWidget, language: str | None = None) -> None:
             original = obj.property("mdsGroupSource") or obj.title()
             obj.setProperty("mdsGroupSource", original)
             obj.setTitle(JA.get(original, original) if language == "ja" else original)
-        elif isinstance(obj, QLineEdit):
+        elif isinstance(obj, (QLineEdit, QPlainTextEdit)):
             original = obj.property("mdsPlaceholderSource") or obj.placeholderText()
             obj.setProperty("mdsPlaceholderSource", original)
             obj.setPlaceholderText(JA.get(original, original) if language == "ja" else original)

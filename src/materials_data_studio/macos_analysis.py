@@ -356,8 +356,8 @@ class Magnetization(Analysis, MpmsWorkflow, MpmsModuleState):
         self.formula = Text('')
         self.legend_enabled = Flag(True)
         self.magnetization_unit = Choice([('emu', 'emu'), ('emu/g', 'emu/g'), ('emu/mol', 'emu/mol'), ('mu_B/f.u.', 'mu_B/f.u.')])
-        self.molar_mass = Scalar(1.0, 1e-06, 10000000.0, 6)
-        self.mt_mode = Choice([('M–T', 'moment'), ('χ–T', 'chi'), ('χT–T', 'chi_t'), ('χ⁻¹–T', 'chi_inverse')], index=3)
+        self.molar_mass = Scalar(0.0, 0.0, 10000000.0, 6)
+        self.mt_mode = Choice([('M–T', 'moment'), ('χ–T', 'chi'), ('χT–T', 'chi_t'), ('χ⁻¹–T', 'chi_inverse')], index=0)
         self.mu_eff = Scalar(4.9, 0.0, 1000.0, 6)
         self.sample_weight = Scalar(1e-06, 1e-06, 1000000000.0, 6)
         self.transparent = Flag(False)
@@ -366,7 +366,11 @@ class Magnetization(Analysis, MpmsWorkflow, MpmsModuleState):
     def _load_selected(self, dataset: Dataset) -> None:
         self.sample_weight.setValue(dataset.metadata.get("sample_weight_mg", 1.0))
         self.formula.setText(dataset.metadata.get("formula", ""))
-        self.molar_mass.setValue(dataset.metadata.get("molar_mass_g_mol", 1.0))
+        self.molar_mass.setValue(dataset.metadata.get("molar_mass_g_mol", 0.0))
+        if not self.molar_mass.value():
+            self.mt_mode.setCurrentIndex(0)
+            if self.magnetization_unit.currentIndex()>=2:
+                self.magnetization_unit.setCurrentIndex(0)
         self.fit_branch.setEnabled(not bool(dataset.metadata.get("measurement_parent")))
         self._restore_fit(dataset)
 
@@ -416,7 +420,7 @@ class Heat(Analysis, HeatWorkflow):
         self.low_min = Scalar(2.0, 0.001, 100000.0, 4)
         self.low_weighted = Flag(False)
         self.mass = Scalar(1.0, 0.0, 1000000000.0, 6)
-        self.molar_mass = Scalar(1.0, 0.0, 1000000000.0, 6)
+        self.molar_mass = Scalar(0.0, 0.0, 1000000000.0, 6)
         self.plot_mode = Choice([('Cp vs T', 'cp_t'), ('C/T vs T²', 'cp_over_t'), ('C/T vs T', 'cp_over_t_linear')])
         self.plot_tabs = Choice(['Cp–T', 'Cp/T–T²', 'Cp/T–T'])
         self.show_de_residual = Flag(True)
@@ -441,6 +445,8 @@ class Heat(Analysis, HeatWorkflow):
         self.mass.setValue(dataset.metadata.get("sample_mass_mg", 0))
         self.formula.setText(dataset.metadata.get("formula", ""))
         self.molar_mass.setValue(dataset.metadata.get("molar_mass_g_mol", 0))
+        if not self.molar_mass.value():
+            self.unit.setCurrentIndex(0)
         self.atoms.setValue(dataset.metadata.get("atoms_per_formula_unit", 0))
         self._refresh_results(dataset)
 

@@ -118,10 +118,8 @@ class PxpViewerWindow(ToolWindow):
         self.tree.setProperty("sidebarNavigation", True)
         tree_panel = QWidget()
         tree_layout = QVBoxLayout(tree_panel)
-        tree_layout.setContentsMargins(6, 4, 6, 4)
-        tree_heading = QLabel("Experiment")
-        tree_heading.setProperty("inspectorHeader", True)
-        tree_layout.addWidget(tree_heading)
+        tree_layout.setContentsMargins(8, 4, 8, 4)
+        tree_panel.setAccessibleName("Experiment")
         self.tree_search = QLineEdit()
         self.tree_search.setPlaceholderText("Search experiment…")
         self.tree_search.setClearButtonEnabled(True)
@@ -155,7 +153,7 @@ class PxpViewerWindow(ToolWindow):
         splitter.addWidget(center)
         self.options = QWidget()
         self.option_layout = QVBoxLayout(self.options)
-        self.option_layout.setContentsMargins(6, 4, 6, 4)
+        self.option_layout.setContentsMargins(8, 4, 8, 4)
         heading = QLabel("MDS view settings")
         heading.setProperty("inspectorHeader", True)
         self.option_layout.addWidget(heading)
@@ -277,6 +275,14 @@ class PxpViewerWindow(ToolWindow):
             node = QTreeWidgetItem(procedures, [f"Procedure {index + 1}"])
             node.setData(0, Qt.ItemDataRole.UserRole, ("procedure", str(index)))
             node.setIcon(0, procedure_icon)
+        from materials_data_studio.ui.typography import role_font
+
+        root.setFont(0, role_font(self.tree.font(), "sectionTitle"))
+        category_font = role_font(self.tree.font(), "subsectionTitle")
+        for index in range(root.childCount()):
+            category = root.child(index)
+            if category is not None:
+                category.setFont(0, category_font)
         self.tree.expandToDepth(2)
         self.tree.blockSignals(False)
         selected = self.view_state.get("selected")

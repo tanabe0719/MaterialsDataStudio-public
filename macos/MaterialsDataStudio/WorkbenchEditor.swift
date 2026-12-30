@@ -5,6 +5,11 @@ import UniformTypeIdentifiers
 struct WorkbenchEditor: View {
     @ObservedObject var model: WorkspaceModel
     @State private var tab = "results"
+    @State private var sampleSearch = ""
+    @State private var draft: [String: String] = [:]
+    @State private var step: [String: String] = [:]
+    @State private var creating = false
+    @State private var deletingSample = false
     @State private var parameter = ""
     @State private var condition = "temperature_k"
     @State private var recipe = ""
@@ -18,7 +23,7 @@ struct WorkbenchEditor: View {
         if let workbench = model.workspace.workbench {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Text("Analysis Workbench").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Analysis Workbench").font(MDSTypography.sectionTitle).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if workbench.busy {
                         ProgressView().controlSize(.small)
@@ -32,13 +37,15 @@ struct WorkbenchEditor: View {
                         .frame(minWidth: 185, idealWidth: 250, maxWidth: 345)
                     VStack(spacing: 12) {
                         Picker("Workbench View", selection: $tab) {
+                            Text("Dashboard").tag("dashboard")
                             Text("Results").tag("results")
                             Text("Recipe").tag("recipe")
                             Text("Samples").tag("samples")
                             Text("History").tag("history")
                         }
-                        .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
+                        .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 550)
                         switch tab {
+                        case "dashboard": dashboard(workbench)
                         case "recipe": recipeEditor(workbench)
                         case "samples": sampleRegistry(workbench)
                         case "history": processingHistory(workbench)
@@ -75,9 +82,94 @@ struct WorkbenchEditor: View {
         }
     }
 
+    @ViewBuilder
+    private func dashboard(_ state: WorkbenchState) -> some View {
+        if let sample = state.dashboard {
+            HSplitView {
+                VStack {
+                    TextField("Search samples", text: $sampleSearch)
+                    List(state.samples.filter { sampleSearch.isEmpty || $0.id.localizedCaseInsensitiveContains(sampleSearch) }, id: \.id) { entry in
+                        Button(entry.id) {
+                            creating = false
+                            step = [:]
+                            draft = [:]
+                            model.run("workbench_dashboard_view", ["key": entry.id])
+                        }.buttonStyle(.plain)
+                    }
+                    Button("New Sample") { creating = true; draft = [:]; step = [:] }
+                    HStack {
+                        Button("Duplicate") {
+                            var n = 2
+                            while state.samples.contains(where: { $0.id == sample.id + "-" + String(n) }) { n += 1 }
+                            draft = [:]
+                            step = [:]
+                            model.run("workbench_dashboard_duplicate", ["key": sample.id, "id": sample.id + "-" + String(n)])
+                        }
+                        Button(role: .destructive) { deletingSample = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Delete sample")
+                    }
+                    .disabled(creating || sample.id.isEmpty)
+                    .confirmationDialog("Delete sample and unlink its measurements?", isPresented: $deletingSample) {
+                        Button("Delete " + sample.id, role: .destructive) {
+                            draft = [:]
+                            step = [:]
+                            model.run("workbench_dashboard_delete", ["key": sample.id])
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    }
+                }.frame(minWidth: 130, idealWidth: 165)
+                VStack(alignment: .leading) {
+                    Text(creating ? "New Sample" : sample.id).font(MDSTypography.sectionTitle)
+                    TabView {
+                        ScrollView {
+                            if !creating, let image = model.workbenchPreview {
+                                AnalysisPreview(model: model, image: image, info: model.workbenchPlotInfo).frame(height: 200)
+                            }
+                            Grid(alignment: .leading) {
+                                ForEach(sample.fieldOrder, id: \.self) { key in
+                                    GridRow {
+                                        Text(key)
+                                        TextField(key, text: Binding(get: {
+                                            draft[key] ?? (creating ? "" : sample.fields[key] ?? "")
+                                        }, set: { draft[key] = $0 }))
+                                    }
+                                }
+                            }
+                            Button("Save Sample") {
+                                let fields = creating ? draft : sample.fields.merging(draft) { _, new in new }
+                                model.run("workbench_dashboard_save", ["key": creating ? "" : sample.id, "fields": fields])
+                                creating = false
+                            }.disabled((draft["id"] ?? (creating ? "" : sample.id)).isEmpty)
+                        }.tabItem { Text("Overview") }
+                        VStack {
+                            List(sample.measurements, id: \.self) { Text($0) }
+                            HStack {
+                                Button("Link") { model.run("workbench_dashboard_link", ["key": sample.id]) }
+                                Button("Unlink") { model.run("workbench_dashboard_unlink", ["key": sample.id]) }
+                                Button("Graph Editor") { model.run("workbench_dashboard_graph", ["key": sample.id]) }
+                            }.disabled(creating || sample.id.isEmpty)
+                        }.tabItem { Text("Measurements") }
+                        List(sample.structure, id: \.self) { Text($0) }.tabItem { Text("Structure") }
+                        List(sample.properties, id: \.self) { Text($0).textSelection(.enabled) }.tabItem { Text("Properties") }
+                        ScrollView {
+                            ForEach(sample.synthesis, id: \.self) { Text($0) }
+                            ForEach(sample.stepOrder, id: \.self) { key in
+                                TextField(key, text: Binding(get: { step[key] ?? "" }, set: { step[key] = $0 }))
+                            }
+                            Button("Add Step") {
+                                model.run("workbench_dashboard_step", ["key": sample.id, "fields": step])
+                            }.disabled(creating || sample.id.isEmpty || step.isEmpty)
+                        }.tabItem { Text("Synthesis") }
+                        List(sample.history, id: \.self) { Text($0) }.tabItem { Text("History") }
+                    }
+                }.padding(.leading)
+            }
+        }
+    }
+
     private func navigator(_ workbench: WorkbenchState) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Datasets").font(.headline).padding(.horizontal, 12)
+            Text("Datasets").font(MDSTypography.sectionTitle).padding(.horizontal, 12)
             List(workbench.datasets) { item in
                 Toggle(isOn: Binding(get: { workbench.selected.contains(item.id) }, set: { selected in
                     var ids = Set(workbench.selected)
@@ -158,7 +250,7 @@ struct WorkbenchEditor: View {
                 }
                 .disabled(recipe.isEmpty)
             }
-            TextEditor(text: $recipe).font(.system(.body, design: .monospaced))
+            TextEditor(text: $recipe).font(MDSTypography.code)
                 .accessibilityLabel("Analysis Recipe")
                 .border(Color(nsColor: .separatorColor))
             HStack {
@@ -212,7 +304,7 @@ struct WorkbenchEditor: View {
                         TextField("Notes", text: $samples[index].value.notes)
                         LabeledContent("Conditions JSON") {
                             TextEditor(text: $samples[index].value.conditions)
-                                .font(.system(.body, design: .monospaced))
+                                .font(MDSTypography.code)
                                 .frame(minHeight: 65)
                         }
                     }
@@ -253,7 +345,7 @@ struct WorkbenchEditor: View {
     private func processingHistory(_ workbench: WorkbenchState) -> some View {
         ScrollView([.horizontal, .vertical]) {
             Text(workbench.history)
-                .font(.system(.body, design: .monospaced))
+                .font(MDSTypography.code)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(11)

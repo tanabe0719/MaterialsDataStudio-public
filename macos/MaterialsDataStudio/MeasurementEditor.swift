@@ -70,7 +70,7 @@ struct MeasurementEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(page.name).font(.headline).lineLimit(1)
+                Text(page.name).font(MDSTypography.sectionTitle).lineLimit(1)
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -161,7 +161,7 @@ struct MeasurementEditor: View {
                     HStack {
                         Text("#").frame(width: 70)
                         ForEach(page.columns) { Text($0.name).frame(width: 165) }
-                    }.font(.headline).padding(.vertical, 4).background(.background)
+                    }.font(MDSTypography.sectionTitle).padding(.vertical, 4).background(.background)
                 }
             }.monospacedDigit()
         }.id("\(page.source)-\(page.start)").frame(minHeight: 140)
@@ -170,7 +170,7 @@ struct MeasurementEditor: View {
     private var branchControls: some View {
         VStack(alignment: .leading) {
             Divider()
-            Text("Branches · inclusive original rows").font(.headline)
+            Text("Branches · inclusive original rows").font(MDSTypography.sectionTitle)
             Text("Changing a range or measurement mode clears affected fits. Row numbers start at zero.")
                 .font(.caption).foregroundStyle(.secondary)
             ScrollView {

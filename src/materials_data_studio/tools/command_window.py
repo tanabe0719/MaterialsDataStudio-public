@@ -132,6 +132,7 @@ class CodeEditor(QPlainTextEdit):
         super().__init__(parent)
         from PySide6.QtGui import QFontDatabase
         self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.setProperty("textRole", "code")
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.gutter = LineNumbers(self)
         self.blockCountChanged.connect(self.update_gutter)
@@ -221,6 +222,7 @@ class CommandWorkspace:
         self.completer.highlighted.connect(lambda value: self.update_hint(value if value in COMMAND_HELP else self.input.text()))
         layout.addWidget(self.input)
         self.hint = QLabel("Type a command for syntax help · ↑/↓ history · Undo/Redo are local to this editor")
+        self.hint.setProperty("textRole", "caption")
         self.hint.setWordWrap(True)
         self.hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.hint)
@@ -397,7 +399,7 @@ class CommandWorkspace:
             self.console_expand.setText(dock.windowTitle())
             self.console_expand.setToolTip("Expand or collapse Command Window")
             self.console_expand.setAccessibleName("Expand or collapse Command Window")
-            self.console_expand.setIconSize(QSize(34, 16))
+            self.console_expand.setIconSize(QSize(40, 16))
             self.console_expand.setIcon(section_icon("Calculation", self.console_expanded))
             self.console_expand.clicked.connect(self.toggle_console)
             row.addWidget(self.console_expand)
@@ -438,6 +440,18 @@ class CommandWorkspace:
         close.clicked.connect(dock.hide)
         row.addWidget(close)
         dock.setTitleBarWidget(title)
+        title.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+
+        def mark_boundary(*_):
+            bottom = not dock.isFloating() and dock.dockLocation() == Qt.DockWidgetArea.BottomDockWidgetArea
+            title.setProperty("bottomDockBar", bottom)
+            title.style().unpolish(title)
+            title.style().polish(title)
+            title.update()
+
+        dock.dockLocationChanged.connect(mark_boundary)
+        dock.topLevelChanged.connect(mark_boundary)
+        mark_boundary()
 
     def update_hint(self, text: str) -> None:
         text = text.rsplit(";", 1)[-1].lstrip()
