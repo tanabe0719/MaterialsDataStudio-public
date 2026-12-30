@@ -4,11 +4,11 @@ File open, save, and folder pickers start in the last folder selected anywhere i
 
 [English](user_manual_en.md) | [日本語](user_manual.md) · [Documentation / 文書一覧](index.md)
 
-**Applies to:** v0.18.7
+**Applies to:** v0.18.8
 
-On Windows and Linux, click a section title to expand or collapse its settings. On Windows, this release fixes missing RAS and RASX icons when MDS is the default app.
+On Windows and Linux, use **Sample Dashboard** to compare measurements by sample. In Peak Fitting and Sequential Le Bail, open **Diagnostics** to inspect residuals and parameter correlations before accepting a fit.
 
-**Updated:** 2026-12-23
+**Updated:** 2026-12-30
 
 Materials Data Studio is a desktop application for importing, comparing,
 processing, fitting, and exporting laboratory XRD, MPMS, and PPMS data. This
@@ -56,7 +56,12 @@ In Custom Plot, right-click a dataset filename and select **Manually configure b
 Choose **Apply** to commit, then select child branches to configure their styles and fits. **Cancel** leaves definitions unchanged.
 Original file data is retained and branch definitions are stored in the session.
 
-## Working with v0.18.7
+## Working with v0.18.8
+
+- Link scans to sample IDs, record synthesis steps and compare properties with their units and uncertainties. Send comparisons to Graph Editor.
+- Filter MPMS and PPMS points by Long Reg Fit, Sample Coupling (%) or bridge excitation (µA). Leave the cutoff blank to retain all points.
+- Check bounds and convergence for each phase. Inspect unexplained peaks in Search Match, then compare fits over the same range. External stages are optional for GSAS-II and FullProf.
+- Reuse unchanged diffraction overlays to reduce redraw work after transferring peaks and phase ticks.
 
 - Click the eye next to a dataset to hide it. Click the crossed-out eye to show it again. The gray row identifies the editing target. The two eye icons above the list show or hide all datasets.
 - In Materials Analysis and the diffraction windows, choose **Rectangle zoom** and drag across a region. Click the button again to return to panning. **Auto range** resets both axes. **Autoscale Y** fits the vertical range to data within the current horizontal interval.
@@ -399,6 +404,8 @@ values: factor 10 gives 1×, 10×, 100×. Linear mode uses additive offsets.
 
 ![arPLS background estimate overlaid on measured data](screenshots/03_xrd_background.png)
 
+If you used Estimate Background and Apply Background in an earlier version, choose **Estimate** and **Apply** here. In Peak Fitting, the Run Fit and Stop Fit actions share one button. Its label changes from **Run fit** to **Stop fit** during calculation.
+
 Select measured data, set arPLS parameters, and press `Estimate`.
 Inspect the overlaid estimate, especially at sharp peaks, amorphous humps, and
 measurement edges. `Apply` enables subtraction and removes the
@@ -462,7 +469,7 @@ The settings are saved with the simulated phase in the session.
 ### 3.5 XRD Peak Fitting
 
 1. Import an angle-dispersive XRD measurement and open **Peak Fitting**.
-2. Peak Fitting uses measured intensities before background subtraction. For MDS, select **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
+2. Peak Fitting uses measured intensities before background subtraction. For MDS, arPLS is enabled by default. Open **Background → arPLS background** to set smoothness, convergence ratio and iteration limit. For GSAS-II and FullProf choose the background and lattice components in engine settings. Symmetry-equivalent components remain linked.
 
    ![Background controls for the MDS engine](screenshots/96_xrd_fit_background.png)
 
@@ -516,7 +523,17 @@ Peak Fitting and Sequential Le Bail default to MDS. Both also support a separate
 1. Select GSAS-II and open its settings. Choose a trusted installation folder. For a separate Python environment, use advanced settings and optionally specify the parent of `GSASII`. Test the connection to run a small diffraction calculation.
 2. Select a pattern and CIF, wavelength and range. Only the space group and starting cell pass from the CIF to GSAS-II. Atomic coordinates and occupancies are unused. Refine Lam for monochromatic data or the intensity ratio for the fixed Cu Kα doublet.
 3. Match the sample corrections and radius (mm) to your geometry. Set instrument widths, asymmetry, background, size (µm) and microstrain as needed. Background terms fit what remains after preprocessing. Mustrain affects widths and HStrain affects positions. Refine Cell and HStrain separately per pattern.
-4. Select refinement flags in GSAS-II settings. Sequential fits sum the enabled stage cycles for intensity extraction and refinement per pattern. MDS stage-specific flags, bounds, robust loss and intensity carryover do not apply. Check version and convergence in the log and inspect residuals. Reflection Fobs² is a squared structure factor, distinct from peak area.
+4. Choose refinable parameters in the engine settings. Check the engine version and convergence in the log. Fobs² is a squared structure factor, distinct from peak area.
+
+### Reviewing a fit
+
+1. Expand **Results → Diagnostics → Quality**. Check the optimizer and intensity extraction separately. A successful numerical step can leave intensities unconverged. N/A means the statistic could not be estimated. Check the fit interval, excluded points and background before comparing Rwp or net Rwp.
+2. In **Parameters** check limits and standard errors for each phase. If **Correlations** shows two strongly coupled parameters, fix the better known quantity and rerun. Keep the wavelength and cell scale from drifting together.
+3. Select a row in **Unexplained peaks** to zoom in. Check for a shifted line or poor background before using **Search residual peaks**. After adding a candidate, refit with the same data, range and exclusions. Check several reflections. A lower Rwp alone cannot confirm a phase.
+
+![Quality metrics for a synthetic diffraction series](screenshots/115_fit_diagnostics.png)
+
+For an external background polynomial, choose the degree, enter the coefficients and use **Fix all** before releasing individual terms. FullProf accepts the supported classic single-pattern Jbt=2 PCR subset. Use an MDS checkpoint (CHK) to retain the complete settings. Check the identity and order of the phases before restoring a checkpoint.
 
 ### Sequential Le Bail
 
@@ -530,6 +547,8 @@ Choose the phase, radiation and initialization mode. Under **Refinement strategy
 check**, then **Run Sequence**. When a pattern needs review, inspect the residual
 and fit log. You can reject it, adjust its settings and refit it, or continue
 with the remaining patterns. Only accepted results seed subsequent fits.
+
+For GSAS-II or FullProf, turn on **Edit Strategy → Stages → Use external stages** to set cycles and refinement flags by stage. Only terms enabled in the engine settings can vary. Use **Retry with reference** to restart from the reference rather than the previous fit. Review changes in cell volume, peak width and residuals alongside the adjacent scans.
 
 ![Sequential Le Bail fitting of three synthetic diffraction scans](screenshots/105_sequential_le_bail.png)
 
@@ -581,7 +600,7 @@ Cite the references listed in that screen when reporting research using these da
    The current experimental selection is the default.
 2. Confirm radiation, wavelength and 2θ limits in **Step 1 · Observed peaks**. **Cu Kα1/2** is the
    first/default radiation. Change it to match the actual measurement when necessary.
-3. The teal **Detect peaks** estimates/subtracts background, evaluates noise and fits peaks without
+3. The **Detect peaks** estimates/subtracts background, evaluates noise and fits peaks without
    changing source data. Pale gray shows intensity before automatic subtraction. **Use fitted peaks**
    reuses a saved fit belonging to the same dataset.
 4. Cu doublets use a joint Gaussian fit with constrained positions, one physical reflection per pair,
@@ -608,7 +627,7 @@ Drag the dividers in the results area to give more room to the candidates, plot,
    Set the calculation range in Step 1. The endpoints default to the measured 2θ range. Search corrects rounding at those endpoints and shows the available range if a limit is set outside it. `Retrieval candidates per database`
    controls detailed matching (default 1,000); `Number of ranked results` controls retained rankings
    (default 100). Increase these when investigating minor phases or broader candidate sets.
-3. The teal **Search candidates · score and rank** and **Stop** are inside Step 2. Search retrieves
+3. The **Search candidates · score and rank** and **Stop** are inside Step 2. Search retrieves
    candidates from stored peaks, then evaluates MDS Match Score. Cancellation does not apply partial results.
 4. Only phases with assigned reflections and score at/above `Minimum match score` (default 50) appear.
    Change the threshold without searching again. Different COD IDs/structures retain their identities
@@ -675,7 +694,7 @@ optimization, quantitative phase fractions or unknown-cell indexing.
 
 #### Combined COD and Materials Project search
 
-![COD and MP reference structures ranked together](screenshots/93_xrd_mp_supplement.png)
+![Search using a synthetic demonstration index](screenshots/93_xrd_mp_supplement.png)
 
 ![Register and verify a local MP index](screenshots/94_xrd_mp_database.png)
 
@@ -1208,6 +1227,8 @@ Plot; edited calculated columns become frozen snapshots rather than live formula
 ![Cross-module sample defaults and explicit overrides](screenshots/65_sample_registry.png)
 
 #### Sample Dashboard
+
+![Linked scans in Sample Dashboard](screenshots/114_sample_dashboard.png)
 
 Open **File → Sample Dashboard** in Materials Analysis, use the grid icon, right-click a dataset, or open the dashboard from the sample registry in Analysis Workbench. You can keep working in Materials Analysis with the dashboard open. Save the session (`.mdss`) to retain changes.
 

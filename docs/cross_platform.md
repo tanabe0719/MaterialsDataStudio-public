@@ -3,6 +3,8 @@
 この実装は、共通の解析・グラフ編集・セッション保存・データ／図の出力を
 Linux、Apple Silicon macOSで利用するためのものです。Windows版のローカルビルド経路は維持します。
 
+**v0.18.8** · Windows・Linux版では独立した試料ダッシュボードと外部エンジンの精密化設定を利用できます。GSAS-IIとFullProfは別途インストールしてください。Apple Silicon版ではAnalysis WorkbenchのDashboardを使用します。保存済みの外部精密化結果は参照できますが、再実行にはQt版が必要です。
+
 ## 対応範囲
 
 | 対象 | 配布形式・ビルド環境 |

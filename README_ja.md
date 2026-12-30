@@ -6,9 +6,9 @@ XRD・MPMS・PPMSの測定データを読み込み、比較・解析し、独立
 
 **[▶ 30秒で見る Materials Data Studio（日本語・MP4）](media/MDS_v2_30s_JA.mp4)**
 
-**現行版：0.18.7 · Windows 11/10 x64・Linux x86_64・macOS 15以降のApple Silicon対応。**
+**現行版：0.18.8 · Windows 11/10 x64・Linux x86_64・macOS 15以降のApple Silicon対応。**
 
-Windows・Linux版では、見出しの文字をクリックして設定欄を開閉できます。Windows版では、MDSを既定のアプリにしたRAS・RASXファイルの専用アイコンが表示されない問題を修正しました。Apple Silicon版の機能範囲は[対応状況](docs/cross_platform.md)をご覧ください。
+Windows・Linux版では、**試料ダッシュボード**で試料ごとに測定結果を比較できます。Peak FittingとSequential Le Bailでは、**診断（Diagnostics）**で残差やパラメータの相関を確認してから結果を採用できます。Apple Silicon版は[対応状況](docs/cross_platform.md)をご覧ください。
 
 この版で新しく保存するセッションは、新形式に対応するv0.15.2以降の版で開いてください。
 旧版でも作業を続ける場合は、元ファイルを別に保管してください。
