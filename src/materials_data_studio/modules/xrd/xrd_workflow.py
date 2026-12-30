@@ -62,6 +62,9 @@ AXIS_LABELS = {
 
 
 class XrdWorkflow:
+    def _sync_crystal_viewer(self, target: Any) -> None:
+        """Optional live preview hook for workspaces that host a crystal viewer."""
+
     def _apply_normalization_to_all(self: Any) -> None:
         mode = str(self.normalization.currentData())
         datasets = [
@@ -286,9 +289,7 @@ class XrdWorkflow:
                     "background_preview": False,
                 }
             )
-            if getattr(self.window(), "crystal_viewer", None):
-                from .crystal.links import launch
-                launch(self, target, live=True)
+            self._sync_crystal_viewer(target)
             target.plot_style.line_style = "-"
             target.plot_style.marker = "none"
             self._occupancy_preview_models.pop(target.dataset_id, None)

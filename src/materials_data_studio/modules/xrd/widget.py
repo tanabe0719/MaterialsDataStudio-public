@@ -775,6 +775,11 @@ class XrdWidget(QWidget, XrdWorkflow):
                  lambda result: self._finish_cif_import(path, document, settings, result), state=self.state, dataset=target,
                  show_progress=show_progress, on_error=on_error)
 
+    def _sync_crystal_viewer(self, target):
+        if getattr(self.window(), "crystal_viewer", None):
+            from .crystal.links import launch
+            launch(self, target, live=True)
+
     def view_structure(self):
         from .crystal.links import launch
         dataset = self.dataset_list.current_dataset()
@@ -962,9 +967,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         }
         metadata["edited_cif"] = request.document.edited_text
         target.metadata.update(metadata)
-        if getattr(self.window(), "crystal_viewer", None):
-            from .crystal.links import launch
-            launch(self, target, live=True)
+        self._sync_crystal_viewer(target)
         self._occupancy_preview_models.pop(target.dataset_id, None)
         if result.occupancy_model is not None:
             self._occupancy_preview_models[target.dataset_id] = result.occupancy_model
