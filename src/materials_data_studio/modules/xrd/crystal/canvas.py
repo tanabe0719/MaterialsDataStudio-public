@@ -64,7 +64,10 @@ class Canvas(QWidget):
         self.invalidate()
 
     def look(self, uvw):
-        z = np.array(uvw) @ self.c.matrix
+        self.look_vector(np.array(uvw) @ self.c.matrix)
+
+    def look_vector(self, z):
+        z = np.asarray(z, dtype=float).copy()
         if not np.isfinite(z).all() or np.linalg.norm(z) < 1e-9:
             raise ValueError("[uvw]")
         z /= np.linalg.norm(z)
@@ -329,6 +332,9 @@ class Canvas(QWidget):
                 p.drawText(
                     center + QPointF(r + 3, 0), "/".join(k.split(" · ")[0] for k, _, _ in site)
                 )
+        overlay = getattr(self, "overlay", None)
+        if overlay and isinstance(p, QPainter):
+            overlay(p, project)
         if self.axes:
             origin = QPointF(56, h - 55)
             for v, k, col in zip(

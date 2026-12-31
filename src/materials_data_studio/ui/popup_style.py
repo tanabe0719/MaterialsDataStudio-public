@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
     QWidgetAction,
 )
+from shiboken6 import isValid
 
 
 def _side_field(control: QWidget) -> bool:
@@ -55,7 +56,7 @@ def _side_field(control: QWidget) -> bool:
 class _ChoiceDelegate(QStyledItemDelegate):
     def __init__(self, combo: QComboBox, view: QAbstractItemView) -> None:
         super().__init__(view)
-        self.combo = combo
+        self.view = view
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex) -> QSize:
         size = super().sizeHint(option, index)
@@ -74,7 +75,12 @@ class _ChoiceDelegate(QStyledItemDelegate):
         if selected and enabled:
             painter.setBrush(QColor(tokens.selection))
             painter.drawRoundedRect(QRectF(option.rect.adjusted(2, 1, -2, -1)), 5, 5)
-        if index.row() == self.combo.currentIndex() and index.parent() == self.combo.rootModelIndex():
+        # Native QInputDialog may replace the Python wrapper of the combo.
+        # Resolve the owner from the live popup while painting, including during teardown.
+        frame = self.view.window() if isValid(self.view) else None
+        owner = frame.parentWidget() if frame is not None else None
+        if (isinstance(owner, QComboBox) and isValid(owner)
+                and index.row() == owner.currentIndex() and index.parent() == owner.rootModelIndex()):
             painter.setBrush(QColor(tokens.text_muted))
             painter.drawEllipse(QRectF(option.rect.left() + 9, option.rect.center().y() - 2, 4, 4))
         painter.restore()
@@ -261,10 +267,11 @@ class _PopupStyle(QObject):
             frame.setGraphicsEffect(_FrostedPopup(frame))
 
         def present() -> None:
-            if not frame.isVisible():
+            if not isValid(frame) or not frame.isVisible():
                 return
-            if combo is not None and view is not None:
-                self._fit_contents(frame, combo, view)
+            owner = frame.parentWidget()
+            if combo is not None and isinstance(owner, QComboBox) and isValid(owner) and view is not None and isValid(view):
+                self._fit_contents(frame, owner, view)
             effect = frame.graphicsEffect()
             if isinstance(effect, _FrostedPopup):
                 effect.capture()

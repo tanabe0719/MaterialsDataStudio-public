@@ -39,7 +39,7 @@ def parse_startup(arguments: list[str]) -> StartupRequest:
     for argument in arguments:
         if not positional and argument == "--":
             positional = True
-        elif not positional and argument in {"--analysis", "--graph", "--welcome"}:
+        elif not positional and argument in {"--analysis", "--graph", "--welcome", "--crystal"}:
             modes.add(argument[2:])
         elif not positional and argument == "--restore-workspaces":
             modes.add("restore")

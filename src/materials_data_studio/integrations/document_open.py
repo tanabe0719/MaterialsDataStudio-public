@@ -61,7 +61,7 @@ def workspace_request(payload: bytes) -> StartupRequest:
         return StartupRequest(tuple(request_paths(payload)))
     if value.get("version") != 2:
         raise ValueError("Invalid workspace request version")
-    if set(value) == {"version", "workspace"} and value["workspace"] in ("analysis", "graph", "welcome", "activate"):
+    if set(value) == {"version", "workspace"} and value["workspace"] in ("analysis", "graph", "crystal", "welcome", "activate"):
         return StartupRequest(workspace=value["workspace"])
     if set(value) == {"version", "paths"}:
         names = value["paths"]

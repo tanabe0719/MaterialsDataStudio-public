@@ -79,6 +79,8 @@ def read_file(path):
                 for h in state["planes"]
             ):
                 raise ValueError("Invalid plane")
+            if state.get("uid") and any(st.get("uid") == state["uid"] for st, _ in records):
+                raise ValueError("Duplicate structure ID")
             records.append((state, xy))
         return records, int(payload["active"]), int(payload["density"])
 
@@ -177,7 +179,7 @@ class Session:
                 if page is None or page.c.text != state["text"] or page.observed is not xy:
                     page = Page(w, state["name"], state["text"], float(state["wave"]), xy)
                     created.append(page)
-                    if reuse:
+                    if state.get("uid"):
                         page.uid = state["uid"]
                     page.restore(deepcopy(state))
                 elif not equivalent([(page.state(), xy)], [(state, xy)]):
@@ -251,6 +253,12 @@ class Session:
         try:
             for i in range(w.pages.count()):
                 page = w.page(i)
+                if page.lab.slide.isActive() or "preview" in page.lab.pending:
+                    raise ValueError(
+                        t(
+                            "Wait for the preview to finish before saving.|プレビューの完了後に保存してください。"
+                        )
+                    )
                 if page.bounds_timer.isActive():
                     page.crop()
                 if page.wave != page.wavelength.value():

@@ -80,6 +80,8 @@ def launch(widget, dataset=None, *, text="", name="", observed=None, wave=None, 
                 page = viewer.open_text(name, text, wave=float(wave or 1.540598), observed=xy)
                 page.key = key
             if not live:
+                page.lab.observe(xy, wave, observed.metadata.get("fwhm_deg") if observed else None)
+            if not live:
                 viewer.statusBar().showMessage(
                     t("Average structure|平均構造")
                     + (

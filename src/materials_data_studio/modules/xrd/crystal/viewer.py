@@ -235,11 +235,7 @@ class Page(QWidget):
         self.bound.addWidget(row(self.direction, btn("[uvw]", self.look)))
         self.rotation = combo(
             ["3D", "[100]", "[010]", "[001]", "[110]", "[111]"],
-            lambda i: (
-                self.canvas.look([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 1, 1]][i - 1])
-                if i
-                else self.canvas.reset()
-            ),
+            lambda i: self.lab.direction(i) if hasattr(self, "lab") else None,
         )
         self.projection = combo(
             ["Orthographic|平行投影", "Perspective|透視投影"],
@@ -280,6 +276,9 @@ class Page(QWidget):
         b.addWidget(btn("Clear selection|選択解除", self.clear))
         self.refresh()
         self.build_site_controls(a, b, m)
+        from .lab import Lab
+
+        self.lab = Lab(self, viewer)
         a.addStretch()
         b.addStretch()
 
@@ -429,18 +428,24 @@ class Page(QWidget):
         )
 
     def replace_text(self, text, wave=None):
+        from copy import copy, deepcopy
+
+        from .geometry import model
         from .model import polygon
 
-        c = Crystal(text)
+        c = copy(model(text))
+        c.styles = deepcopy(c.styles)
         c.crop(*self.c.bounds)
         for k in c.styles.keys() & self.c.styles.keys():
             c.styles[k].update(self.c.styles[k])
         self.c = self.canvas.c = c
+        self.lab.replaced(text)
         self.configure_styles(self.canvas.rules, self.canvas.centers)
         self.canvas.planes = {
             h: (polygon(c, h), color) for h, (_, color) in self.canvas.planes.items()
         }
         self.manual.clear()
+        self.canvas.picks = [i for i in self.canvas.picks if i < len(c.xyz)]
         self.refresh()
         self.rebuild()
         if wave:
@@ -548,6 +553,7 @@ class Page(QWidget):
         return dict(
             name=self.name,
             uid=self.uid,
+            lab=self.lab.state(),
             original=self.original_text if self.original_text != self.c.text else None,
             text=self.c.text,
             key=getattr(self, "key", ""),
@@ -633,6 +639,7 @@ class Page(QWidget):
         ]
         if cv.mode == 1 and cv.picks and "centers" not in d:
             self.draw_mode(1)
+        self.lab.restore(d.get("lab"))
         self.review.setCurrentIndex(d.get("review", 0))
         self.diffraction_header.setChecked(bool(d.get("diffraction", True)))
         if d.get("split") and all(d["split"]):
@@ -670,7 +677,11 @@ class Page(QWidget):
         self.plot.clear()
         self.canvas.invalidate()
         self.details.setText(t("Calculating…|計算中…"))
-        self.future = POOL.submit(calculate, self.c.text, self.wave)
+        self.future = (
+            POOL.submit(calculate, self.c.text, self.wave, *self.lab.args())
+            if hasattr(self, "lab")
+            else POOL.submit(calculate, self.c.text, self.wave)
+        )
         self.timer.start(60)
 
     def receive(self):
@@ -681,6 +692,8 @@ class Page(QWidget):
             self.result = self.future.result()
             self.list_peaks(self.result[0])
             self.redraw()
+            if self.review.currentIndex() == 5:
+                self.lab.changed()
         except Exception as e:
             self.details.setText(str(e))
             self.result = None
@@ -699,8 +712,17 @@ class Page(QWidget):
             return
         vb = self.plot.getViewBox()
         x = vb.mapSceneToView(e.scenePos()).x()
-        tol = max(0.065, abs(vb.viewPixelSize()[0]) * 6)
-        hits = [r for r in self.result[0] if abs(r[0] - x) <= tol]
+        from .diffraction import candidates
+
+        hits, tol = candidates(
+            self.result[0],
+            x,
+            vb.viewPixelSize()[0],
+            self.wave,
+            self.lab.axis.currentIndex(),
+            self.lab.width.value(),
+            self.lab.observed_step(),
+        )
         self.list_peaks(hits or self.result[0])
         if hits and (self.observed is not None or len(hits) > 1):
             self.review.setCurrentIndex(3)
@@ -751,6 +773,8 @@ class Page(QWidget):
         from .diffraction import render
 
         self.canvas.invalidate()
+        if hasattr(self, "lab"):
+            self.lab.selected_plane()
         self.clear_all.setEnabled(bool(self.canvas.planes))
         lines = [self.name]
         if self.observed is not None:
@@ -896,6 +920,7 @@ class Page(QWidget):
     def reset_view(self):
         self.rotation.setCurrentIndex(0)
         self.canvas.reset()
+        self.lab.rec.reset()
 
     def flag(self, key, value):
         setattr(self.canvas, key, value)
@@ -906,7 +931,7 @@ class Page(QWidget):
 
     def look(self):
         try:
-            self.canvas.look(numbers(self.direction))
+            self.lab.orient(numbers(self.direction))
         except ValueError:
             self.selection.setText("Invalid [uvw]")
 
@@ -939,7 +964,7 @@ class Page(QWidget):
 
     def clear(self):
         self.canvas.picks = []
-        self.inspect()
+        self.canvas.changed.emit()
         self.canvas.invalidate()
 
     def inspect(self):
@@ -964,7 +989,7 @@ class Page(QWidget):
         if len(ids) > 1:
             lines.append(measure(c.xyz[ids]))
         self.selection.setText("\n".join(lines))
-        if self.diffraction_header.isChecked() and self.review.currentIndex() != 2:
+        if self.diffraction_header.isChecked() and self.review.currentIndex() < 2:
             self.review.setCurrentIndex(1)
         if len(ids) != 1:
             return
@@ -1094,6 +1119,18 @@ class Viewer(QMainWindow):
             t("Full screen|全画面"),
             lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen(),
         ).setShortcut("F11")
+        self.edit_cif_action = edit.addAction(t("Edit CIF…|CIFを編集…"), self.edit_current)
+        self.edit_cif_action.setShortcut("Ctrl+K")
+        self.deselect_action = edit.addAction(
+            t("Clear atom selection|原子の選択解除"), self.deselect
+        )
+        self.deselect_action.setShortcut("Esc")
+        # Actions are shared by multiple pages and must outlive individual menus.
+        self._menus = (files, edit, view)
+        for menu in self._menus:
+            for action in menu.actions():
+                if action.parent() is menu and not action.isSeparator():
+                    action.setParent(self)
         self.bar = self.addToolBar("Quick Actions")
         self.bar.setObjectName("QuickActionsToolbar")
         self.bar.setMovable(False)
@@ -1162,7 +1199,22 @@ class Viewer(QMainWindow):
         self.density.currentIndexChanged.connect(self.refresh_rows)
         self.search.textChanged.connect(self.refresh_rows)
         self.datasets.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+        self.datasets.addAction(self.edit_cif_action)
         self.datasets.addAction(self.close_action)
+
+    def edit_current(self):
+        i = self.pages.currentIndex()
+        if i >= 0:
+            self.edit_structure(self.page(i))
+
+    def deselect(self):
+        i = self.pages.currentIndex()
+        if i >= 0:
+            p = self.page(i)
+            p.lab.other.picks.clear()
+            p.lab.other.update()
+            p.lab.highlights.clear()
+            p.clear()
 
     def select_row(self, index):
         if index >= 0:
@@ -1183,7 +1235,13 @@ class Viewer(QMainWindow):
         self.count_label.setText(str(self.datasets.count()) + t(" datasets| 件"))
 
     def activate(self, index):
+        from shiboken6 import isValid
+
+        if not isValid(self) or not isValid(self.pages):
+            return
         for action in (
+            self.edit_cif_action,
+            self.deselect_action,
             self.reset_action,
             self.close_action,
             self.export_action,
@@ -1191,9 +1249,13 @@ class Viewer(QMainWindow):
             self.transfer_action,
             self.remove_button,
         ):
-            action.setEnabled(index >= 0)
+            if isValid(action):
+                action.setEnabled(index >= 0)
         if index >= 0:
             self.settings.setCurrentIndex(index)
+            self.page(index).lab.refresh_targets()
+            if self.page(index).lab.mode.currentIndex() in (3, 4, 5):
+                self.page(index).lab.debounce.start(120)
             with QSignalBlocker(self.datasets):
                 self.datasets.setCurrentRow(index)
             self.focus_changed(self.split.focus_action.isChecked())
@@ -1242,6 +1304,11 @@ class Viewer(QMainWindow):
 
     def dispose_page(self, p):
         p.timer.stop()
+        p.lab.timer.stop()
+        p.lab.slide.stop()
+        p.lab.debounce.stop()
+        for key in list(p.lab.pending):
+            p.lab.cancel(key)
         p.bounds_timer.stop()
         if p.future:
             p.future.cancel()
@@ -1260,7 +1327,12 @@ class Viewer(QMainWindow):
             + " · "
             + page.name
             + " · "
-            + t("Single wavelength · Gaussian FWHM 0.13°|単一波長 · ガウス幅 FWHM 0.13°")
+            + f"λ {page.wave:g} Å · "
+            + (
+                t("Stick|スティック")
+                if page.lab.style.currentIndex()
+                else f"Gaussian FWHM {page.lab.width.value():g}°"
+            )
         )
 
     def page(self, i) -> Page:
@@ -1371,6 +1443,7 @@ class Viewer(QMainWindow):
         with QSignalBlocker(self.datasets):
             self.datasets.addItem(QListWidgetItem(interface_icon("cell"), p.name))
         self.pages.addWidget(p)
+        p.lab.refresh_targets()
         if not getattr(p, "history_bound", False):
             p.canvas.edited.connect(self.session.changed)
             p.canvas.edit_finished.connect(self.session.checkpoint)
@@ -1386,7 +1459,8 @@ class Viewer(QMainWindow):
 
         if not self.pages.count():
             return
-        canvas = self.page(self.pages.currentIndex()).canvas
+        page = self.page(self.pages.currentIndex())
+        canvas = page.lab.dual if page.lab.mode.currentIndex() in (1, 2, 3, 6, 7) else page.canvas
         dialog = export_dialog(self, canvas)
         try:
             if not dialog.exec():
