@@ -165,6 +165,7 @@ def test_geometry_selection_and_exports(qtbot, tmp_path):
     qtbot.waitUntil(lambda: len(panel.neighbours.data) == 6)
     table = panel.neighbours
     assert table.proxy.setData(table.proxy.index(0, 0), Qt.Unchecked, Qt.CheckStateRole)
+    assert panel.local is not None
     assert metrics(panel.local[1])[0]["CN"] == 5
     panel.show(4)
     qtbot.waitUntil(lambda: len(panel.geo.data) == 5)
@@ -233,10 +234,13 @@ def test_nonoxide_bvs(species, charge):
 
     crystal = Structure(Lattice.cubic(8), ["Ca", species], [[0, 0, 0], [0.3, 0, 0]])
     expected = abs(calculate_bv_sum(crystal[0], crystal.get_neighbors(crystal[0], 2.5)))
-    r, b = estimated_parameters("Ca", species)
+    params = estimated_parameters("Ca", species)
+    assert params is not None
+    r, b = params
     assert np.exp((r - 2.4) / b) == pytest.approx(expected)
     c = model(CIF.replace("O1 O ", f"{species}1 {species} "))
-    assert valence(c, 1, 2, 2.4, {"Ti": 4, species: charge})[0] > 0
+    value = valence(c, 1, 2, 2.4, {"Ti": 4, species: charge})[0]
+    assert value is not None and value > 0
     assert valence(c, 1, 2, 2.4, {"Ti": 4})[0] is None
 
 
