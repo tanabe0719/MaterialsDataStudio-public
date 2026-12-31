@@ -12,7 +12,10 @@ from .model import polyhedron
 
 
 class PairView(QSplitter):
-    background = None
+    @property
+    def background(self):
+        first = self.widget(0)
+        return first.background if isinstance(first, Canvas) else None
 
     def draw(self, p, transparent=False):
         for i in range(self.count()):
@@ -40,6 +43,14 @@ class Reciprocal(Canvas):
     select: Callable
     maximum: float = 0.0
     data: tuple | None = None
+    point_scale: float = 1.0
+    min_fraction: float = 0.0
+    key_visible = True
+    zone_color = "#4691e6"
+    face_opacity: float = 0.31
+    edge_width: float = 1.6
+    back = True
+    gamma = True
     zone_mode = False
     zone_faces: Sequence[np.ndarray] | None = None
     labels_on = False
@@ -74,9 +85,11 @@ class Reciprocal(Canvas):
                 continue
             hkl = tuple(map(int, h[i]))
             selected = hkl in self.planes
+            if not selected and not absent[i] and intensity[i] < self.min_fraction * self.maximum:
+                continue
             self.hit.append((xy[i], hkl))
             level = (intensity[i] / max(self.maximum, 1e-16)) ** 0.25
-            r = (
+            r = self.point_scale * (
                 1.6
                 + min(5.0, max(1.0, scale / np.linalg.norm(self.c.matrix, axis=1).max() * 0.09))
                 * level
@@ -114,7 +127,7 @@ class Reciprocal(Canvas):
                 p.fillRect(rect, self.palette().base())
                 p.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(hkl))
         for axis, v, color in zip(
-            "abc",
+            "abc" if self.axes else "",
             np.linalg.inv(self.c.matrix).T @ trans,
             ["#df5144", "#26a268", "#397add"],
             strict=False,
@@ -123,7 +136,8 @@ class Reciprocal(Canvas):
             arrow(p, mid, mid + v)
             p.drawText(QPointF(*(mid + v)), axis + "*")
         p.setPen(self.palette().text().color())
-        p.drawText(8, 18, "XRD · g = 1/d (Å⁻¹) · Q = 2πg · □ extinct · ○ F ≈ 0")
+        if self.key_visible:
+            p.drawText(8, 18, "XRD · g = 1/d (Å⁻¹) · Q = 2πg · □ extinct · ○ F ≈ 0")
 
     def draw_zone(self, p):
         if self.zone_faces is None:
@@ -139,11 +153,15 @@ class Reciprocal(Canvas):
 
         for face in sorted(self.zone_faces, key=depth):
             near = depth(face) >= 0
-            p.setBrush(QColor(70, 145, 230, 78 if near else 26))
+            if not near and not self.back:
+                continue
+            fill = QColor(self.zone_color)
+            fill.setAlphaF(self.face_opacity * (1 if near else 1 / 3))
+            p.setBrush(fill)
             p.setPen(
                 QPen(
                     QColor("#4084d9"),
-                    1.6 if near else 1,
+                    self.edge_width * (1 if near else 0.625),
                     Qt.PenStyle.SolidLine if near else Qt.PenStyle.DashLine,
                 )
             )
@@ -151,6 +169,8 @@ class Reciprocal(Canvas):
         for axis, g, col in zip(
             "abc", np.linalg.inv(self.c.matrix).T, ["#dc5848", "#21956c", "#488be4"], strict=True
         ):
+            if not self.axes:
+                break
             end = mid + 0.87 * radius * (g @ transform) / np.linalg.norm(g)
             if np.linalg.norm(end - mid) < 12:
                 continue
@@ -158,7 +178,10 @@ class Reciprocal(Canvas):
             arrow(p, mid, end)
             p.drawText(QPointF(*end), axis + "*")
         p.setPen(self.palette().text().color())
-        p.drawText(8, 18, "1st B.Z. · g (Å⁻¹) · Q = 2πg")
+        if self.key_visible:
+            p.drawText(8, 18, "1st B.Z. · g (Å⁻¹) · Q = 2πg")
+        if not self.gamma:
+            return
         p.drawText(QPointF(*(np.add(mid, [4, -5]))), "Γ")
         p.setBrush(self.palette().text())
         p.drawEllipse(QPointF(*mid), 3, 3)

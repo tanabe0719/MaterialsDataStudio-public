@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QInputDialog,
     QLineEdit,
+    QMenu,
     QSlider,
     QSplitter,
 )
@@ -82,6 +83,8 @@ class Lab(QObject):
         for w in (self.rec, self.other):
             self.dual.addWidget(w)
             w.hide()
+        for index in range(self.dual.count()):
+            self.dual.setStretchFactor(index, 1)
         self.other.edited.connect(self.reverse)
         p.canvas.overlay = partial(overlay, self)
         p.canvas.edited.connect(self.sync)
@@ -143,6 +146,12 @@ class Lab(QObject):
         self.make_xrd()
         self.make_live()
         self.make_compare()
+        for canvas in (p.canvas, self.rec, self.other):
+            canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            canvas.customContextMenuRequested.connect(partial(self.context_menu, canvas))
+        for canvas in (p.canvas, self.rec):
+            canvas.camera_changed.connect(partial(self.link_camera, canvas))
+        self.apply_visuals()
         for layout in self.panels.values():
             layout.addStretch()
         self.status = label("")
@@ -302,6 +311,29 @@ class Lab(QObject):
         self.thickness = self.field(b, "thickness", "±", (0, 0, 100, 0.1))
         self.labels = self.field(b, "labels", "hkl labels|指数表示", False)
         self.absent = self.field(b, "absent", "Show extinctions|消滅則を表示", False)
+        b = section(lay, "Reciprocal display|逆格子の外観", False)
+        self.spot_scale = self.field(
+            b, "spotScale", "Spot size ×|点の大きさ ×", (1, 0.25, 4, 0.1), self.apply_visuals
+        )
+        self.cut_intensity = self.field(
+            b, "iMin", "Min I/Imax (%)|最小相対強度 (%)", (0, 0, 100, 0.01), self.apply_visuals
+        )
+        self.rec_axes = self.field(
+            b, "recAxes", "Reciprocal axes|逆格子軸", True, self.apply_visuals
+        )
+        self.rec_legend = self.field(b, "recLegend", "Show key|凡例", True, self.apply_visuals)
+        b = section(lay, "Brillouin zone|ブリルアンゾーン", False)
+        self.zone_alpha = self.field(
+            b, "zoneAlpha", "Face opacity (%)|面の不透明度 (%)", (31, 0, 100, 1), self.apply_visuals
+        )
+        self.zone_line = self.field(
+            b, "zoneLine", "Edge width|稜線の太さ", (1.6, 0.3, 5, 0.1), self.apply_visuals
+        )
+        self.zone_back = self.field(
+            b, "zoneBack", "Rear faces / edges|背面・奥の稜線", True, self.apply_visuals
+        )
+        self.zone_center = self.field(b, "zoneCenter", "Γ point|Γ 点", True, self.apply_visuals)
+        b.addWidget(btn("Face color…|面の色…", self.choose_zone))
         b = section(lay, "Structure factor|構造因子")
         self.hkl = self.field(b, "hkl", "hkl", "1 0 0", self.from_hkl)
         self.grouping = self.field(
@@ -337,7 +369,92 @@ class Lab(QObject):
             row(btn("F(hkl)", lambda: self.show(5)), btn("Sensitivity|感度", lambda: self.show(6)))
         )
 
+    def choose_zone(self):
+        self.rec.zone_color = choose(self.page, self.rec.zone_color)
+        self.apply_visuals()
+
+    def apply_visuals(self):
+        r = self.rec
+        r.point_scale = self.spot_scale.value()
+        r.min_fraction = self.cut_intensity.value() / 100
+        r.axes = self.rec_axes.isChecked()
+        r.key_visible = self.rec_legend.isChecked()
+        r.face_opacity = self.zone_alpha.value() / 100
+        r.edge_width = self.zone_line.value()
+        r.back = self.zone_back.isChecked()
+        r.gamma = self.zone_center.isChecked()
+        r.update()
+        if not self.busy:
+            self.page.canvas.edited.emit()
+
+    def context_menu(self, canvas, pos):
+        if (
+            getattr(canvas, "right_drag", False)
+            and hasattr(canvas, "start")
+            and (canvas.start.toPoint() - pos).manhattanLength() > 5
+            and pos.x() >= 0
+        ):
+            canvas.right_drag = False
+            return
+        menu = QMenu(canvas)
+        for selector, caption in (
+            (self.mode, "View|表示モード"),
+            (self.page.rotation, "Direction|視点方向"),
+        ):
+            sub = menu.addMenu(t(caption))
+            for i in range(selector.count()):
+                item = sub.addAction(selector.itemText(i))
+                item.setCheckable(True)
+                item.setChecked(i == selector.currentIndex())
+                item.triggered.connect(
+                    lambda checked=False, w=selector, index=i: w.setCurrentIndex(index)
+                )
+        menu.addAction(self.viewer.reset_action)
+        menu.addAction(self.page.split.focus_action)
+        menu.addSeparator()
+        for index, caption in [
+            (0, "Diffraction|回折"),
+            (1, "Selection|選択情報"),
+            (2, "Coordination|配位環境"),
+            (5, "Structure factor|構造因子"),
+        ]:
+            menu.addAction(t(caption), lambda checked=False, i=index: self.show(i))
+        menu.addAction(t("Clear planes|結晶面をクリア"), self.page.clear_planes)
+        menu.addAction(self.viewer.deselect_action)
+        menu.addSeparator()
+        menu.addAction(self.viewer.copy_action)
+        menu.addAction(self.viewer.export_action)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(canvas.mapToGlobal(pos))
+
+    def link_camera(self, source, key):
+        if (
+            self.busy
+            or self.mode.currentIndex() not in (2, 7)
+            or not self.split_flags[key].isChecked()
+        ):
+            return
+        target = self.rec if source is self.page.canvas else self.page.canvas
+        value = getattr(source, key)
+        setattr(target, key, value.copy() if key != "zoom" else value)
+        target.update()
+
+    def align_split(self):
+        for key in ("rotation", "pan", "zoom"):
+            self.link_camera(self.page.canvas, key)
+        self.page.canvas.edited.emit()
+
     def make_compare(self):
+        links = section(self.panels["compare"], "Real + reciprocal / B.Z.|実空間＋逆格子・B.Z.")
+        self.split_flags = {
+            key: self.field(links, "link_" + key, caption, True, self.align_split)
+            for key, caption in (
+                ("rotation", "Rotate together|回転を連動"),
+                ("zoom", "Zoom together|倍率を連動"),
+                ("pan", "Pan together|移動を連動"),
+                ("direction", "Link axis presets|軸方向を連動"),
+            )
+        }
         box = section(self.panels["compare"], "Structure B|構造 B")
         self.target = QComboBox()
         self.target.setSizeAdjustPolicy(
@@ -498,6 +615,10 @@ class Lab(QObject):
         if self.local is None:
             return
         m, a = metrics(self.local[1])
+        self.neighbours.note.setText(
+            "   ·   ".join(f"{k} {fmt(m.get(k))}" for k in ("CN", "Mean Å", "DI", "BVS"))
+        )
+        self.neighbours.note.show()
         self.page.coord.setText(
             self.method.currentText()
             + f"   r={self.cut.value():g} Å   N={self.n.value():g}   "
@@ -671,6 +792,8 @@ class Lab(QObject):
         self.offset.setValue(0)
         self.thickness.setValue(0)
         self.rec.look(vec(s))
+        if self.split_flags["direction"].isChecked() and self.mode.currentIndex() in (2, 7):
+            self.page.canvas.look(vec(s))
         self.changed()
 
     def pick(self, h, add):
@@ -731,10 +854,13 @@ class Lab(QObject):
         with QSignalBlocker(p.rotation):
             for i, text in enumerate(labels):
                 p.rotation.setItemText(i, text)
-        if p.rotation.currentIndex():
+        if mode in (2, 7) and not getattr(self, "restoring", False):
+            self.align_split()
+        if p.rotation.currentIndex() and not getattr(self, "restoring", False):
             self.direction(p.rotation.currentIndex())
+        self.other.perspective = p.canvas.perspective
         self.other.setVisible(mode == 3 and self.comparison is not None)
-        self.dual.setSizes([400, 400, 400])
+        self.dual.setSizes([max(400, self.dual.width())] * 3)
         if mode in (3, 4, 5):
             p.right.setCurrentIndex(6)
             self.show(7)
@@ -843,9 +969,10 @@ class Lab(QObject):
             o.rules, o.centers = bonds.configure(o.c, cv.rules, cv.centers)
             o.edges = bonds.edges(o.c, o.rules, {})
             o.faces = bonds.faces(o.c, o.rules, o.centers, {}, 0)
+        first_show = o.isHidden()
         o.setVisible(self.mode.currentIndex() == 3)
-        if self.mode.currentIndex() == 3 and not o.width():
-            self.dual.setSizes([400, 0, 400])
+        if self.mode.currentIndex() == 3 and (first_show or not o.width()):
+            self.dual.setSizes([self.dual.width(), 0, self.dual.width()])
         self.sync()
         cv.update()
 
@@ -854,6 +981,7 @@ class Lab(QObject):
             return
         a = self.page.canvas
         b = self.other
+        b.perspective = a.perspective
         if self.flags[0].isChecked():
             b.rotation = a.rotation.copy()
         if self.flags[1].isChecked():
@@ -894,17 +1022,19 @@ class Lab(QObject):
             self.rec.look_vector(np.linalg.solve(self.page.c.matrix, uvw))
             return
         self.page.canvas.look(uvw)
-        if mode in (2, 7):
+        if mode in (2, 7) and self.split_flags["direction"].isChecked():
             self.rec.look(uvw)
         if mode == 3 and self.flags[2].isChecked():
-            self.other.look(uvw)
+            with QSignalBlocker(self.other):
+                self.other.look(uvw)
 
     def direction(self, i):
         if i:
             self.orient([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 1, 1]][i - 1])
         else:
             self.page.canvas.reset()
-            self.rec.reset()
+            if self.mode.currentIndex() not in (2, 7) or self.split_flags["direction"].isChecked():
+                self.rec.reset()
             if self.flags[2].isChecked():
                 self.other.reset()
 
@@ -1286,6 +1416,7 @@ class Lab(QObject):
                 colors=self.colors,
                 target=self.target_id,
                 obs=self.observed_info,
+                zone_color=self.rec.zone_color,
                 rotation=self.rec.rotation.tolist(),
                 zoom=self.rec.zoom,
                 pan=self.rec.pan.tolist(),
@@ -1323,6 +1454,8 @@ class Lab(QObject):
             self.observed_info = state["obs"]
             self.params()
             self.param.setCurrentIndex(state["index"])
+            self.rec.zone_color = state.get("zone_color", "#4691e6")
+            self.apply_visuals()
             self.rec.rotation = np.array(state["rotation"], float).reshape(3, 3)
             self.rec.pan = np.array(state["pan"], float).reshape(2)
             self.rec.zoom = float(state["zoom"])
@@ -1330,6 +1463,10 @@ class Lab(QObject):
             self.busy = False
         self.factor_hkl.setText(self.hkl.text())
         self.refresh_basis()
-        self.mode_changed()
+        self.restoring = True
+        try:
+            self.mode_changed()
+        finally:
+            self.restoring = False
         self.followed()
         self.confirmed = (self.model.currentIndex(), self.changes.copy())

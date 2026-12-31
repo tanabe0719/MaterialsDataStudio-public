@@ -17,6 +17,7 @@ class Canvas(QWidget):
     changed = Signal()
     edited = Signal()
     edit_finished = Signal()
+    camera_changed = Signal(str)
 
     def invalidate(self):
         self.edited.emit()
@@ -78,6 +79,7 @@ class Canvas(QWidget):
         self.invalidate()
 
     def mousePressEvent(self, e):
+        self.right_drag = e.button() == Qt.MouseButton.RightButton
         self.start = self.last = e.position()
 
     def mouseMoveEvent(self, e):
@@ -95,6 +97,12 @@ class Canvas(QWidget):
             )
         else:
             self.pan += [d.x(), d.y()]
+        self.camera_changed.emit(
+            "rotation"
+            if e.buttons() == Qt.MouseButton.LeftButton
+            and not e.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            else "pan"
+        )
         self.invalidate()
 
     def mouseDoubleClickEvent(self, e):
@@ -132,6 +140,7 @@ class Canvas(QWidget):
     def wheelEvent(self, e):
         self.settle.start(110)
         self.zoom = float(np.clip(self.zoom * np.exp(e.angleDelta().y() * 0.001), 0.05, 50))
+        self.camera_changed.emit("zoom")
         self.invalidate()
 
     def paintEvent(self, event):

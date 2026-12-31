@@ -172,15 +172,16 @@ class Page(QWidget):
         self.canvas = Canvas(self.c)
         self.canvas.changed.connect(self.inspect)
         self.split = viewer.split
-        self.right = QTabWidget()
-        self.right.setDocumentMode(True)
+        from materials_data_studio.ui.two_row_tabs import TwoRowTabs
+
+        self.right = TwoRowTabs(3)
         self.general_scroll, a = side()
         style_scroll, self.style_layout = side()
         light_scroll, self.light_layout = side()
         for scroll, title in [
             (self.general_scroll, "Structure|構造"),
             (style_scroll, "Styles|スタイル"),
-            (light_scroll, "Lighting|照明"),
+            (light_scroll, "Appearance|外観"),
         ]:
             self.right.addTab(scroll, t(title))
         self.review = QTabWidget()
@@ -250,7 +251,8 @@ class Page(QWidget):
         controls.setContentsMargins(8, 4, 8, 8)
         controls.setSpacing(4)
         controls.addWidget(self.rotation)
-        controls.addWidget(self.projection)
+        camera = section(self.light_layout, "Projection · real space|投影方式・実空間")
+        camera.addWidget(self.projection)
         controls.addStretch()
         for action in (
             viewer.reset_action,
@@ -921,6 +923,8 @@ class Page(QWidget):
         self.rotation.setCurrentIndex(0)
         self.canvas.reset()
         self.lab.rec.reset()
+        if self.lab.mode.currentIndex() == 3:
+            self.lab.other.reset()
 
     def flag(self, key, value):
         setattr(self.canvas, key, value)
@@ -1126,7 +1130,14 @@ class Viewer(QMainWindow):
         )
         self.deselect_action.setShortcut("Esc")
         # Actions are shared by multiple pages and must outlive individual menus.
-        self._menus = (files, edit, view)
+        help_menu = self.menuBar().addMenu(t("Help|ヘルプ"))
+        self.manual_dialogs = {}
+        for lang, caption in [
+            ("en", "Crystal Structure Viewer Manual (English)"),
+            ("ja", "Crystal Structure Viewer マニュアル (日本語)"),
+        ]:
+            help_menu.addAction(caption, lambda checked=False, code=lang: self.show_manual(code))
+        self._menus = (files, edit, view, help_menu)
         for menu in self._menus:
             for action in menu.actions():
                 if action.parent() is menu and not action.isSeparator():
@@ -1454,13 +1465,36 @@ class Viewer(QMainWindow):
                         child.setAcceptDrops(True)
                         child.installEventFilter(self.file_drop_filter)
 
+    def show_manual(self, language="en"):
+        from materials_data_studio.ui.manual import UserManualDialog, resolve_crystal_manual_path
+
+        dialog = self.manual_dialogs.get(language)
+        if dialog is None:
+            try:
+                dialog = UserManualDialog(resolve_crystal_manual_path(language), self)
+            except (OSError, UnicodeError) as exc:
+                QMessageBox.warning(self, "Crystal Structure Viewer", str(exc))
+                return
+            self.manual_dialogs[language] = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def figure_canvas(self):
+        page = self.page(self.pages.currentIndex())
+        mode = page.lab.mode.currentIndex()
+        if mode in (1, 6):
+            return page.lab.rec
+        if mode in (2, 7) or (mode == 3 and not page.lab.other.isHidden()):
+            return page.lab.dual
+        return page.canvas
+
     def export(self):
         from .output import export_dialog, save
 
         if not self.pages.count():
             return
-        page = self.page(self.pages.currentIndex())
-        canvas = page.lab.dual if page.lab.mode.currentIndex() in (1, 2, 3, 6, 7) else page.canvas
+        canvas = self.figure_canvas()
         dialog = export_dialog(self, canvas)
         try:
             if not dialog.exec():
@@ -1487,7 +1521,7 @@ class Viewer(QMainWindow):
 
         if self.pages.count():
             QApplication.clipboard().setImage(
-                image(self.page(self.pages.currentIndex()).canvas, self.transparent.isChecked())
+                image(self.figure_canvas(), self.transparent.isChecked())
             )
 
     def transfer(self):

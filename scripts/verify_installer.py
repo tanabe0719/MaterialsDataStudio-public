@@ -90,7 +90,7 @@ def main() -> None:
         assert bundle.read(legal_prefix + "cpython/LICENSE.txt")
         assert json.loads(bundle.read(legal_prefix + "corresponding-sources.json"))["sources"]
         images: set[str] = set()
-        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
             source = root / "docs" / filename
             assert bundle.read("lib/app/_internal/docs/" + filename) == source.read_bytes()
             images.update(re.findall(r"!\[[^\]]*\]\((screenshots/[^)]+)\)", source.read_text(encoding="utf-8")))

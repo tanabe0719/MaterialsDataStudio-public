@@ -49,7 +49,7 @@ macOS 15以降のApple Siliconでは、Releasesに掲載された `macos-arm64.d
 
 ![複数の回折パターンとCIFシミュレーションを重ねた材料解析](docs/screenshots/103_portfolio_diffraction.png)
 
-![観測値・計算値・残差を表示した逐次Le Bail精密化](docs/screenshots/105_sequential_le_bail.png)
+![Crystal Structure Viewerで配位八面体と逆格子を並べ、選択した（110）面と回折ピークを照合](docs/screenshots/crystal_portfolio.png)
 
 ![応答曲線、回折、転移、ヒートマップを2行2列に配置したGraph Editor](docs/screenshots/104_portfolio_figure.png)
 

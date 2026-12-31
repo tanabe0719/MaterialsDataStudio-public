@@ -51,7 +51,7 @@ for startup preferences, direct file opening and Windows taskbar tasks.
 
 ![Stacked diffraction scans and CIF simulation in Materials Analysis](docs/screenshots/103_portfolio_diffraction.png)
 
-![Sequential Le Bail refinement with observed, calculated and residual patterns](docs/screenshots/105_sequential_le_bail.png)
+![Crystal Structure Viewer showing coordination octahedra, reciprocal space and the selected (110) diffraction peak](docs/screenshots/crystal_portfolio.png)
 
 ![Graph Editor with four panels showing response, diffraction, a transition and a heat map](docs/screenshots/104_portfolio_figure.png)
 

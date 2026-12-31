@@ -73,7 +73,7 @@ def main() -> None:
             if name.lower().endswith(".pem"):
                 assert name.endswith("/certifi/cacert.pem") and b"PRIVATE KEY" not in distribution.read(name)
         screenshots: set[str] = set()
-        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
             source = root / "docs" / filename
             name = next(name for name in names if name.endswith("/docs/" + filename))
             assert distribution.read(name) == source.read_bytes(), filename

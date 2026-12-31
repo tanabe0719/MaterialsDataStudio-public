@@ -295,3 +295,98 @@ def test_zone_ui_and_edit_shortcuts(qtbot, monkeypatch):
     assert edits == [p]
     assert v.edit_cif_action in v.datasets.actions()
     v.session.reset()
+
+
+def test_view_controls_and_split_output(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication, QMenu
+
+    from materials_data_studio.modules.xrd.crystal.output import save
+    from materials_data_studio.modules.xrd.crystal.viewer import Viewer
+
+    v = Viewer()
+    qtbot.addWidget(v)
+    monkeypatch.setattr(v.session, "confirm", lambda: True)
+    v.resize(1290, 830)
+    v.show()
+    p = v.open_text("A", CIF)
+    v.open_text("B", with_cell(CIF, [4, 4, 4, 90, 90, 90]))
+    v.pages.setCurrentWidget(p)
+    lab = p.lab
+    for idx in [4, 1, 6, 2]:
+        p.right.buttons.button(idx).click()
+        qtbot.wait(10)
+        assert p.right.currentIndex() == idx
+        assert p.right.column.indexOf(p.right.rows[int(idx >= 3)]) == 1
+    assert p.projection.isVisible() and not p.header.isAncestorOf(p.projection)
+    p.projection.setCurrentIndex(1)
+    assert p.canvas.perspective
+    p.canvas.customContextMenuRequested.emit(QPoint(8, 8))
+    menu = p.canvas.findChild(QMenu)
+    assert menu is not None
+    assert v.copy_action in menu.actions() and v.export_action in menu.actions()
+    assert v.reset_action in menu.actions()
+    menu.close()
+    for mode in (2, 7, 3):
+        lab.mode.setCurrentIndex(mode)
+        if mode == 3:
+            lab.choose_target(1)
+            qtbot.waitUntil(lambda: lab.other.isVisible())
+        elif mode == 7:
+            qtbot.waitUntil(lambda: lab.rec.zone_faces is not None)
+        else:
+            qtbot.waitUntil(lambda: lab.rec.data is not None)
+        qtbot.wait(20)
+        assert v.figure_canvas() is lab.dual
+        sizes = [width for width in lab.dual.sizes() if width]
+        assert len(sizes) == 2 and abs(sizes[0] - sizes[1]) <= 1
+        out = tmp_path / f"view{mode}.svg"
+        save(v.figure_canvas(), out)
+        assert out.stat().st_size > 1500
+        v.copy()
+        image = QApplication.clipboard().image()
+        assert image.size() == lab.dual.size() * 3
+        if mode == 3:
+            continue
+        for enabled in (False, True):
+            lab.split_flags["zoom"].setChecked(enabled)
+            before = p.canvas.zoom
+            lab.rec.zoom = before + 0.15
+            lab.rec.camera_changed.emit("zoom")
+            assert p.canvas.zoom == (lab.rec.zoom if enabled else before)
+            lab.split_flags["pan"].setChecked(enabled)
+            before_pan = lab.rec.pan.copy()
+            p.canvas.pan += 4
+            p.canvas.camera_changed.emit("pan")
+            np.testing.assert_allclose(lab.rec.pan, p.canvas.pan if enabled else before_pan)
+        lab.zone_alpha.setValue(56)
+        lab.spot_scale.setValue(1.4)
+        state = lab.state()
+        lab.zone_alpha.setValue(10)
+        lab.restore(state)
+        assert lab.rec.face_opacity == pytest.approx(0.56) and lab.rec.point_scale == 1.4
+    v.session.reset()
+
+
+@pytest.mark.parametrize("language", ["ja", "en"])
+def test_crystal_manual(qtbot, language):
+    from PySide6.QtCore import QUrl
+
+    from materials_data_studio.modules.xrd.crystal.viewer import Viewer
+
+    v = Viewer()
+    qtbot.addWidget(v)
+    v.show()
+    v._menus[-1].actions()[int(language == "ja")].trigger()
+    dialog = v.manual_dialogs[language]
+    assert dialog.isVisible() and not dialog.isModal()
+    assert dialog.browser.document().toHtml().count("<img ") == 6
+    assert "BVS" in dialog.browser.toPlainText()
+    assert all(f"section-{n}" in dialog._section_positions for n in range(1, 10))
+    dialog._open_manual_link(QUrl("manual:section-5"))
+    qtbot.wait(25)
+    assert dialog.browser.textCursor().block().text().startswith("5.")
+    dialog.close()
+    v.show_manual(language)
+    assert v.manual_dialogs[language] is dialog
+    dialog.close()

@@ -41,6 +41,16 @@ MANUALS = (
         OUTPUT_DIR / "Materials_Data_Studio_Graph_Viewer_Manual.html",
         "ja", "Graph Viewer / Graph Editor マニュアル",
     ),
+    (
+        ROOT / "docs" / "crystal_manual_en.md",
+        OUTPUT_DIR / "Materials_Data_Studio_Crystal_Viewer_Manual_EN.html",
+        "en", "Crystal Structure Viewer Manual",
+    ),
+    (
+        ROOT / "docs" / "crystal_manual.md",
+        OUTPUT_DIR / "Materials_Data_Studio_Crystal_Viewer_Manual.html",
+        "ja", "Crystal Structure Viewer マニュアル",
+    ),
 )
 
 
@@ -63,6 +73,7 @@ def render_inline(text: str) -> str:
 
     full_window_prefixes = (
         *(f"screenshots/{index:02d}_" for index in range(1, 19)),
+        "screenshots/crystal_",
         "screenshots/23_",
         "screenshots/27_",
         "screenshots/28_",
