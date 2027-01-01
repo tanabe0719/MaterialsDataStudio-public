@@ -35,7 +35,7 @@ class TwoRowTabs(QWidget):
         self.column.addWidget(self.stack, 1)
         self.stack.currentChanged.connect(self._activate)
 
-    def addTab(self, page: QWidget, title: str) -> int:
+    def addTab(self, page: QWidget, title: str, *, first_row: bool = False) -> int:
         index = self.stack.count()
         button = QPushButton(title)
         button.setProperty("twoRowTab", True)
@@ -45,7 +45,9 @@ class TwoRowTabs(QWidget):
         button.setToolTip(title)
         button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.buttons.addButton(button, index)
-        self.strips[int(index >= self.split)].addWidget(
+        row_index = int(index >= self.split and not first_row)
+        button.setProperty("tabRow", row_index)
+        self.strips[row_index].addWidget(
             button, max(1, button.fontMetrics().horizontalAdvance(title) + 14)
         )
         return self.stack.addWidget(page)
@@ -54,7 +56,7 @@ class TwoRowTabs(QWidget):
         if index < 0:
             return
         self.buttons.button(index).setChecked(True)
-        row = self.rows[int(index >= self.split)]
+        row = self.rows[self.buttons.button(index).property("tabRow")]
         self.column.removeWidget(row)
         self.column.insertWidget(1, row)
         self.currentChanged.emit(index)

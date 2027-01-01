@@ -380,9 +380,10 @@ def test_crystal_manual(qtbot, language):
     v._menus[-1].actions()[int(language == "ja")].trigger()
     dialog = v.manual_dialogs[language]
     assert dialog.isVisible() and not dialog.isModal()
-    assert dialog.browser.document().toHtml().count("<img ") == 6
+    assert dialog.browser.document().toHtml().count("<img ") == 7
+    assert f"crystal_{language}_saed.png" in dialog.browser.document().toHtml()
     assert "BVS" in dialog.browser.toPlainText()
-    assert all(f"section-{n}" in dialog._section_positions for n in range(1, 10))
+    assert all(f"section-{n}" in dialog._section_positions for n in range(1, 11))
     dialog._open_manual_link(QUrl("manual:section-5"))
     qtbot.wait(25)
     assert dialog.browser.textCursor().block().text().startswith("5.")

@@ -129,32 +129,72 @@ def estimated_parameters(cation, anion):
     return r, 0.31
 
 
+def contributions(c, i, j, d, opt):
+    oxid = opt["oxid"]
+    central = sum(x[1] for x in c.parts[i])
+    rows = []
+    for a, (_, occ, _) in zip(elem(c, i), c.parts[i], strict=True):
+        for b, (_, o, _) in zip(elem(c, j), c.parts[j], strict=True):
+            key, anion = (a, b) if oxid.get(a, 0) > 0 else (b, a)
+            mode = opt.get("parameter_set", 0)
+            pair = None
+            status = "Unavailable"
+            ref = "—"
+            if oxid.get(a, 0) * oxid.get(b, 0) < 0:
+                if mode != 1:
+                    pair = opt.get("custom", {}).get((key, anion))
+                if pair:
+                    ref = status = "User-defined"
+                elif mode != 2:
+                    if anion == "O" and oxid[anion] == -2:
+                        pair = OXYGEN.get(key + str(oxid[key]))
+                        if pair:
+                            status, ref = "Published", "GH15"
+                    elif anion != "O" and opt.get("estimated", True) and mode != 1:
+                        pair = estimated_parameters(key, anion)
+                        if pair:
+                            status, ref = "Estimated", "OB91 ≈"
+            weight = (
+                occ
+                / central
+                * (o if opt.get("weighted", True) else o / sum(x[1] for x in c.parts[j]))
+            )
+            r, beta = pair or (None, None)
+            value = float(np.exp((r - d) / beta) * weight) if pair else None
+            rows.append(
+                dict(
+                    pair=f"{key}{oxid.get(key, '?')}–{anion}{oxid.get(anion, '?')}",
+                    r=r,
+                    b=beta,
+                    weight=weight,
+                    ref=ref,
+                    status=status,
+                    s=value,
+                )
+            )
+    return rows
+
+
+def valence_summary(rows):
+    valid = all(s["s"] is not None for s in rows)
+    return (
+        sum(s["s"] for s in rows) if valid else None,
+        ", ".join(
+            f"{s['ref']} {s['pair']} {s['r']:.5g}/{s['b']:g}" if s["s"] is not None else "N/A"
+            for s in rows
+        ),
+    )
+
+
 def valence(c, i, j, d, oxid):
-    values = []
-    params = []
-    for a, (_, occ, _) in zip(elem(c, i), c.parts[i], strict=False):
-        for b, (_, o, _) in zip(elem(c, j), c.parts[j], strict=False):
-            if oxid.get(a, 0) * oxid.get(b, 0) >= 0:
-                return None, "N/A"
-            key, anion = (a, b) if oxid[a] > 0 else (b, a)
-            if anion == "O":
-                pair = OXYGEN.get(key + str(oxid[key])) if oxid[anion] == -2 else None
-                ref = "GH15"
-            else:
-                pair = estimated_parameters(key, anion)
-                ref = "OB91 ≈"
-            if not pair:
-                return None, "N/A"
-            r, beta = pair
-            values.append(np.exp((r - d) / beta) * o * occ / sum(x[1] for x in c.parts[i]))
-            params.append(f"{ref} {key}{oxid[key]:+d}–{anion}{oxid[anion]:+d} {r:.5g}/{beta:g}")
-    return sum(values), ", ".join(params)
+    return valence_summary(contributions(c, i, j, d, dict(oxid=oxid)))
 
 
 def environment(text, i, opt):
     c = model(text)
     mode = opt["method"]
-    r = opt["cutoff"]
+    cutoff = opt["cutoff"]
+    r = max(cutoff, opt.get("scan", 0), opt.get("second", 0))
     n = int(opt["nearest"])
     rules = opt["rules"]
     chosen = set()
@@ -174,7 +214,9 @@ def environment(text, i, opt):
             chosen.add((j, image))
     result = []
     for idx, (d, j, img) in enumerate(shell(text, i, r)):
-        include = mode == 0 or (mode == 2 and idx < n) or (j, img) in chosen
+        include = (
+            (mode == 0 and d <= cutoff + 1e-8) or (mode == 2 and idx < n) or (j, img) in chosen
+        )
         if mode == 1:
             include = any(
                 base_pair(key) == pair_key(a, b) and lower <= d <= u
@@ -183,7 +225,9 @@ def environment(text, i, opt):
                 for b in elem(c, j)
             )
         tag = f"{i}:{j}:{img}"
-        value, params = valence(c, i, j, d, opt["oxid"])
+        secondary = mode == 0 and cutoff + 1e-8 < d <= opt.get("second", 0)
+        details = contributions(c, i, j, d, opt)
+        value, params = valence_summary(details)
         _, op, delta = source(text, j)
         result.append(
             dict(
@@ -195,7 +239,10 @@ def environment(text, i, opt):
                 op=f"{op} + {tuple((delta + img).tolist())}",
                 bv=value,
                 params=params,
-                use=opt["include"].get(tag, include),
+                use=opt["include"].get(tag, include or secondary),
+                count_bv=not secondary or opt.get("secondary_bvs", True),
+                details=details,
+                secondary=secondary,
             )
         )
     return result
@@ -216,7 +263,7 @@ def metrics(env):
     mean = d.mean()
     w = np.exp(1 - (d / d.min()) ** 6)
     vol = polyhedron(p)[1]
-    v = [a["bv"] for a in sel]
+    v = [a["bv"] for a in sel if a.get("count_bv", True)]
     out.update(
         {
             "Mean Å": mean,
@@ -225,7 +272,7 @@ def metrics(env):
             "σ Å": d.std(),
             "DI": np.mean(abs(d - mean)) / mean,
             "Volume Å³": vol,
-            "BVS": None if None in v else sum(v),
+            "BVS": None if not v or None in v else sum(v),
             "Off-center Å": np.linalg.norm(p.mean(0)),
             "Plane RMS Å": np.linalg.svd(p - p.mean(0), compute_uv=False)[-1] / np.sqrt(len(d))
             if len(d) >= 3
@@ -238,7 +285,8 @@ def metrics(env):
     if vol and len(d) in (4, 6):
         a = np.array(list(pairs.values()))
         if len(d) == 4 and np.max(abs(a - 109.47122)) < 30:
-            ideal = (vol * 9 / (8 * np.sqrt(3))) ** (1 / 3)
+            # Regular tetrahedron inscribed in radius R has V = 8 R³ / (9√3).
+            ideal = (vol * 9 * np.sqrt(3) / 8) ** (1 / 3)
             theta = np.degrees(np.arccos(-1 / 3))
             shape = "tetra"
         elif (

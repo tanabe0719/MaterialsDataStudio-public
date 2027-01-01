@@ -23,7 +23,7 @@ def paint(canvas, target, size, transparent):
             (size.height() - canvas.height() * scale) / 2,
         )
         p.scale(scale, scale)
-        canvas.draw(p, True)
+        canvas.draw(p, transparent if hasattr(canvas, "widget") else True)
 
 
 def image(canvas, transparent=False, scale=3, *, size=None, dpi=None):

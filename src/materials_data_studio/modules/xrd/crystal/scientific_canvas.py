@@ -1,6 +1,7 @@
 """QPainter projections shared with the viewer's vector exporter."""
 
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -19,12 +20,12 @@ class PairView(QSplitter):
 
     def draw(self, p, transparent=False):
         for i in range(self.count()):
-            w = self.widget(i)
-            if isinstance(w, Canvas) and not w.isHidden():
+            w: Any = self.widget(i)
+            if w is not None and hasattr(w, "draw") and not w.isHidden():
                 p.save()
                 p.translate(w.pos())
                 p.setClipRect(w.rect())
-                w.draw(p, transparent)
+                w.draw(p, True if isinstance(w, Canvas) else transparent)
                 p.restore()
 
 
@@ -77,6 +78,36 @@ class Reciprocal(Canvas):
         )
         trans = self.rotation.T[:, :2] * [scale, -scale]
         xy = g @ trans + mid
+        waves: Any = getattr(self, "waves", None)
+        if waves and waves.order:
+            from .modulation import satellites
+
+            basis = np.linalg.inv(self.c.matrix).T @ trans
+            p.setPen(QPen(QColor("#f29936"), 1.5))
+            arrow(p, mid, mid + waves.q @ basis)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            keys = np.vstack([np.zeros((1, 3), dtype=int), self.data[0]])
+            drawn = []
+            if len(keys) * waves.order * 2 <= 40000:
+                for m, points in satellites(keys, waves.q, waves.order):
+                    for key, pos in zip(keys, points @ basis + mid, strict=True):
+                        p.drawEllipse(QPointF(*pos), 3.0, 3.0)
+                        if waves.labels.isChecked() and len(keys) * waves.order <= 120:
+                            text = "(" + ",".join(map(str, [*key, m])) + ")"
+                            origin = QPointF(*pos) + QPointF(4, -10)
+                            rect = (
+                                p.fontMetrics()
+                                .boundingRect(text)
+                                .translated(origin.toPoint())
+                                .adjusted(-6, -4, 6, 4)
+                            )
+                            if self.rect().contains(rect) and not any(
+                                rect.intersects(r) for r in drawn
+                            ):
+                                drawn.append(rect)
+                                p.drawText(origin, text)
+            else:
+                p.drawText(12, 40, "Reduce hkl range / m")
         for i in np.argsort(g @ self.rotation[2]):
             if absent[i] and not self.extinct:
                 continue
@@ -347,6 +378,7 @@ class Diagram(QWidget):
 
 def overlay(lab, p, project):
     c = lab.page.c
+    lab.atoms.draw(p, project)
     p.save()
     p.setPen(QPen(QColor("#ed9137"), 2))
     p.setBrush(Qt.BrushStyle.NoBrush)

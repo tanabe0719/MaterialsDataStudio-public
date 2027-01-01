@@ -124,6 +124,7 @@ def section(parent, s, opened=True):
     layout = QVBoxLayout(w)
     layout.setContentsMargins(4, 0, 4, 4)
     parent.addWidget(w)
+    w.setProperty("sectionToggle", h)
     h.toggled.connect(w.setVisible)
     h.setChecked(opened)
     w.setVisible(opened)
@@ -281,6 +282,12 @@ class Page(QWidget):
         from .lab import Lab
 
         self.lab = Lab(self, viewer)
+        from .inspector_search import InspectorSearch
+
+        self.search_settings = InspectorSearch(self.right, self.lab.fields)
+        from .analysis_plots import ThemeSync
+
+        self.plot_themes = ThemeSync(self)
         a.addStretch()
         b.addStretch()
 
@@ -946,6 +953,7 @@ class Page(QWidget):
             bounds = [numbers(self.lo), numbers(self.hi)]
             if all(len(v) == 3 for v in bounds) and np.array_equal(bounds, self.c.bounds):
                 return
+            keys = [self.lab.atoms.key(i) for i in self.canvas.picks]
             self.c.crop(*bounds)
         except ValueError as e:
             self.bounds_error.setText(
@@ -962,7 +970,12 @@ class Page(QWidget):
         self.canvas.planes = {
             h: (polygon(self.c, h), color) for h, (_, color) in self.canvas.planes.items()
         }
+        from .local_analysis import resolve
+
         self.refresh()
+        self.canvas.isolated = None
+        self.canvas.picks = [i for k in keys if (i := resolve(self.c, self.uid, k)) is not None]
+        self.canvas.changed.emit()
         self.manual.clear()
         self.rebuild()
 
@@ -991,7 +1004,9 @@ class Page(QWidget):
             )
             lines.append("  ".join(f"{v:.5g}" for v in c.frac[i]))
         if len(ids) > 1:
-            lines.append(measure(c.xyz[ids]))
+            lines.append(
+                measure(c.xyz[ids]) if not hasattr(self, "lab") else self.lab.atoms.readout(ids)
+            )
         self.selection.setText("\n".join(lines))
         if self.diffraction_header.isChecked() and self.review.currentIndex() < 2:
             self.review.setCurrentIndex(1)
@@ -1125,6 +1140,10 @@ class Viewer(QMainWindow):
         ).setShortcut("F11")
         self.edit_cif_action = edit.addAction(t("Edit CIF…|CIFを編集…"), self.edit_current)
         self.edit_cif_action.setShortcut("Ctrl+K")
+        self.focus_atom_action = view.addAction(
+            t("Focus on atom|原子にフォーカス"), self.focus_atom
+        )
+        self.focus_atom_action.setShortcut("F")
         self.deselect_action = edit.addAction(
             t("Clear atom selection|原子の選択解除"), self.deselect
         )
@@ -1218,6 +1237,10 @@ class Viewer(QMainWindow):
         if i >= 0:
             self.edit_structure(self.page(i))
 
+    def focus_atom(self):
+        if self.pages.count():
+            self.page(self.pages.currentIndex()).lab.atoms.focus()
+
     def deselect(self):
         i = self.pages.currentIndex()
         if i >= 0:
@@ -1225,6 +1248,7 @@ class Viewer(QMainWindow):
             p.lab.other.picks.clear()
             p.lab.other.update()
             p.lab.highlights.clear()
+            p.lab.atoms.escape()
             p.clear()
 
     def select_row(self, index):
@@ -1315,6 +1339,7 @@ class Viewer(QMainWindow):
 
     def dispose_page(self, p):
         p.timer.stop()
+        p.lab.waves.timer.stop()
         p.lab.timer.stop()
         p.lab.slide.stop()
         p.lab.debounce.stop()
@@ -1434,13 +1459,23 @@ class Viewer(QMainWindow):
         self.import_files(paths)
 
     def open_text(self, name, text, **kwargs):
+        from .ms_cif import extract
+
+        text, modulated = extract(text)
         for i in range(self.pages.count()):
             p = self.page(i)
-            if p.name == name and p.c.text == text and not kwargs:
+            if p.name == name and p.c.text == text and not kwargs and not modulated:
                 self.search.clear()
                 self.pages.setCurrentIndex(i)
                 return p
         p = Page(self, name, text, **kwargs)
+        if modulated:
+            w = p.lab.waves
+            w.wave.setText(modulated[0])
+            w.raw.setText(modulated[1])
+            w.display.setCurrentIndex(1)
+            p.right.setCurrentIndex(5)
+            p.lab.changed()
         self.session.checkpoint()
         self.search.clear()
         self.attach_page(p)
@@ -1485,7 +1520,9 @@ class Viewer(QMainWindow):
         mode = page.lab.mode.currentIndex()
         if mode in (1, 6):
             return page.lab.rec
-        if mode in (2, 7) or (mode == 3 and not page.lab.other.isHidden()):
+        if mode == 8:
+            return page.lab.saed.screen
+        if mode in (2, 7, 9) or (mode == 3 and not page.lab.other.isHidden()):
             return page.lab.dual
         return page.canvas
 

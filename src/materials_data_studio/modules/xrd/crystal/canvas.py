@@ -1,5 +1,7 @@
 """Depth-ordered Qt projection shared by screen, print and vector export."""
 
+from typing import Any
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF, QRadialGradient
@@ -14,6 +16,8 @@ def point(p):
 
 
 class Canvas(QWidget):
+    waves: Any
+    tools: Any
     changed = Signal()
     edited = Signal()
     edit_finished = Signal()
@@ -28,6 +32,10 @@ class Canvas(QWidget):
         self.c = c
         self.setMinimumSize(180, 150)
         self.picks = []
+        self.hover_atom = None
+        self.isolated = None
+        self.atom_colors = {}
+        self.setMouseTracking(True)
         self.hit = []
         self.planes = {}
         self.faces = []
@@ -81,10 +89,20 @@ class Canvas(QWidget):
     def mousePressEvent(self, e):
         self.right_drag = e.button() == Qt.MouseButton.RightButton
         self.start = self.last = e.position()
+        self.dragging = False
 
     def mouseMoveEvent(self, e):
+        if not e.buttons() and hasattr(self, "tools"):
+            hovered = self.atom_at(e.position())
+            if self.hover_atom != hovered:
+                self.hover_atom = hovered
+                self.update()
         if not e.buttons() or not hasattr(self, "last"):
             return
+        if not getattr(self, "dragging", False) and hasattr(self, "start"):
+            if (e.position() - self.start).manhattanLength() < 4:
+                return
+            self.dragging = True
         d = e.position() - self.last
         self.last = e.position()
         self.settle.start(110)
@@ -105,11 +123,29 @@ class Canvas(QWidget):
         )
         self.invalidate()
 
+    def atom_at(self, pos):
+        for i, p, r in reversed(self.hit):
+            if (p - pos).manhattanLength() <= 2 * r and (p.x() - pos.x()) ** 2 + (
+                p.y() - pos.y()
+            ) ** 2 <= r * r:
+                return i
+        return None
+
+    def leaveEvent(self, e):
+        self.hover_atom = None
+        self.update()
+        super().leaveEvent(e)
+
     def mouseDoubleClickEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
             if hasattr(self, "start"):
                 del self.start
-            self.picks.clear()
+            hit = self.atom_at(e.position())
+            if hit is not None and hasattr(self, "tools"):
+                self.picks = [hit]
+                self.tools.focus()
+            else:
+                self.picks.clear()
             self.changed.emit()
             self.invalidate()
             e.accept()
@@ -120,6 +156,7 @@ class Canvas(QWidget):
         if (
             e.button() == Qt.MouseButton.LeftButton
             and hasattr(self, "start")
+            and not getattr(self, "dragging", False)
             and (self.start - e.position()).manhattanLength() < 4
         ):
             for i, p, r in reversed(self.hit):
@@ -176,13 +213,19 @@ class Canvas(QWidget):
             p.setPen(QPen(QColor("#8595aa"), 1.2))
             for i, j in EDGES:
                 p.drawLine(point(box[i]), point(box[j]))
-        xy, z, f = project(c.xyz)
+        self.project = project
+        waves: Any = getattr(self, "waves", None)
+        moving = getattr(waves, "shifts", None) is not None and len(waves.shifts) == len(c.xyz)
+        xyz = c.xyz + waves.shifts * waves.gain.value() if moving else c.xyz
+        xy, z, f = project(xyz)
         parts = [
             [(k, occ, c.styles[k]) for k, occ, _ in site if c.styles[k]["visible"] and occ > 0]
             for site in c.parts
         ]
         visible = np.array([bool(a) for a in parts])[c.indices]
-        if fast and len(xy) > 2000:
+        if self.isolated is not None:
+            visible &= np.isin(np.arange(len(xy)), list(self.isolated))
+        if fast and len(xy) > 2000 and self.isolated is None:
             # A preview during interaction only. Keep every projected atom.
             self.hit = []
             p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -221,6 +264,22 @@ class Canvas(QWidget):
         from .bonds import base_pair, pair_key
 
         active = [{s["element"] for _, _, s in site} for site in parts]
+        if moving:
+            if waves.display.currentIndex() in (2, 3):
+                from .scientific_canvas import arrow
+
+                p.save()
+                p.setBrush(QColor(128, 155, 185, 70))
+                for idx, origin in enumerate(project(c.xyz)[0]):
+                    if not visible[idx]:
+                        continue
+                    p.setPen(QPen(QColor(128, 155, 185, 140), 1))
+                    p.drawEllipse(point(origin), 9.0, 9.0)
+                    if waves.display.currentIndex() == 3:
+                        p.setPen(QPen(QColor("#e58038"), 2))
+                        arrow(p, origin, xy[idx])
+                p.restore()
+            visible &= waves.occ > 0
         for i, j, keys in self.edges:
             if visible[i] and visible[j]:
                 a, b = c.indices[i], c.indices[j]
@@ -235,7 +294,10 @@ class Canvas(QWidget):
                 p.setPen(QPen(color, rule["size"], STROKES[rule["style"]]))
                 p.drawLine(point(xy[i]), point(xy[j]))
         polys = []
-        for vertices, color in [*self.faces, *self.planes.values()]:
+        for vertices, color in [
+            *([] if moving or self.isolated is not None else self.faces),
+            *self.planes.values(),
+        ]:
             pts, depth, _ = project(vertices)
             polys.append((depth.mean(), pts, color))
         polys.sort(key=lambda item: -item[0])
@@ -270,6 +332,8 @@ class Canvas(QWidget):
             start = 0
             components = c.parts[c.indices[i]]
             for key, occ, _ in components:
+                if moving and len(components) == 1:
+                    occ = waves.occ[i]
                 s = c.styles[key]
                 angle = min(5760 - start, round(5760 * occ))
                 offset = 1440 + start  # Start at the top and sweep through the left side.
@@ -277,7 +341,9 @@ class Canvas(QWidget):
                 if not s["visible"] or occ <= 0:
                     continue
                 sector = len(components) > 1 or (self.sectors and occ < 1)
-                color = QColor(s["color"])
+                color = QColor(self.atom_colors.get(c.indices[i], s["color"]))
+                if moving and waves.display.currentIndex() == 4:
+                    color = QColor.fromHsvF(0.66 * occ, 0.75, 0.9)
                 color.setAlphaF(s["opacity"] * fade(z[i]) * (1.0 if sector else min(1.0, occ)))
                 if len(components) > 1:
                     r = max(2.0, s["radius"] * f[i] * radius_factor)
@@ -332,6 +398,10 @@ class Canvas(QWidget):
                     QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r), 1440 + start, 5760 - start
                 )
             r = max_radius
+            if i == self.hover_atom:
+                p.setPen(QPen(QColor("#ee982c"), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(center, r + 6, r + 6)
             if i in self.picks:
                 p.setPen(QPen(QColor("#418afa"), 2.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -342,7 +412,7 @@ class Canvas(QWidget):
                     center + QPointF(r + 3, 0), "/".join(k.split(" · ")[0] for k, _, _ in site)
                 )
         overlay = getattr(self, "overlay", None)
-        if overlay and isinstance(p, QPainter):
+        if overlay and isinstance(p, QPainter) and not moving:
             overlay(p, project)
         if self.axes:
             origin = QPointF(56, h - 55)

@@ -133,7 +133,7 @@ class Table(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText(t("Filter / site / element|検索・サイト・元素"))
         self.search.textChanged.connect(self.filter)
-        self.format = combo(["CSV", "Excel", "LaTeX", "Graph Editor"], lambda: None)
+        self.format = combo(["CSV", "Excel", "LaTeX", "Graph Editor", "TSV"], lambda: None)
         self.bar = row(
             self.search, btn("Copy|コピー", self.copy), self.format, btn("Export|出力", self.export)
         )
@@ -224,15 +224,15 @@ class Table(QWidget):
                 )
                 send_plot_document(self, doc)
                 return
-            ext = ["csv", "xlsx", "tex"][kind]
+            ext = ["csv", "xlsx", "tex", "", "tsv"][kind]
             dest = QFileDialog.getSaveFileName(self, "Export", "structure." + ext, "*." + ext)[0]
             if not dest:
                 return
             if kind == 1:
                 excel(dest, data)
-            elif kind == 0:
+            elif kind in (0, 4):
                 with open(dest, "w", newline="", encoding="utf-8-sig") as f:
-                    csv.writer(f).writerows(
+                    csv.writer(f, delimiter="\t" if kind == 4 else ",").writerows(
                         [
                             [
                                 (

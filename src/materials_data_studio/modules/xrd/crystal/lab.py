@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
+from threading import Event
 from typing import overload
 
 import numpy as np
@@ -22,15 +23,19 @@ from PySide6.QtWidgets import (
     QSplitter,
 )
 
+from .analysis_plots import clear_plot
+from .atom_tools import AtomTools
 from .brillouin import zone
 from .comparison import compare
 from .explore import derivative, p1, parameters, sensitivity, sites
 from .geometry import elem, environment, geometry, metrics, title
 from .geometry import model as structure_model
 from .results import Table, fmt
+from .saed import SAED
 from .scattering import factor, spots
 from .scientific_canvas import Canvas, Diagram, PairView, Reciprocal, overlay
 from .viewer import btn, check, choose, combo, label, row, section, side, spin, t
+from .waves import Waves
 
 WORK = ThreadPoolExecutor(2, thread_name_prefix="structure")
 
@@ -53,6 +58,7 @@ class Lab(QObject):
         self.viewer = viewer
         self.busy = True
         self.pending = {}
+        self.stops = {}
         self.fields = {}
         self.highlights = set()
         self.include = {}
@@ -99,6 +105,8 @@ class Lab(QObject):
                 "Displacement|変位",
                 "Brillouin zone|第一ブリルアンゾーン",
                 "Real + B.Z.|実空間＋第一 B.Z.",
+                "SAED",
+                "Real + SAED|実空間＋SAED",
             ],
             self.mode_changed,
         )
@@ -146,6 +154,13 @@ class Lab(QObject):
         self.make_xrd()
         self.make_live()
         self.make_compare()
+        self.atoms = AtomTools(self)
+        p.atom_list.itemClicked.connect(self.atoms.select_site)
+        self.saed = SAED(self)
+        self.waves = Waves(self)
+        self.rec.waves = self.waves
+        p.canvas.waves = self.waves
+        p.review.setTabVisible(9, False)
         for canvas in (p.canvas, self.rec, self.other):
             canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             canvas.customContextMenuRequested.connect(partial(self.context_menu, canvas))
@@ -156,6 +171,9 @@ class Lab(QObject):
             layout.addStretch()
         self.status = label("")
         self.status.hide()
+        self.stop_analysis = btn("Cancel analysis|解析中止", self.cancel_analysis)
+        self.stop_analysis.hide()
+        p.header.layout().addWidget(self.stop_analysis)
         p.header.parentWidget().layout().insertWidget(
             p.header.parentWidget().layout().indexOf(p.header) + 1, self.status
         )
@@ -170,12 +188,30 @@ class Lab(QObject):
         self.status.setText(str(s)[:240])
         self.status.setVisible(bool(s))
 
+    def cancel_analysis(self):
+        for key in list(self.stops):
+            self.cancel(key)
+        self.debounce.stop()
+        self.stop_analysis.hide()
+        self.warn(t("Cancelled|中止しました"))
+
     def task(self, key, fn, done, *args):
         self.cancel(key)
         self.pending[key] = (WORK.submit(fn, *args), done)
         self.timer.start(55)
 
+    def background(self, key, fn, done, *args):
+        flag = Event()
+        self.task(key, fn, done, *args, flag)
+        self.stops[key] = flag
+        QTimer.singleShot(450, self.stop_analysis, self.show_cancel)
+
+    def show_cancel(self):
+        self.stop_analysis.setVisible(bool(self.stops))
+
     def cancel(self, key):
+        if key in self.stops:
+            self.stops.pop(key).set()
         if key in self.pending:
             self.pending.pop(key)[0].cancel()
 
@@ -186,6 +222,7 @@ class Lab(QObject):
             job, done = self.pending[k]
             if job.done():
                 del self.pending[k]
+                self.stops.pop(k, None)
                 try:
                     done(job.result())
                 except Exception as e:
@@ -195,6 +232,8 @@ class Lab(QObject):
                         self.warn(t("Not applied|未反映") + " · " + str(e))
                     else:
                         self.warn(e)
+        if not self.stops:
+            self.stop_analysis.hide()
         if not self.pending:
             self.timer.stop()
 
@@ -425,6 +464,8 @@ class Lab(QObject):
         menu.addAction(self.viewer.copy_action)
         menu.addAction(self.viewer.export_action)
         menu.aboutToHide.connect(menu.deleteLater)
+        if canvas is self.page.canvas:
+            self.atoms.menu(menu, pos)
         menu.popup(canvas.mapToGlobal(pos))
 
     def link_camera(self, source, key):
@@ -527,6 +568,9 @@ class Lab(QObject):
             return
         for k in set(self.pending) - {"apply", "expand", "preview"}:
             self.cancel(k)
+        if not self.atoms.map.currentIndex() and self.page.canvas.atom_colors:
+            self.page.canvas.atom_colors.clear()
+            self.page.canvas.invalidate()
         self.page.canvas.edited.emit()
         self.debounce.start(120)
 
@@ -565,6 +609,7 @@ class Lab(QObject):
 
     def opts(self):
         return dict(
+            **self.atoms.options(),
             method=self.method.currentIndex(),
             cutoff=self.cut.value(),
             nearest=self.n.value(),
@@ -585,6 +630,11 @@ class Lab(QObject):
         if self.busy:
             return
         p = self.page
+        if p.canvas.picks:
+            key = p.c.parts[p.c.indices[p.canvas.picks[0]]][0][0]
+            if key in p.atom_list.keys:
+                p.atom_list.setCurrentRow(p.atom_list.keys.index(key))
+        self.factors.highlight(set(p.c.indices[p.canvas.picks]))
         if p.review.currentIndex() == 4:
             self.geo.highlight(set(p.c.indices[p.canvas.picks]))
             self.highlights.clear()
@@ -595,6 +645,10 @@ class Lab(QObject):
     def highlight(self, table, indices):
         self.highlights = {i for k in indices for i in table.data[k][1]}
         self.page.canvas.update()
+        if indices and self.highlights:
+            keep = self.highlights.copy()
+            self.atoms.pick(min(keep))
+            self.highlights = keep
 
     def mark(self, indices):
         self.marked = set(indices)
@@ -615,6 +669,7 @@ class Lab(QObject):
         if self.local is None:
             return
         m, a = metrics(self.local[1])
+        self.atoms.summary(self.local[1], m)
         self.neighbours.note.setText(
             "   ·   ".join(f"{k} {fmt(m.get(k))}" for k in ("CN", "Mean Å", "DI", "BVS"))
         )
@@ -664,6 +719,23 @@ class Lab(QObject):
         mode = self.mode.currentIndex()
         self.warn()
         try:
+            try:
+                self.waves.refresh()
+            except Exception as exc:
+                self.waves.timer.stop()
+                self.waves.table.fill([], [])
+                clear_plot(self.waves.plot)
+                p.canvas.invalidate()
+                self.rec.update()
+                self.warn(exc)
+            if mode in (8, 9):
+                try:
+                    self.saed.refresh()
+                except Exception as exc:
+                    self.saed.rows = []
+                    self.saed.table.fill([], [])
+                    self.saed.screen.update()
+                    self.warn(exc)
             if mode in (6, 7):
                 self.task("zone", zone, self.show_zone, text)
             if mode in (1, 2):
@@ -713,7 +785,9 @@ class Lab(QObject):
                     self.allow.isChecked(),
                     self.error.value(),
                 )
-            if tab == 2:
+            if tab in (2, 8) or (
+                p.right.currentIndex() == 3 and tab == 1 and p.diffraction_header.isChecked()
+            ):
                 if len(p.canvas.picks) == 1:
                     idx = p.canvas.picks[0]
                     self.task(
@@ -727,6 +801,9 @@ class Lab(QObject):
                 else:
                     self.local = None
                     self.neighbours.fill([], [])
+                    self.atoms.note.setText(t("Select a site|原子を選択"))
+                    self.atoms.table.fill([], [])
+                    clear_plot(self.atoms.g)
                     p.canvas.update()
             elif tab == 4:
                 self.task(
@@ -777,6 +854,8 @@ class Lab(QObject):
             + (" · extinct" if absent else ""),
         )
 
+        self.factors.highlight(set(self.page.c.indices[self.page.canvas.picks]))
+
     def show_zone(self, faces):
         self.rec.zone_faces = faces
         self.rec.update()
@@ -824,12 +903,19 @@ class Lab(QObject):
 
     def selected_plane(self):
         p = self.page
+        if not p.canvas.planes:
+            self.saed.selected = None
+            self.saed.screen.update()
         self.rec.planes = p.canvas.planes
         self.rec.update()
         if self.viewer.pages.currentWidget() is p:
             self.viewer.dataset_status(self.viewer.pages.currentIndex())
         if p.canvas.planes and tuple(p.canvas.planes) != getattr(self, "last_planes", ()):
-            self.hkl.setText(" ".join(map(str, next(reversed(p.canvas.planes)))))
+            last = next(reversed(p.canvas.planes))
+            self.hkl.setText(" ".join(map(str, last)))
+            self.factor_hkl.setText(self.hkl.text())
+            self.saed.selected = (*last, 0)
+            self.saed.screen.update()
             if p.review.currentIndex() in (5, 6):
                 self.changed()
         self.last_planes = tuple(p.canvas.planes)
@@ -840,7 +926,7 @@ class Lab(QObject):
             return
         mode = self.mode.currentIndex()
         p = self.page
-        p.canvas.setVisible(mode not in (1, 6))
+        p.canvas.setVisible(mode not in (1, 6, 8))
         self.rec.setVisible(mode in (1, 2, 6, 7))
         self.rec.zone_mode = mode in (6, 7)
         p.rotation.setMinimumContentsLength(10 if mode in (1, 6) else 4)
@@ -860,13 +946,13 @@ class Lab(QObject):
             self.direction(p.rotation.currentIndex())
         self.other.perspective = p.canvas.perspective
         self.other.setVisible(mode == 3 and self.comparison is not None)
-        self.dual.setSizes([max(400, self.dual.width())] * 3)
+        self.saed.active()
         if mode in (3, 4, 5):
             p.right.setCurrentIndex(6)
             self.show(7)
         elif mode:
-            p.right.setCurrentIndex(4)
-            self.show(0)
+            p.right.setCurrentIndex(self.saed.tab_index if mode in (8, 9) else 4)
+            self.show(9 if mode in (8, 9) else 0)
         self.tabs()
         p.canvas.update()
         self.changed()
@@ -1376,6 +1462,10 @@ class Lab(QObject):
         self.diagram.update()
         self.local = self.comparison = None
         self.highlights.clear()
+        self.page.canvas.atom_colors.clear()
+        self.page.canvas.isolated = None
+        self.waves.obs = []
+        self.saed.results = []
         self.rec.c = self.page.c
         self.rec.data = None
         self.rec.zone_faces = None
@@ -1407,6 +1497,10 @@ class Lab(QObject):
         fields["model"] = saved[0]
         return deepcopy(
             dict(
+                q_obs=self.waves.obs,
+                saed=self.saed.state(),
+                pins=self.atoms.pins,
+                watch=self.atoms.watch,
                 fields=fields,
                 baseline=self.baseline if self.baseline != self.page.c.text else None,
                 changes=saved[1],
@@ -1445,6 +1539,13 @@ class Lab(QObject):
                         w.setValue(v)
                     else:
                         w.setText(v)
+            self.waves.timer.stop()
+            self.waves.obs = state.get("q_obs", [])
+            self.saed.restore(state.get("saed", {}))
+            if "est" not in state["fields"]:
+                self.atoms.est.setChecked(True)
+            self.atoms.pins = state.get("pins", [])
+            self.atoms.watch = state.get("watch", [])
             self.baseline = state["baseline"] or self.page.c.text
             self.changes = state["changes"]
             self.ranges = state["ranges"]

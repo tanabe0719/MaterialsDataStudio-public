@@ -13,8 +13,11 @@ Use the viewer to identify neighbours, compare structures and investigate which 
 - [7. Compare two structures](#section-7)
 - [8. Explore intensity changes](#section-8)
 - [9. Export and save](#section-9)
+- [10. Local analysis, SAED and modulation](#section-10)
 
 ## 1. Open a CIF and set the view
+
+Search the right sidebar for settings across tabs. Press Enter or click a result to open its section. In Diffraction, Local and Phase t, use the same mouse controls as in Materials Analysis. Right-click the plot and choose Export to save data or a figure.
 
 In Materials Analysis, open **Tools → Crystal Structure Viewer**. Drop one or more CIFs onto the window. No measurement is required. Select a model at left. The active row of tabs on the right moves next to the controls. Expand **Structure analysis** below the canvas for the pattern and analysis tables.
 
@@ -24,7 +27,8 @@ In Materials Analysis, open **Tools → Crystal Structure Viewer**. Drop one or 
 | --- | --- |
 | Drag, Shift-drag, wheel | Rotate, pan, zoom |
 | Click, Shift-click | Select one atom, extend to four in order |
-| Double-click the canvas or press Esc | Clear atom selection |
+| Double-click an atom or press F | Center and zoom |
+| Esc | Clear selection and isolation |
 | Double-click a dataset or press Ctrl+K | Open the active CIF in the editor |
 | Right-click the canvas | Choose a view, direction, analysis, copy or export |
 
@@ -127,3 +131,30 @@ When applying cells from Sequential Le Bail, fractional positions remain those o
 - Choose PNG for pixel size, resolution and transparent backgrounds. Use SVG or PDF for vector output. **File → Transparent clipboard** controls the background when copying.
 - Select rows for table copy or export. With no selection all filtered rows are used. Table copy and figure copy are independent.
 - Wait for previews to finish and save a **.mdsc** session. Treat it as research data because it includes CIF content and display settings. Saving a session leaves the original CIF files unchanged.
+
+## 10. Local analysis, SAED and modulation
+
+### Neighbour shells and BVS
+
+Select an atom and open **Measure → Shell plot**. The steps count sites within r, including periodic images. Drag the orange line to change the cutoff. Hover a marker to locate the neighbour and click to override membership. Under **Measurements & BVS**, set Shell II above the cutoff for an additional shell. A gap is reported only if the search finds a further neighbour. **Compare** checks sensitivity to method. A disagreement calls for checking the structure and cutoff.
+
+Shift-click up to four atoms in order. Use **Selected images** for the exact displayed copies or **Minimum image** to unwrap each successive bond by shortest distance. Pin stores that choice. A tie can have more than one shortest image. DI is mean absolute bond deviation divided by mean length. Off-centering is the distance from the ligand centroid. ECoN uses one weighting pass. For recognizable tetrahedra or octahedra QE averages squared bond lengths relative to the ideal equal-volume radius. Angle variance sums squared deviations from ideal adjacent angles and divides by the number of angles minus one. The shape score compares sorted pair angles by RMS error in degrees. Candidates within 5° of the best are shown. A question mark flags errors above 15°. CSM is 100 times the minimum sum of squared positional errors divided by the sum of squared bond lengths. The center stays fixed while rotation, uniform scale and ligand permutation vary. Zero means an ideal shape.
+
+**BVS** shows contributions. GH15 supplies published pairs. Opt in to OB91 estimates or enter custom values as `Ti-O=1.819 0.342` (syntax example, Å). Separate pairs with semicolons. Read the reliability and weight for each row. With weighting off, each occupied site is normalized to one. Incomplete sums omit missing contributions and must not be interpreted as valence. Mixed and mutually exclusive positions are an average structure. Use Sites / models to compare complete sums. Do not infer charge order from color.
+
+### SAED
+
+![Set the zone axis in the right SAED tab to compare real space and electron diffraction](screenshots/crystal_en_saed.png)
+
+1. Open the **SAED** tab on the right and select **Real + SAED**. In **Zone axis**, choose a preset or enter three space-separated indices such as `1 1 2` and press Enter. Set the accelerating voltage and range in Å⁻¹. White spots use kinematic electron factors when available. Hollow gold circles indicate satellite positions only. The opposite of a selected main reflection is green. No thickness, dynamical or multiple scattering correction is applied.
+2. Open a grayscale TIFF, PNG or JPEG. The original is retained in .mdsc, including image metadata. Do not share sensitive sessions. Display adjustments leave the input unchanged. Set the beam center and click a known spot with **Calibrate hkl**. Positive rotation is clockwise. The small-angle estimate uses camera length times relativistic wavelength divided by detector pitch.
+3. Add spots or use **Detect**. Select two measured rows for separation and included angle. Inspect all candidates within tolerance and check unmatched points. **Rank zones** tries primitive indices up to 2 using the calibrated scale and up to 80 inner spots. Equivalent orientations may tie.
+4. Enter the measured row numbers for a main spot and satellite, in that order, and the signed order m. Add more pairs from the same model. The least-squares fit uses satellite minus main. A single projection leaves the normal component unknown. Add another zone or explicitly constrain q·uvw before transfer. Use a consistent choice of parent reflection and sign since q and −q swap satellite orders and integer shifts relabel the parent. Standard errors require residual degrees of freedom and assume independent equal-precision coordinates.
+
+### Fourier modulation
+
+In **Simulation**, enter q in reciprocal lattice units. Select a site and add a term. Use **Edit harmonics → Apply** or edit the JSON array, for example `[{"site":"Ti1","n":1,"A":[0.01,0,0],"C":0}]`. A and B multiply sine and cosine for displacement, C and D for occupancy. The phase in cycles is n times (t + q·r + offset) with r the average fractional position including translation. Choose fractional or Cartesian Å. Equivalent sites with a shared label receive the same coefficients. Expand lower symmetry models to P1 for independent waves.
+
+Use **Plot t** after selecting one to four atoms. The scan uses 101 phases and a distance cutoff around the first atom. The display multiplier does not enter the calculation. Invalid occupancy interrupts the scan. The conventional XRD and static measurements remain on the average structure. Rational q uses a denominator bound per component and reports the common repeat and approximation error.
+
+Only a single wave in P1 with identity superspace operations is supported for import. Use _cell_wave_vector_x/y/z and _atom_site_displace_Fourier or _atom_site_occ_Fourier rows with atom_site_label, param_sin, param_cos and fractional x/y/z axis for displacement. General JANA symmetry, crenels, mixed-site Fourier terms and multi-q need a separate model. Save the working model as .mdsc and use JSON for parameters. Export tables as CSV, TSV or Graph Editor waves. Use Plot SVG / PNG for plots and Export figure for the detector.

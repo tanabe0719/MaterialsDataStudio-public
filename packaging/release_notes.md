@@ -12,6 +12,8 @@
 
 ### Changes in v{{VERSION}}
 
+- **Crystal Structure Viewer** links atom selection to coordination shells and bond valence. Compare a simulated electron diffraction pattern with an image, then explore single-q modulation and satellite positions. Estimated BVS coefficients require opt-in for new analyses. Save the image and analysis settings in .mdsc.
+
 On Windows and Linux, use **Sample Dashboard** to compare measurements by sample. In Peak Fitting and Sequential Le Bail, open **Diagnostics** to inspect residuals and parameter correlations before accepting a fit.
 
 - Link scans to sample IDs, record synthesis steps and compare properties with their units and uncertainties. Send comparisons to Graph Editor.
@@ -54,6 +56,8 @@ MDS application code is MIT; dependencies and data retain their own licenses. MD
 {{DESKTOP_JA}}
 
 ### v{{VERSION}}の変更点
+
+- **Crystal Structure Viewer** では、選択した原子の配位圏と結合原子価を確認できます。電子回折像と計算パターンを重ねて指数付けし、単一qの変調と衛星反射位置を検討できます。 新規解析ではBVSの推定係数を明示的に有効化します。読み込んだ画像と設定を .mdsc に保存できます。
 
 Windows・Linux版では、**試料ダッシュボード**で試料ごとに測定結果を比較できます。Peak FittingとSequential Le Bailでは、**診断（Diagnostics）**で残差やパラメータの相関を確認してから結果を採用できます。
 
