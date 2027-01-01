@@ -90,14 +90,14 @@ def main() -> None:
         assert bundle.read(legal_prefix + "cpython/LICENSE.txt")
         assert json.loads(bundle.read(legal_prefix + "corresponding-sources.json"))["sources"]
         images: set[str] = set()
-        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
             source = root / "docs" / filename
             assert bundle.read("lib/app/_internal/docs/" + filename) == source.read_bytes()
             images.update(re.findall(r"!\[[^\]]*\]\((screenshots/[^)]+)\)", source.read_text(encoding="utf-8")))
         packaged = {name.split("/docs/")[-1] for name in names if "/docs/screenshots/" in name and name.endswith(".png")}
         assert packaged == images
         assert not any(re.search(r"(?:LAPTOP|DESKTOP)-[A-Z0-9]+", name) or "/sample/" in name or "/from_user/" in name for name in names)
-        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
+        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdsc", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
         assert not any(name.lower().endswith((".sq", ".sq.info", ".sq.infostat", ".sq.search")) for name in names)
         assert not any(name.lower().endswith(".sqlite") and not name.endswith("/pymatgen/symmetry/symm_data_magnetic.sqlite") for name in names)
         for name in names:

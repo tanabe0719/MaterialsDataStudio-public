@@ -7,7 +7,7 @@ from pathlib import Path
 STARTUP_SETTING = "workspaces/startup"
 LAST_SETTING = "workspaces/last"
 RESTORE_SETTING = "workspaces/previous"
-WORKSPACES = ("analysis", "graph")
+WORKSPACES = ("analysis", "graph", "crystal")
 STARTUP_MODES = {
     "welcome": "Show Welcome Screen",
     "analysis": "Open Materials Analysis",
@@ -17,7 +17,8 @@ STARTUP_MODES = {
 }
 ANALYSIS_SUFFIXES = frozenset({".mdss", ".mdsession"})
 GRAPH_SUFFIXES = frozenset({".mdsg", ".pxp", ".h5xp"})
-DOCUMENT_SUFFIXES = ANALYSIS_SUFFIXES | GRAPH_SUFFIXES
+CRYSTAL_SUFFIX = ".mdsc"
+DOCUMENT_SUFFIXES = ANALYSIS_SUFFIXES | GRAPH_SUFFIXES | {CRYSTAL_SUFFIX}
 SHARED_SUFFIXES = frozenset({".csv", ".tsv", ".txt", ".dat", ".xy"})
 ANALYSIS_IMPORTS = frozenset({".ras", ".rasx", ".xrdml", ".cif"})
 GRAPH_IMPORTS = frozenset({".ipf", ".itx"})
@@ -38,7 +39,7 @@ def parse_startup(arguments: list[str]) -> StartupRequest:
     for argument in arguments:
         if not positional and argument == "--":
             positional = True
-        elif not positional and argument in {"--analysis", "--graph", "--welcome"}:
+        elif not positional and argument in {"--analysis", "--graph", "--welcome", "--crystal"}:
             modes.add(argument[2:])
         elif not positional and argument == "--restore-workspaces":
             modes.add("restore")
@@ -51,6 +52,8 @@ def parse_startup(arguments: list[str]) -> StartupRequest:
 
 def workspace_for(path: Path) -> str | None:
     suffix = path.suffix.lower()
+    if suffix == CRYSTAL_SUFFIX:
+        return "crystal"
     if suffix in ANALYSIS_SUFFIXES | ANALYSIS_IMPORTS:
         return "analysis"
     if suffix in GRAPH_SUFFIXES | GRAPH_IMPORTS:

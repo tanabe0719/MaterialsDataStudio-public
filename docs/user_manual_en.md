@@ -727,6 +727,27 @@ scores and chemical constraints are unchanged. You can still change the cutoff m
 An MP match does not establish experimental phase identity. Inspect correction size, measurement range
 and unmatched peaks. See the [Materials Project setup/build guide](https://github.com/tanabe0719/MaterialsDataStudio-public/blob/main/docs/phase_search/materials_project.md).
 
+### Crystal Structure Viewer
+
+Open **Tools → Crystal Structure Viewer** without a measurement and drop one or more CIFs. Select the active model at left. Drag to rotate, Shift-drag to pan, scroll to zoom, Shift-click to extend the selection and double-click an atom to focus it. Esc clears the selection. Expand Structure analysis below the canvas. The selected tab row moves next to the controls. Move to Appearance to change projection. Use Help → Crystal Structure Viewer Manual for the illustrated guide to linked views, BVS and structure factors.
+
+Select **Measure → Shell plot** to drag the cutoff. Switch the canvas to **Real + SAED** to calibrate a detector image. In **Simulation → Modulation**, enter q and site harmonics, then select **Plot t**. Static geometry and XRD use average positions. [Analysis guide](crystal_manual_en.md)
+
+- **Measure**. Select one atom. Choose a cutoff, enabled element-pair ranges from Styles, nearest N, Voronoi, CrystalNN or manual selection. Check periodic images individually within the search radius. Scroll below the table for CN, distances, angles, distortion, volume, off-centering, RMS distance to the fitted plane and one-pass effective coordination. QE uses an equal-volume regular polyhedron. QE and angle variance are estimates for four neighbours within 30° of tetrahedral angles or six with one opposite partner above 150° each and remaining angles within 30° of 90°.
+- **BVS**. Enter assumed oxidation states such as `O=-2, Ti=4, Sr=2`. Each exp[(R₀ − d)/B] is weighted by neighbour occupancy and averaged over occupied central species. Missing pairs give N/A for the sum. These assumptions do not establish oxidation states. Selected oxygen pairs are adapted from [Gagné & Hawthorne (2015)](https://doi.org/10.1107/S2052520615016297), CC BY.
+- **Geometry**. List atoms, directed bonds, angles or polyhedra. Symmetry grouping uses transformed coordinates. Original coordinate and occupancy strings retain CIF uncertainties. Derived errors are unavailable. Filter, sort and select rows for Copy, CSV, Excel, LaTeX or Graph Editor. With no selection all filtered rows are used.
+- **Compare**. Load another CIF and choose structure B. Choose side by side, overlay or displacement above the canvas. Enter nine integers in row order for xB M + Δ, with determinant ±1. Absolute coordinates include strain. Normalized and internal views use the A lattice. Candidate errors are in Å. Different groups, Z or ambiguous matches require review. Enter one-based assignments like `1=2, 2=1`. Distance and angle ranks compare ordered distributions, not tracked bonds.
+- **XRD**. Pick a dataset or import two-column 2θ and intensity. Follow observed inherits the angular span, wavelength and Gaussian width where available. Use Independent to override. Observations are scaled to 100 times Obs ×. Observed differences are limited to linked profiles. Treat experimental peak matches as candidates.
+- **Reciprocal**. Enter three lower then three upper hkl limits. Set [uvw], offset and tolerance for hu+kv+lw, or use 0 0 0 with zero offset for the full volume. g=1/d and Q=2πg in Å⁻¹. Squares indicate systematic absences and hollow circles near-zero F. Shift-click to select multiple planes.
+- **Structure factor**. Enter hkl to compare complex contributions with a powder peak. Set groups like `Ti1=A, O1=B` or exclude sites with `Ti1, O1`. X-ray factors use isotropic B=8π²U, default zero. Absolute phases depend on the origin. Square the modulus of the sum of amplitudes. Red and blue show constructive and destructive interference. Powder peaks include multiplicity, Lorentz-polarization and overlapping lines. Sensitivity ranks changes in single-reflection |F|² at δ=0.0001 max(1, |value|), using one-sided differences at boundaries. Fixed parameters and undefined relative changes give N/A.
+- **Simulation**. Edit independent cell and site parameters. Δ × links changes from the reference, e.g. `2:x=-1` moves the second site's x in the opposite direction. Expand a P1 copy to leave special positions. Compare retains the original intensity scale. This is exploratory, not Rietveld refinement. Apply as new model creates another entry. Save the .mdsc after preview completes. Source files stay unchanged.
+
+Right-click a dataset or press Ctrl+K to edit the CIF. Esc clears atom selections. Under Compare, start with Same axes, then choose an axis exchange or enter a custom matrix if needed.
+
+**Brillouin zone** draws the reciprocal Wigner–Seitz cell around Γ. Select a*, b* or c* in standalone reciprocal or zone views. Real + reciprocal and Real + B.Z. use a common direct-space viewing direction [uvw]. Enter h k l on the Structure factor tab. Group numbers link the table, arrow key and both matrix axes. Parallel arrows are offset for legibility.
+
+For non-oxides enter assumed charges such as `Ca=2, S=-2` or `Ca=2, H=-1`. OB91 ≈ indicates an element-pair estimate following [O’Keeffe & Brese (1991)](https://doi.org/10.1021/ja00009a002). Charge signs identify cations and anions. These estimates are independent of oxidation-state magnitude.
+
 ## 4. MPMS
 
 ### 4.1 DAT import and sample information

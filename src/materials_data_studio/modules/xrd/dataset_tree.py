@@ -174,6 +174,10 @@ class XrdDatasetTree(MeasurementTree):
         if item is not None:
             self.list_widget.setCurrentItem(item)
         menu = QMenu(self)
+        current = self.current_dataset()
+        if current and current.metadata.get("edited_cif"):
+            from .crystal.links import launch
+            menu.addAction("View Structure", lambda: launch(self, current))
         from materials_data_studio.ui.measurement_overview import measurement_overview
         menu.addAction("Measurement order / segmentation…").triggered.connect(lambda: measurement_overview(self))
         for label, callback in (("Show selected", lambda: self._set_selected_visibility(True)),

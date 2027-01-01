@@ -198,7 +198,11 @@ class Gallery(QWidget):
         tabs.setMaximumHeight(70)
         for label in ("Data", "Style", "Analysis"):
             tabs.addTab(QLabel(tr(label)), tr(label))
-        section(7, t("Tabs", "タブ"), tabs)
+        from materials_data_studio.ui.two_row_tabs import TwoRowTabs
+        tiers = TwoRowTabs(3)
+        for en, jp in [("Structure", "構造"), ("Styles", "スタイル"), ("View", "表示"), ("XRD", "XRD"), ("Compare", "比較")]:
+            tiers.addTab(QLabel(t(en, jp)), t(en, jp))
+        section(7, t("Tabs", "タブ"), tabs, tiers)
         group, buttons = segments(("Pattern", "Trends", "Results"), tabs.setCurrentIndex)
         buttons[0].setChecked(True)
         tabs.currentChanged.connect(lambda i: buttons[i].setChecked(True))

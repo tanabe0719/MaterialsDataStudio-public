@@ -18,6 +18,7 @@ from materials_data_studio.core.startup_metrics import mark
 from materials_data_studio.core.startup_routing import (
     ANALYSIS_IMPORTS,
     ANALYSIS_SUFFIXES,
+    CRYSTAL_SUFFIX,
     DOCUMENT_SUFFIXES,
     GRAPH_SUFFIXES,
     LAST_SETTING,
@@ -30,7 +31,7 @@ from materials_data_studio.core.startup_routing import (
 )
 from materials_data_studio.ui.localization import tr
 
-NAMES = {"analysis": "Materials Analysis", "graph": "Graph Editor", "welcome": "Welcome Screen"}
+NAMES = {"analysis": "Materials Analysis", "graph": "Graph Editor", "crystal": "Crystal Structure Viewer", "welcome": "Welcome Screen"}
 LOGGER = logging.getLogger(__name__)
 
 
@@ -126,6 +127,10 @@ class WorkspaceController(QObject):
         elif kind == "graph":
             from materials_data_studio.tools.graph_window import GraphEditorWindow
             window = GraphEditorWindow()
+        elif kind == "crystal":
+            from materials_data_studio.modules.xrd.crystal.viewer import Viewer
+            window = Viewer()
+            window.managed_workspace = True
         elif kind == "welcome":
             from materials_data_studio.ui.welcome import WelcomeWindow
             window = WelcomeWindow(self)
@@ -149,6 +154,8 @@ class WorkspaceController(QObject):
         return window
 
     def _document_path(self, window: Any) -> Path | None:
+        if self.windows[window] == "crystal":
+            return window.session.path
         if self.windows[window] == "analysis":
             return window.state.path
         if self.windows[window] == "graph":
@@ -274,7 +281,7 @@ class WorkspaceController(QObject):
         kind = workspace_for(path)
         suffix = path.suffix.lower()
         if kind is None and suffix in SHARED_SUFFIXES:
-            if preferred in WORKSPACES:
+            if preferred in ("analysis", "graph"):
                 kind = preferred
             else:
                 prompt = QMessageBox(QMessageBox.Icon.Question, tr("Open File"), path.name, parent=parent)
@@ -306,7 +313,9 @@ class WorkspaceController(QObject):
             if not quiet:
                 QMessageBox.warning(parent, tr("Open File"), tr("Could not open the workspace."))
             return False
-        if suffix in ANALYSIS_SUFFIXES:
+        if suffix == CRYSTAL_SUFFIX:
+            success = window.session.open(path, quiet=quiet)
+        elif suffix in ANALYSIS_SUFFIXES:
             success = window.open_session(path, quiet=quiet)
         elif suffix in GRAPH_SUFFIXES:
             success = window.open_path(path, quiet=quiet)
@@ -328,7 +337,8 @@ class WorkspaceController(QObject):
         for kind in WORKSPACES:
             menu.addAction(tr(f"Open {NAMES[kind]}"), lambda _checked=False, value=kind: self.open_workspace(value))
         menu.addSeparator()
-        for kind, title in (("analysis", "New Analysis Session / Window"), ("graph", "New Graph Document / Window")):
+        for kind, title in (("analysis", "New Analysis Session / Window"), ("graph", "New Graph Document / Window"),
+                            ("crystal", "New Crystal Session / Window")):
             menu.addAction(tr(title), lambda _checked=False, value=kind: self.create_workspace(value))
         entries = menu.findChild(QMenu, "WorkspaceOpenWindows")
         if entries is None:
@@ -389,6 +399,8 @@ class WorkspaceController(QObject):
             manager.release()
 
     def _possibly_dirty(self, window: Any) -> bool:
+        if self.windows[window] == "crystal":
+            return window.session.dirty()
         if self.windows[window] == "analysis":
             return window.state.modified
         return window.editor is not None and window.editor.dirty

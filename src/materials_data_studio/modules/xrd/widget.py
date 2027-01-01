@@ -626,7 +626,15 @@ class XrdWidget(QWidget, XrdWorkflow):
         right_layout.addWidget(self.orientation_card)
         right_layout.addWidget(self.peak_fitting_card)
         structure_card = QGroupBox("Crystal structure")
-        QVBoxLayout(structure_card).addWidget(self.edit_cif_button)
+        structure_layout = QVBoxLayout(structure_card)
+        self.structure_preview = QLabel()
+        self.structure_caption = QLabel()
+        self.structure_caption.setWordWrap(True)
+        self.structure_caption.setTextFormat(Qt.TextFormat.PlainText)
+        self.structure_view = QPushButton("View Structure")
+        self.structure_view.clicked.connect(self.view_structure)
+        for control in (self.structure_preview, self.structure_caption, self.structure_view, self.edit_cif_button):
+            structure_layout.addWidget(control)
         right_layout.addWidget(structure_card)
         right_layout.addStretch(1)
         right_scroll = QScrollArea()
@@ -766,6 +774,16 @@ class XrdWidget(QWidget, XrdWorkflow):
                  fwhm_deg=settings["fwhm_deg"], profile_step_deg=settings["profile_step_deg"], radiation=settings.get("radiation", "Custom")),
                  lambda result: self._finish_cif_import(path, document, settings, result), state=self.state, dataset=target,
                  show_progress=show_progress, on_error=on_error)
+
+    def _sync_crystal_viewer(self, target):
+        if getattr(self.window(), "crystal_viewer", None):
+            from .crystal.links import launch
+            launch(self, target, live=True)
+
+    def view_structure(self):
+        from .crystal.links import launch
+        dataset = self.dataset_list.current_dataset()
+        launch(self, dataset if dataset and dataset.metadata.get("edited_cif") else None)
 
     def _edit_selected_cif(self) -> None:
         """Reopen an imported phase, preserve its source, and recalculate after edits."""
@@ -949,6 +967,7 @@ class XrdWidget(QWidget, XrdWorkflow):
         }
         metadata["edited_cif"] = request.document.edited_text
         target.metadata.update(metadata)
+        self._sync_crystal_viewer(target)
         self._occupancy_preview_models.pop(target.dataset_id, None)
         if result.occupancy_model is not None:
             self._occupancy_preview_models[target.dataset_id] = result.occupancy_model
@@ -1127,6 +1146,8 @@ class XrdWidget(QWidget, XrdWorkflow):
         self.refresh_plot()
 
     def _load_selected(self, dataset: Dataset | None) -> None:
+        self.structure_preview.clear()
+        self.structure_caption.clear()
         dataset_context(self, dataset)
         if dataset is None:
             self._show_cif_profile_controls(False)
@@ -1256,6 +1277,25 @@ class XrdWidget(QWidget, XrdWorkflow):
                 )
                 cell, sites, _warnings, self._selected_symmetry = cif_editor_tables(document)
                 cell = constrain_unit_cell(cell, self._selected_symmetry)
+                from .crystal.links import thumbnail
+                thumbnail(self.structure_preview, cell, sites, self._selected_symmetry)
+                formula = next((str(dataset.metadata.get(k)) for k in ("formula", "composition")
+                                if dataset.metadata.get(k)), "")
+                if not formula:
+                    from .cif_backend import read_cif_structure
+                    _, block = read_cif_structure(document.edited_text)
+                    formula = str(block.find_value("_chemical_formula_sum") or "").strip("'")
+                if not formula:
+                    from collections import defaultdict
+                    content: dict[str, float] = defaultdict(float)
+                    for site in sites:
+                        content[site.species] += site.occupancy
+                    formula = "ASU " + " ".join(f"{k}{v:g}" for k, v in content.items())
+                self.structure_caption.setText(
+                    f"{formula} · {self._selected_symmetry.name}\n"
+                    f"{cell.a:.5g}, {cell.b:.5g}, {cell.c:.5g} Å\n"
+                    f"{cell.alpha:g}, {cell.beta:g}, {cell.gamma:g}°"
+                )
                 self.lattice_symmetry.setText(
                     f"{self._selected_symmetry.name} (No. "
                     f"{self._selected_symmetry.number}) — "

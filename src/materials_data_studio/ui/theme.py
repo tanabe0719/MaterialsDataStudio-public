@@ -852,6 +852,12 @@ def theme_style_sheet(tokens: ThemeTokens, density: str = "standard") -> str:
     QToolButton[splitAction="true"]::menu-arrow {{ image: url("{chevron}"); width: 11px; height: 8px; }}
     QToolButton[splitAction="true"]::menu-button:hover {{ background: {tokens.hover}; }}
     QWidget[segmented="true"] {{ border: 1px solid {tokens.border}; border-radius: 6px; background: {tokens.surface_muted}; }}
+    QPushButton[twoRowTab="true"] {{
+        border: none; border-bottom: 2px solid transparent; border-radius: 0;
+        padding: 2px 1px; min-width: 0; background: transparent; color: {tokens.text_muted};
+    }}
+    QPushButton[twoRowTab="true"]:hover, QPushButton[twoRowTab="true"]:focus {{ background: {tokens.hover}; color: {tokens.text}; }}
+    QPushButton[twoRowTab="true"]:checked {{ border-bottom: 2px solid {tokens.accent_text}; color: {tokens.text}; font-weight: 600; }}
     QPushButton[segment="true"] {{
         min-height: {height - 12}px; padding: 3px 6px; color: {tokens.text_muted};
         background: transparent; border: 1px solid transparent;

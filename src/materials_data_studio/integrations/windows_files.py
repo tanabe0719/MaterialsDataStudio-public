@@ -12,10 +12,11 @@ from materials_data_studio.core.resources import resource_root
 
 APP_REGISTRATION = r"Software\MaterialsDataStudio\Capabilities"
 # Shared measurement formats are opt-in only, even when HKCU has no default.
-NATIVE_EXTENSIONS = (".mdss", ".mdsg")
+NATIVE_EXTENSIONS = (".mdss", ".mdsg", ".mdsc")
 DOCUMENT_TYPES = {
     ".mdss": ("MaterialsDataStudio.Session", "Materials Data Studio Session", "mdss.ico"),
     ".mdsg": ("MaterialsDataStudio.Graph", "Materials Data Studio Graph", "mdsg.ico"),
+    ".mdsc": ("MaterialsDataStudio.Crystal", "MDS Crystal Structure Viewer Session", "mdsc.ico"),
     ".xy": ("MaterialsDataStudio.XY", "XY Data", "xy.ico"),
     ".ras": ("MaterialsDataStudio.RAS", "Rigaku RAS Diffraction Data", "ras.ico"),
     ".rasx": ("MaterialsDataStudio.RASX", "Rigaku RASX Diffraction Data", "rasx.ico"),

@@ -60,6 +60,12 @@ def resolve_graph_manual_path(language: str = "en") -> Path:
     return _resolve_manual_path(filename)
 
 
+def resolve_crystal_manual_path(language: str = "en") -> Path:
+    if language not in ("en", "ja"):
+        raise ValueError(f"Unsupported manual language: {language}")
+    return _resolve_manual_path("crystal_manual_en.md" if language == "en" else "crystal_manual.md")
+
+
 def _resolve_manual_path(filename: str) -> Path:
     candidates = [
         resource_root() / "docs" / filename,
@@ -81,6 +87,8 @@ class UserManualDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle({
             "user_manual.md": "ユーザーマニュアル",
+            "crystal_manual.md": "Crystal Structure Viewer マニュアル",
+            "crystal_manual_en.md": "Crystal Structure Viewer Manual",
             "graph_viewer_manual.md": "Graph Editor マニュアル",
             "graph_viewer_manual_en.md": "Graph Editor Manual",
         }.get(manual_path.name, "User Manual"))

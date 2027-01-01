@@ -562,6 +562,12 @@ class XrdPeakFittingWindow(QMainWindow, PeakWorkflow):
         self.phase_edit = QPushButton(tr("Le Bail phases…"))
         self.phase_edit.clicked.connect(self._edit_phases)
         selection_form.addRow(self.phase_edit)
+        def show_structure():
+            from ..crystal.links import phase_view
+            phase_view(self)
+        view = QPushButton(tr("View Structure"))
+        view.clicked.connect(show_structure)
+        selection_form.addRow(view)
         selection_form.addRow(self.phase_enabled)
         selection_form.addRow(ui.heading("Fit range · 2θ"))
         self.fit_min.setAccessibleName(tr("2θ minimum (deg)"))

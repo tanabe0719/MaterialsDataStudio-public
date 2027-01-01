@@ -1,7 +1,7 @@
 """Select a destination only when transferring to an existing Graph Editor."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QWidget
 
@@ -55,3 +55,61 @@ class PlotTransferDialog(QDialog):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setEnabled(mode != "traces" or self.graph.count() > 0)
+
+
+def send_plot_document(parent: QWidget, document: Any, open_graph: Any = None) -> None:
+    from shiboken6 import isValid
+
+    from materials_data_studio.ui.workspace_controller import workspace_controller
+    manager = workspace_controller()
+    targets: list[Any] = manager.live("graph") if manager is not None else []
+    if open_graph is None:
+        if manager is None:
+            raise ValueError("Graph Editor workspace is unavailable.")
+
+        def new_graph(doc):
+            target = manager.open_workspace("graph", new=True)
+            target.bind_graph_document(doc)
+
+        open_graph = new_graph
+
+    if not targets:
+        open_graph(document)
+        return
+
+    from materials_data_studio.tools.workspace_transfer import merge_plot
+    graphs = document.current.graphs
+    dialog = PlotTransferDialog(
+        targets, parent,
+        has_graph=any(graph.traces or graph.images or graph.contours or graph.drawings for graph in graphs),
+        has_traces=bool(graphs and graphs[0].traces),
+    )
+    accepted = dialog.exec() == QDialog.DialogCode.Accepted
+    mode = str(dialog.mode.currentData())
+    target = targets[dialog.target.currentIndex()]
+    graph = dialog.graph.currentText()
+    dialog.deleteLater()
+    if not accepted:
+        return
+    if mode == "new":
+        open_graph(document)
+    elif isValid(target) and target.isVisible():
+        if target.command_workspace.is_running():
+            raise ValueError("Wait for the target Graph Editor procedure to finish.")
+        target.command_workspace.flush()
+        if target.editor is None:
+            from materials_data_studio.tools.graph_waves import empty_document
+            blank = empty_document()
+            after = merge_plot(blank, document, mode=mode, graph_name=graph)
+            target.bind_graph_document(blank)
+        else:
+            after = merge_plot(target.editor.document, document, mode=mode, graph_name=graph)
+        editor = target.editor
+        if editor is None:
+            raise ValueError("The selected graph document is no longer open.")
+        editor.commit(editor.document.current, after, "Import plot from Materials Analysis")
+        target._state_changed()
+        if manager is not None:
+            manager.bring_forward(target)
+    else:
+        raise ValueError("The selected graph document is no longer open.")

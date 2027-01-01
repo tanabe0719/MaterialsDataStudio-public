@@ -101,7 +101,7 @@ def static_checks() -> None:
         parts = Path(name).parts
         suffix = path.suffix.lower()
         if (any(p in {"sample", "from_user", "user_data", ".venv", ".build-envs", ".test-tmp", "__pycache__"} for p in parts)
-                or suffix in {".pem", ".pfx", ".p12", ".key", ".sqlite", ".pxp", ".mdss", ".mdsg", ".exe", ".dll", ".dylib", ".so", ".zip", ".log"}
+                or suffix in {".pem", ".pfx", ".p12", ".key", ".sqlite", ".pxp", ".mdss", ".mdsg", ".mdsc", ".exe", ".dll", ".dylib", ".so", ".zip", ".log"}
                 or (suffix == ".h5xp" and name not in ALLOWED_FIXTURES)
                 or path.name == ".env" or path.name.startswith(".env.")):
             errors.append("Forbidden publication file: " + name)

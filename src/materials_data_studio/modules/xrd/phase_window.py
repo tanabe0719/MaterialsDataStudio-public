@@ -285,7 +285,15 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         right_layout.addWidget(self.cell_heading)
         self.lattice = ui.summary()
         right_layout.addWidget(self.lattice)
+        def open_structure():
+            from .crystal.links import launch
+            observed = self.dataset()
+            self.view_cif(present=lambda result: launch(
+                self, text=result["cif"], name=result["candidate"]["identity"], observed=observed
+            ))
+        self.structure_button = self._button("View Structure", open_structure)
         right_layout.addWidget(self.cif_button)
+        right_layout.addWidget(self.structure_button)
         right_layout.addWidget(self.url_button)
         right_layout.addWidget(ui.heading("Add to XRD"))
         for button, caption in ((self.markers_button, "Add matched markers"), (self.ticks_button, "Add phase ticks"),
@@ -562,6 +570,7 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
         self.markers_button.setEnabled(ready)
         self.ticks_button.setEnabled(ready)
         self.cif_button.setEnabled(not self._busy and result is not None)
+        self.structure_button.setEnabled(not self._busy and result is not None)
         selected = self.selected_candidate()
         self.url_button.setEnabled(not self._busy and selected is not None and selected.source in {"COD", "Materials Project"})
         self.tabs.setTabEnabled(1, self._step1_ready)
@@ -1067,6 +1076,14 @@ class PhaseSearchWindow(QDialog, SearchWorkflow):
             if name:
                 Path(name).write_text(result["cif"], encoding="utf-8")
         export.clicked.connect(save_cif)
+        def view_structure():
+            from .crystal.links import launch
+            dialog.accept()
+            ds = next((d for d in self.state.datasets if d.dataset_id == self.dataset_combo.currentData()), None)
+            launch(self, text=result["cif"], name=result["candidate"]["identity"], observed=ds)
+        view = QPushButton("View Structure")
+        view.clicked.connect(view_structure)
+        layout.addWidget(view)
         layout.addWidget(export)
         layout.addWidget(text)
         dialog.exec()

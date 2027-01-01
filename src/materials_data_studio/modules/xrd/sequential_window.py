@@ -271,6 +271,10 @@ class SequentialLeBailWindow(QMainWindow, SequentialWorkflow):
         menu.addAction("Import XRD folder…", self.import_folder)
         menu.addAction("Export detailed fits…", self.export_details)
         menu.addAction("Export fitted CIF…", self.export_cif)
+        def show_structure():
+            from .crystal.links import phase_view
+            phase_view(self, sequence=True)
+        menu.addAction("View Structure", show_structure)
         menu = self.menuBar().addMenu("Refinement")
         menu.addAction("Edit Strategy…", self.edit_strategy)
         menu.addAction("Preflight check", self.preflight)

@@ -481,7 +481,7 @@ class PreferencesDialog(QDialog):
         form.addRow(note)
         layout.addWidget(group)
         from materials_data_studio.core.settings import create_settings
-        documents = QGroupBox("MDS document files (.mdss / .mdsg)")
+        documents = QGroupBox("MDS document files (.mdss / .mdsg / .mdsc)")
         file_layout = QVBoxLayout(documents)
         self.reuse_instance = self._checked("Open documents in the running MDS",
             bool(create_settings().value("documents/reuse_instance", True, type=bool)))
@@ -505,7 +505,7 @@ class PreferencesDialog(QDialog):
                     QMessageBox.warning(self, "File associations", str(exc))
             register.clicked.connect(register_files)
             file_layout.addWidget(register)
-            note = QLabel("Select Materials Data Studio as the default for .mdss, .mdsg, .xy, .ras or .rasx in Windows Settings. Each document type has its own icon.")
+            note = QLabel("Select Materials Data Studio as the default for .mdss, .mdsg, .mdsc, .xy, .ras or .rasx in Windows Settings. Each document type has its own icon.")
             note.setWordWrap(True)
             file_layout.addWidget(note)
         elif sys.platform.startswith("linux"):

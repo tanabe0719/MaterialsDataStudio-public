@@ -28,6 +28,8 @@ datas = [
     (os.path.join(project_root, "docs", "user_manual_en.md"), "docs"),
     (os.path.join(project_root, "docs", "graph_viewer_manual.md"), "docs"),
     (os.path.join(project_root, "docs", "graph_viewer_manual_en.md"), "docs"),
+    (os.path.join(project_root, "docs", "crystal_manual.md"), "docs"),
+    (os.path.join(project_root, "docs", "crystal_manual_en.md"), "docs"),
 ]
 # This tree is prepared from the exact build environment and checksum-pinned
 # upstream Qt sources; dependency metadata alone is not a redistribution notice.
@@ -42,7 +44,7 @@ for user_document in ("index.md", "installation.md", "installation_ja.md",
     datas.append((os.path.join(project_root, "docs", user_document), "docs"))
 # Publish only referenced images, not unrelated or OneDrive-conflict files.
 manual_images = set()
-for language_file in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+for language_file in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
     with open(os.path.join(project_root, "docs", language_file), encoding="utf-8") as stream:
         manual_images.update(re.findall(r"!\[[^\]]*\]\((screenshots/[^)]+\.png)\)", stream.read()))
 for relative in sorted(manual_images):

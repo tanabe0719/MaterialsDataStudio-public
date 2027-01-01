@@ -14,7 +14,7 @@ ROOT_FILES = {"AGENTS.md", "README.md", "README_ja.md", "LICENSE", "THIRD_PARTY_
               ".agents/skills/materials-xrd-figures/SKILL.md", ".agents/skills/materials-solid-state-figures/SKILL.md"}
 DOC_FILES = {"index.md", "installation.md", "installation_ja.md", "reference_databases.md", "reference_databases_ja.md",
              "building_and_licenses.md", "building_and_licenses_ja.md", "user_manual.md", "user_manual_en.md",
-             "graph_viewer_manual.md", "graph_viewer_manual_en.md", "command_reference.md", "screenshot_plan.md",
+             "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md", "command_reference.md", "screenshot_plan.md",
              "manual_build_instructions.md", "phase_search/materials_project.md",
              "cross_platform.md", "cross_platform_en.md", "graph_mcp/README.md", "graph_mcp/README_ja.md",
              "graph_mcp/examples/xrd-stack.json", "graph_mcp/examples/mpms-zfc-fc.json", "graph_mcp/examples/ppms-cp.json",
@@ -45,7 +45,7 @@ def selected_files() -> list[str]:
     candidates.update(p for p in ROOT_FILES if (ROOT / p).is_file())
     candidates.update("docs/" + p for p in DOC_FILES if (ROOT / "docs" / p).is_file())
     images = set()
-    for name in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+    for name in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
         images.update("docs/" + s for s in re.findall(r"!\[[^\]]*\]\((screenshots/[^)]+\.png)\)", (ROOT / "docs" / name).read_text(encoding="utf-8")))
     for name in ("README.md", "README_ja.md"):
         images.update(re.findall(r"!\[[^\]]*\]\((docs/screenshots/[^)]+\.png)\)", (ROOT / name).read_text(encoding="utf-8")))

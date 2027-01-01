@@ -66,14 +66,14 @@ def main() -> None:
     with zipfile.ZipFile(package) as distribution:
         names = [name.replace("\\", "/") for name in distribution.namelist()]
         assert not any("/sample/" in name or "/from_user/" in name or "/tmp/" in name for name in names)
-        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
+        assert not any(Path(name).suffix.lower() in {".pxp", ".mdsg", ".mdsc", ".mdss", ".h5xp", ".pfx", ".key"} for name in names)
         assert not any(name.lower().endswith((".sq", ".sq.info", ".sq.infostat", ".sq.search")) for name in names)
         assert not any(name.lower().endswith(".sqlite") and not name.endswith("/pymatgen/symmetry/symm_data_magnetic.sqlite") for name in names)
         for name in names:
             if name.lower().endswith(".pem"):
                 assert name.endswith("/certifi/cacert.pem") and b"PRIVATE KEY" not in distribution.read(name)
         screenshots: set[str] = set()
-        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md"):
+        for filename in ("user_manual.md", "user_manual_en.md", "graph_viewer_manual.md", "graph_viewer_manual_en.md", "crystal_manual.md", "crystal_manual_en.md"):
             source = root / "docs" / filename
             name = next(name for name in names if name.endswith("/docs/" + filename))
             assert distribution.read(name) == source.read_bytes(), filename
