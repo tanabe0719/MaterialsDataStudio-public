@@ -49,9 +49,7 @@ macOS 15以降のApple Siliconでは、Releasesに掲載された `macos-arm64.d
 
 ![複数の回折パターンとCIFシミュレーションを重ねた材料解析](docs/screenshots/103_portfolio_diffraction.png)
 
-![Crystal Structure Viewerで結晶構造と[001]晶帯軸の電子回折シミュレーションを並べた表示](docs/screenshots/crystal_ja_saed.png)
-
-**Crystal Structure Viewer** では、選択した原子の配位圏と結合原子価を確認できます。電子回折像と計算パターンを重ねて指数付けし、単一qの変調と衛星反射位置を検討できます。[解析手順](docs/crystal_manual.md)
+![Crystal Structure Viewerで結晶構造と[001]晶帯軸の電子回折シミュレーションを並べた表示](docs/screenshots/crystal_en_saed.png)
 
 ![応答曲線、回折、転移、ヒートマップを2行2列に配置したGraph Editor](docs/screenshots/104_portfolio_figure.png)
 

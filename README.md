@@ -53,8 +53,6 @@ for startup preferences, direct file opening and Windows taskbar tasks.
 
 ![Crystal Structure Viewer showing the crystal and its simulated [001] electron diffraction pattern side by side](docs/screenshots/crystal_en_saed.png)
 
-**Crystal Structure Viewer** links atom selection to coordination shells and bond valence. Compare a simulated electron diffraction pattern with an image, then explore single-q modulation and satellite positions. [Analysis guide](docs/crystal_manual_en.md)
-
 ![Graph Editor with four panels showing response, diffraction, a transition and a heat map](docs/screenshots/104_portfolio_figure.png)
 
 | Workspace | Main tasks |

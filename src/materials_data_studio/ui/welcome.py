@@ -366,7 +366,8 @@ class WelcomeWindow(QMainWindow):
                 accessed = datetime.fromisoformat(entry.accessed).astimezone().strftime("%Y-%m-%d %H:%M")
             except ValueError:
                 accessed = ""
-            item = QListWidgetItem(QIcon(str(_ASSETS / ("mdsc.ico" if crystal else "mdss.png" if analysis else "mdsg.png"))), title)
+            icon_name = "mdsc.ico" if crystal else "mdss.ico" if analysis else "mdsg.ico"
+            item = QListWidgetItem(QIcon(str(_ASSETS / icon_name)), title)
             item.setData(_PATH, entry.path)
             item.setData(_PINNED, entry.pinned)
             item.setData(_DATE, accessed)
